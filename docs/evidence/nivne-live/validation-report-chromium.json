@@ -12,10 +12,14 @@
       "selectionIsProposal": true,
       "status": "PASS"
     },
+    "concurrentTabConfirmDoesNotDuplicateSet": {
+      "sets": 1,
+      "status": "PASS"
+    },
     "explicitSetCommittedOnceAfterConfirmation": {
       "revision": 2,
       "segment": {
-        "id": "9d402aa5-d656-402f-a02f-1c2aac2b86af",
+        "id": "665717ba-069f-4f82-93b0-036d9bcc21f6",
         "role": "primary",
         "loadValue": 20,
         "loadUnit": "kg",
@@ -46,7 +50,7 @@
     "inheritedLoadLabeledAndConfirmed": {
       "revision": 3,
       "segment": {
-        "id": "a20b8656-ba58-4269-9d9d-5e3a285ef1b7",
+        "id": "63d43a23-0eed-427b-bb0e-d5cd06525f56",
         "role": "primary",
         "loadValue": 20,
         "loadUnit": "kg",
@@ -87,7 +91,7 @@
     },
     "partialRepsKeepFullAndCountedSemantics": {
       "segment": {
-        "id": "24b78a29-3c6f-4f98-9ce5-b321b54ca3c2",
+        "id": "85f25d97-639c-42f0-a092-fb5c67018dcc",
         "role": "primary",
         "loadValue": 20,
         "loadUnit": "kg",
@@ -109,8 +113,8 @@
         "provenance": {
           "source": "live",
           "sourceId": null,
-          "raw": "6 מלאות ועוד 4 חצאים",
-          "confidence": "confirmed_context"
+          "raw": "20 קילו 6 מלאות ועוד 4 חצאים",
+          "confidence": "explicit"
         }
       },
       "status": "PASS"
@@ -133,13 +137,26 @@
       ],
       "status": "PASS"
     },
+    "ascendingDropRejectedBeforeProposal": {
+      "status": "PASS"
+    },
+    "unknownRepetitionsPreservedAsUnknown": {
+      "proposal": false,
+      "reps": null,
+      "setStatus": "incomplete",
+      "bodyHadError": "",
+      "status": "PASS"
+    },
     "interruptionRecoveryPersistsLocalContext": {
       "active": true,
-      "messages": 24,
-      "sets": 4,
+      "messages": 29,
+      "sets": 5,
       "status": "PASS"
     },
     "offlineLocalQueryAndParserWork": {
+      "status": "PASS"
+    },
+    "deterministicPrQueryUsesCanonicalFacts": {
       "status": "PASS"
     },
     "imageTruthfullyDisabledWithoutProvider": {
@@ -149,16 +166,25 @@
       "status": "PASS",
       "liveActive": null,
       "canonicalInExport": 1
+    },
+    "barcodeLookupRequiresConsentAndCreatesReviewedProduct": {
+      "found": true,
+      "provider": "open-food-facts",
+      "externalId": "7290000000008",
+      "kcal": 250,
+      "status": "PASS"
     }
   },
   "artifacts": {
     "live-select-proposal": "docs/evidence/nivne-live/live-select-proposal.png",
     "live-first-set-receipt": "docs/evidence/nivne-live/live-first-set-receipt.png",
-    "live-completed": "docs/evidence/nivne-live/live-completed.png"
+    "live-unknown-proposal": "docs/evidence/nivne-live/live-unknown-proposal.png",
+    "live-completed": "docs/evidence/nivne-live/live-completed.png",
+    "fuel-barcode-candidate": "docs/evidence/nivne-live/fuel-barcode-candidate.png"
   },
   "summary": {
-    "total": 13,
-    "passed": 13,
+    "total": 18,
+    "passed": 18,
     "failed": 0
   }
 }

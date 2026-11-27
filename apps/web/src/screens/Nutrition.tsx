@@ -9,7 +9,7 @@ import { useAsync } from '../useAsync';
 import { Card, DateNavigator, EmptyState, MacroBar, PageHeader } from '../components/common';
 import { fmt, mealLabels, nullableNumber, nutrientText } from '../utils';
 
-type Mode = 'search' | 'manual' | 'templates' | 'recipes' | 'custom-food';
+type Mode = 'search' | 'manual' | 'templates' | 'recipes' | 'custom-food' | 'barcode';
 
 export function NutritionScreen() {
   const { repo, refresh, setAnnounce, timezone } = useForm();
@@ -176,6 +176,9 @@ function QuickAddDialog({ foods, priorityFoods = [], initialFoodId = null, templ
   const [manualValues, setManualValues] = useState<Record<string, string>>({ kcal: '', proteinG: '', carbG: '', fatG: '', fiberG: '' });
   const [customName, setCustomName] = useState('');
   const [customValues, setCustomValues] = useState<Record<string, string>>({ kcal: '', proteinG: '', carbG: '', fatG: '', fiberG: '' });
+  const [barcode, setBarcode] = useState('');
+  const [lookupConsent, setLookupConsent] = useState(false);
+  const [remoteCandidate, setRemoteCandidate] = useState<{name:string;brand:string|null;gtin:string|null;servingGrams:number|null;nutrientsPer100g:{kcal:number|null;proteinG:number|null;carbG:number|null;fatG:number|null;fiberG:number|null};provenance:{license:string;sourceId:string}}|null>(null);
   const [portion, setPortion] = useState('100');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -228,12 +231,12 @@ function QuickAddDialog({ foods, priorityFoods = [], initialFoodId = null, templ
   const qty = nullableNumber(quantity);
   const preview = selected && qty !== null && qty > 0 && qty <= 5000 ? calculateConsumed(selected, qty, 'mass-grams') : null;
 
-  async function execute(action: () => Promise<unknown>, message: string) {
+  async function execute(action: () => Promise<unknown>, message: string, closeOnSuccess = true) {
     setError('');
     setSaving(true);
     try {
       await action();
-      onDone(message);
+      if (closeOnSuccess) onDone(message);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'לא ניתן לשמור');
     } finally {
@@ -259,6 +262,7 @@ function QuickAddDialog({ foods, priorityFoods = [], initialFoodId = null, templ
           <button type="button" aria-pressed={mode === 'search'} onClick={() => setMode('search')}>חיפוש</button>
           <button type="button" aria-pressed={mode === 'manual'} onClick={() => setMode('manual')}>ידני</button>
           <button type="button" aria-pressed={mode === 'templates'} onClick={() => setMode('templates')}>שמורים</button>
+          <button type="button" aria-pressed={mode === 'barcode'} onClick={() => setMode('barcode')}>ברקוד</button>
         </div>
         <div className="button-row" style={{ marginBlock: 10 }}>
           <button className="ghost-button" type="button" aria-pressed={mode === 'recipes'} onClick={() => setMode('recipes')}>מתכונים</button>
@@ -302,6 +306,22 @@ function QuickAddDialog({ foods, priorityFoods = [], initialFoodId = null, templ
               const nutrients = nutrientInput(customValues);
               await repo.saveCustomFood({ name: customName, preparationState: 'unknown', basis: 'per-100g', nutrients });
             }, 'המזון המותאם נשמר')}>שמירת מזון מותאם</button>
+          </div>
+        ) : null}
+        {mode === 'barcode' ? (
+          <div className="form-grid">
+            <label className="field"><span>ברקוד GTIN/EAN/UPC</span><input autoFocus className="input" inputMode="numeric" value={barcode} onChange={(event)=>{setBarcode(event.target.value.replace(/\D/g,''));setRemoteCandidate(null);}} placeholder="7290000000000" /></label>
+            <label className="check-row"><input type="checkbox" checked={lookupConsent} onChange={(event)=>setLookupConsent(event.target.checked)} />אני מאשר/ת שליחת הברקוד בלבד לשרת היישום לצורך חיפוש Open Food Facts</label>
+            <button className="secondary-button" type="button" disabled={!lookupConsent||barcode.length<8||saving} onClick={()=>void execute(async()=>{
+              const response=await fetch(`/api/food-lookup?gtin=${encodeURIComponent(barcode)}`);
+              const body=await response.json() as {status?:string;candidate?:typeof remoteCandidate;error?:string};
+              if(!response.ok||!body.candidate)throw new Error(body.error==='invalid_gtin'?'ברקוד לא תקין — כולל ספרת ביקורת':'לא נמצא מוצא מאומת לברקוד');
+              setRemoteCandidate(body.candidate);
+            },'נמצא מועמד מזון — נדרש אישור לפני שמירה',false)}>חיפוש ברקוד</button>
+            {remoteCandidate?<div className="preview-box"><strong>{remoteCandidate.name}{remoteCandidate.brand?` · ${remoteCandidate.brand}`:''}</strong><span><bdi className="num">{fmt(remoteCandidate.nutrientsPer100g.kcal)}</bdi> קל׳ · חלבון <bdi className="num">{fmt(remoteCandidate.nutrientsPer100g.proteinG,1)}</bdi> ג׳ · פחמימות <bdi className="num">{fmt(remoteCandidate.nutrientsPer100g.carbG,1)}</bdi> ג׳ · שומן <bdi className="num">{fmt(remoteCandidate.nutrientsPer100g.fatG,1)}</bdi> ג׳</span><small>מקור Open Food Facts · {remoteCandidate.provenance.license}. ערכים לפי 100 ג׳ ונשמרים רק אחרי אישור.</small><button className="primary-button" type="button" disabled={saving||remoteCandidate.nutrientsPer100g.kcal===null} onClick={()=>void execute(async()=>{
+              await repo.saveCustomFood({name:remoteCandidate.name,brand:remoteCandidate.brand,preparationState:'packaged',basis:'per-100g',nutrients:remoteCandidate.nutrientsPer100g,servingGrams:remoteCandidate.servingGrams,source:{id:crypto.randomUUID(),provider:'open-food-facts',license:remoteCandidate.provenance.license,attribution:'Open Food Facts contributor data',externalId:remoteCandidate.provenance.sourceId}});
+            },'המוצר נשמר כמזון מאומת לבחירה מקומית')}>אישור ושמירת מוצר</button></div>:null}
+            <p className="card-muted">ברקוד נשלח רק אחרי סימון ההסכמה. תמונה או תוכן ארוחה לא נשלחים כאן; שמירה היא גרסת מזון חדשה ולא שינוי רישומים קיימים.</p>
           </div>
         ) : null}
         {error ? <div className="notice danger" role="alert">{error}</div> : null}

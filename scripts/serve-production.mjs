@@ -26,6 +26,16 @@ export function createProductionServer(distDir = dist) {
     const url = new URL(req.url || '/', 'http://localhost');
     let pathname = decodeURIComponent(url.pathname);
     if (pathname.includes('..')) { res.writeHead(400); res.end('bad path'); return; }
+    if (pathname.startsWith('/api/')) {
+      if (process.env.FORM_MOCK_API === '1' && pathname === '/api/food-lookup') {
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+        res.end(JSON.stringify({ status: 'candidate', candidate: { name: 'Synthetic Barcode Product', brand: 'Fixture', gtin: '7290000000008', servingGrams: 30, nutrientsPer100g: { kcal: 250, proteinG: 12, carbG: 20, fatG: 8, fiberG: 3 }, provenance: { source: 'open-food-facts', sourceId: '7290000000008', license: 'ODbL-1.0 fixture', retrievedAt: '2026-01-01T00:00:00Z' }, requiresConfirmation: true } }));
+      } else {
+        res.writeHead(404, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+        res.end(JSON.stringify({ error: 'api_not_available_in_static_preview' }));
+      }
+      return;
+    }
     let file = path.join(distDir, pathname === '/' ? 'index.html' : pathname);
     if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
       if ((req.method === 'GET' || req.method === 'HEAD') && !path.extname(pathname)) file = path.join(distDir, 'index.html');

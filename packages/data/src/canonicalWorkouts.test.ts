@@ -15,7 +15,7 @@ describe('canonical workout repository',()=>{
   const r=repo('canonical-migration-a');
   try{
    await r.mergeWorkouts([legacy]);
-   expect(await r.migrateLegacyWorkoutsToCanonical()).toEqual({migrated:1,alreadyMigrated:false});
+   expect(await r.migrateLegacyWorkoutsToCanonical()).toEqual({migrated:0,alreadyMigrated:true});
    expect(await r.migrateLegacyWorkoutsToCanonical()).toEqual({migrated:0,alreadyMigrated:true});
    const rows=await r.listCanonicalWorkouts();
    expect(rows).toHaveLength(1);
@@ -86,4 +86,49 @@ it('rolls back workout and live state together when atomic commit fails',async()
  expect((await r.getCanonicalWorkout(created.id))?.notes).toBe('');
  expect((await r.getCanonicalWorkout(created.id))?.revision).toBe(0);
  expect((await r.getLiveState())?.messages).toEqual([]);
+});
+
+
+it('migrates legacy writes after the initial migration and supports reversible rollback',async()=>{
+ const r=repo('canonical-incremental-rollback');
+ try{
+  await r.mergeWorkouts([legacy]);
+  await r.migrateLegacyWorkoutsToCanonical();
+  const later=workoutSessionSchema.parse({...legacy,id:'7a000000-0000-4000-8000-000000000099',title:'Later legacy write'});
+  const legacyRows=await r.listWorkouts();
+  await r.db.meta.put({key:'workouts-v1',value:[...legacyRows,later]});
+  expect((await r.migrateLegacyWorkoutsToCanonical()).migrated).toBe(1);
+  expect((await r.listCanonicalWorkouts()).some(row=>row.legacySourceId===later.id)).toBe(true);
+  expect(await r.rollbackCanonicalMigration()).toBe(true);
+  expect((await r.listWorkouts()).some(row=>row.id===later.id)).toBe(false);
+  expect((await r.getCanonicalWorkout(later.id))).toBeNull();
+ }finally{await r.db.delete();}
+});
+
+it('keeps canonical saves synchronized when legacy compatibility APIs edit or delete records',async()=>{
+ const r=repo('canonical-compat-sync');
+ try{
+  await r.saveWorkout(legacy);
+  expect((await r.getCanonicalWorkout(legacy.id))?.legacySourceId).toBe(legacy.id);
+  await r.saveWorkout({...legacy,title:'Edited legacy compatibility write'});
+  expect((await r.getCanonicalWorkout(legacy.id))?.title).toBe('Edited legacy compatibility write');
+  await r.deleteWorkout(legacy.id);
+  expect(await r.getCanonicalWorkout(legacy.id)).toBeNull();
+ }finally{await r.db.delete();}
+});
+
+it('projects canonical live sessions into legacy read models without turning unknown repetitions into zero',async()=>{
+ const r=repo('canonical-projection-unknown');
+ try{
+  const base=liveSession('8a000000-0000-4000-8000-0000000000aa');
+  const prov={source:'live' as const,sourceId:null,raw:null,confidence:'explicit' as const};
+  const created=await r.createCanonicalWorkout({...base,exercises:[{id:'9a000000-0000-4000-8000-0000000000aa',ordinal:1,displayNameHe:'לחיצה',displayNameEn:null,aliases:[],movementPattern:null,muscleTags:[],variant:null,equipment:'dumbbell',equipmentConfirmed:true,loadBasis:'per_hand',loadUnit:'kg',sets:[{id:'9a000000-0000-4000-8000-0000000000ab',ordinal:1,kind:'working',performedAt:null,groupFailure:null,groupRir:null,restAfterSeconds:null,status:'incomplete',segments:[{id:'9a000000-0000-4000-8000-0000000000ac',role:'primary',loadValue:20,loadUnit:'kg',loadBasis:'per_hand',sidesPerformed:2,barMassKg:null,loadApproximate:false,barMassUnknown:false,basisDisputed:false,fullReps:null,countedFractionalReps:null,rawReportedReps:null,repStatus:'unknown',partialRepsCount:null,partialRepFraction:null,unquantifiedPartialReps:false,failure:null,rir:null,notes:'',provenance:prov}],notes:'',provenance:prov}],provenance:prov}]});
+  expect(created.id).toBe(base.id);
+  const rows=await r.listWorkouts();
+  const projected=rows.find(row=>row.id===created.id);
+  expect(projected?.exercises[0]?.sets[0]?.segments[0]).toMatchObject({load:20,reps:null,repStatus:'unknown'});
+  expect(projected?.exercises[0]?.multiplier).toBe(2);
+  if(projected)await r.saveWorkout(projected);
+  expect((await r.getCanonicalWorkout(created.id))?.exercises[0]?.sets[0]?.segments[0]).toMatchObject({fullReps:null,repStatus:'unknown'});
+ }finally{await r.db.delete();}
 });

@@ -20,7 +20,7 @@ import type {
   LiveState
 } from '@form/contracts';
 import { historyArchiveSchema, localIdentitySchema, workoutsSchema, workoutSessionSchema, exportBundleSchema, foodEntrySchema, measurementSchema, dailyCheckinSchema, nutritionPlanSchema, profileSchema, goalSchema, foodVersionSchema, mealTemplateSchema, recipeSchema, coachReviewSchema, canonicalWorkoutStoreSchema, canonicalWorkoutSessionSchema, liveStateSchema } from '@form/contracts';
-import { calculateConsumed, compareDates, deriveCarbTargetG, todayInTimeZone, validatePlanTargets, canonicalFromLegacyWorkout, canonicalFromArchiveSession } from '@form/domain';
+import { calculateConsumed, compareDates, deriveCarbTargetG, todayInTimeZone, validatePlanTargets, canonicalFromLegacyWorkout, canonicalFromArchiveSession, legacyFromCanonicalWorkout } from '@form/domain';
 import { builtinFoods } from '@form/test-data';
 import type { Table } from 'dexie';
 import { FormDatabase, allEntityTables, type OutboxOperation } from './db';
@@ -70,6 +70,13 @@ export type ImportPreview = {
 
 async function inTransaction<T>(db: FormDatabase, tables: Table[], work: () => Promise<T>): Promise<T> {
   return db.transaction('rw', tables, work);
+}
+
+
+function stableJson(value: unknown): string {
+ if(Array.isArray(value))return `[${value.map(stableJson).join(',')}]`;
+ if(value&&typeof value==='object')return `{${Object.keys(value as Record<string,unknown>).sort().map(key=>`${JSON.stringify(key)}:${stableJson((value as Record<string,unknown>)[key])}`).join(',')}}`;
+ return JSON.stringify(value);
 }
 
 function parseRow<T>(schema: { safeParse: (value: unknown) => { success: boolean; error?: { issues: Array<{ path: PropertyKey[]; message: string }> }; data?: T } }, row: T, code: string): T {
@@ -219,12 +226,13 @@ export class FormRepository {
     basis: FoodVersion['basis'];
     nutrients: NutrientProfile;
     servingGrams?: number | null;
+    source?: FoodVersion['source'];
   }): Promise<FoodVersion> {
     const now = this.now();
     const food: FoodVersion = {
       id: newUuid(),
       foodId: newUuid(),
-      source: { id: newUuid(), provider: 'user-label', license: null, attribution: 'User-entered label/custom food', externalId: null },
+      source: input.source ?? { id: newUuid(), provider: 'user-label', license: null, attribution: 'User-entered label/custom food', externalId: null },
       name: input.name.trim(),
       brand: input.brand ?? null,
       aliases: input.aliases ?? [],
@@ -696,34 +704,66 @@ export class FormRepository {
     });
   }
 
-  async listWorkouts(): Promise<WorkoutSession[]> {
+  private async readLegacyWorkouts(): Promise<WorkoutSession[]> {
     const row = await this.db.meta.get('workouts-v1');
     return workoutsSchema.parse(row?.value ?? []);
+  }
+
+  async listWorkouts(): Promise<WorkoutSession[]> {
+    await this.migrateLegacyWorkoutsToCanonical();
+    const [legacy, store] = await Promise.all([this.readLegacyWorkouts(), this.readCanonicalStore()]);
+    const projected = store.sessions.map((session) => legacyFromCanonicalWorkout(session)).filter((session): session is WorkoutSession => session !== null);
+    const represented = new Set<string>();
+    for (const session of store.sessions) {
+      represented.add(session.id);
+      if (session.legacySourceId) represented.add(session.legacySourceId);
+    }
+    return workoutsSchema.parse([...legacy.filter((session) => !represented.has(session.id)), ...projected]);
   }
 
   async saveWorkout(session: WorkoutSession): Promise<void> {
     const valid = workoutSessionSchema.parse(session);
     await inTransaction(this.db, [this.db.meta], async () => {
-      const rows = await this.listWorkouts();
+      const rows = await this.readLegacyWorkouts();
       await this.db.meta.put({key:'workouts-v1',value:workoutsSchema.parse([...rows.filter(s=>s.id!==valid.id),valid])});
+      await this.upsertCanonicalFromLegacy(valid, true);
     });
   }
 
   async deleteWorkout(id: string): Promise<void> {
     await inTransaction(this.db,[this.db.meta],async()=>{
-      await this.db.meta.put({key:'workouts-v1',value:(await this.listWorkouts()).filter(s=>s.id!==id)});
+      await this.db.meta.put({key:'workouts-v1',value:(await this.readLegacyWorkouts()).filter(s=>s.id!==id)});
+      const store=await this.readCanonicalStore();
+      await this.db.meta.put({key:'nivne-canonical-workouts-v1',value:{...store,sessions:store.sessions.filter(session=>session.legacySourceId!==id&&session.id!==id)}});
     });
   }
 
   async mergeWorkouts(incoming: WorkoutSession[]): Promise<number> {
     const valid = workoutsSchema.parse(incoming);
     return inTransaction(this.db,[this.db.meta],async()=>{
-      const rows=await this.listWorkouts();
+      const rows=await this.readLegacyWorkouts();
       const ids=new Set(rows.map(s=>s.id));
       const added=valid.filter(s=>!ids.has(s.id));
-      await this.db.meta.put({key:'workouts-v1',value:workoutsSchema.parse([...rows,...added])});
+      if(added.length){
+        await this.db.meta.put({key:'workouts-v1',value:workoutsSchema.parse([...rows,...added])});
+        for(const row of added)await this.upsertCanonicalFromLegacy(row,false);
+      }
       return added.length;
     });
+  }
+
+  private async upsertCanonicalFromLegacy(row: WorkoutSession, overwriteEdited: boolean): Promise<void> {
+    const converted=canonicalFromLegacyWorkout(row,this.timezone);
+    const store=await this.readCanonicalStore();
+    const index=store.sessions.findIndex(session=>session.id===converted.id||session.legacySourceId===row.id);
+    const sessions=store.sessions.slice();
+    if(index>=0){
+      const existing=sessions[index];
+      if(!existing)return;
+      if(existing.revision>0&&!overwriteEdited)return;
+      sessions[index]={...converted,revision:existing.revision,createdAt:existing.createdAt,updatedAt:this.now()};
+    }else sessions.push(converted);
+    await this.db.meta.put({key:'nivne-canonical-workouts-v1',value:canonicalWorkoutStoreSchema.parse({...store,sessions})});
   }
 
   private async readCanonicalStore(): Promise<CanonicalWorkoutStore> {
@@ -733,13 +773,41 @@ export class FormRepository {
 
   async migrateLegacyWorkoutsToCanonical(): Promise<{ migrated: number; alreadyMigrated: boolean }> {
     return inTransaction(this.db,[this.db.meta],async()=>{
-      if (await this.db.meta.get('nivne-canonical-migration-v1')) return { migrated: 0, alreadyMigrated: true };
-      const legacy = await this.listWorkouts();
-      const sessions = legacy.map((session) => canonicalFromLegacyWorkout(session, this.timezone));
+      const legacy = await this.readLegacyWorkouts();
+      const priorStore=await this.readCanonicalStore();
+      if(!(await this.db.meta.get('nivne-canonical-migration-backup-v1')))await this.db.meta.put({key:'nivne-canonical-migration-backup-v1',value:{legacy,canonical:priorStore,createdAt:this.now()}});
+      const priorMarker=(await this.db.meta.get('nivne-canonical-migration-v1'))?.value as {legacyHashes?:Record<string,string>}|undefined;
+      const hashes:Record<string,string>={...(priorMarker?.legacyHashes??{})};
+      const sessions=priorStore.sessions.slice();
+      let migrated=0;
+      for(const row of legacy){
+        const converted=canonicalFromLegacyWorkout(row,this.timezone);
+        const rowHash=stableJson(row);
+        const index=sessions.findIndex(session=>session.id===converted.id||session.legacySourceId===row.id);
+        if(index<0){sessions.push(converted);migrated+=1;hashes[row.id]=rowHash;continue;}
+        const existing=sessions[index];
+        if(!existing)continue;
+        const unchanged=hashes[row.id]===rowHash||stableJson(existing)===stableJson({...converted,revision:existing.revision,createdAt:existing.createdAt,updatedAt:existing.updatedAt});
+        if(!unchanged&&existing.revision===0){sessions[index]={...converted,createdAt:existing.createdAt,updatedAt:existing.updatedAt};migrated+=1;}
+        hashes[row.id]=rowHash;
+      }
       const store = canonicalWorkoutStoreSchema.parse({ format:'nivne-canonical-workouts', schemaVersion:1, sessions });
       await this.db.meta.put({ key:'nivne-canonical-workouts-v1', value:store });
-      await this.db.meta.put({ key:'nivne-canonical-migration-v1', value:{ schemaVersion:1, migratedAt:this.now(), sourceKey:'workouts-v1', migratedCount:sessions.length } });
-      return { migrated: sessions.length, alreadyMigrated: false };
+      await this.db.meta.put({ key:'nivne-canonical-migration-v1', value:{ schemaVersion:1, migratedAt:this.now(), sourceKey:'workouts-v1', migratedCount:sessions.length, incremental:true, legacyHashes:hashes } });
+      return { migrated, alreadyMigrated: migrated===0 };
+    });
+  }
+
+
+  async rollbackCanonicalMigration(): Promise<boolean> {
+    return inTransaction(this.db,[this.db.meta],async()=>{
+      const backup=await this.db.meta.get('nivne-canonical-migration-backup-v1');
+      if(!backup)return false;
+      const value=backup.value as {legacy:WorkoutSession[];canonical:CanonicalWorkoutStore};
+      await this.db.meta.put({key:'workouts-v1',value:workoutsSchema.parse(value.legacy)});
+      await this.db.meta.put({key:'nivne-canonical-workouts-v1',value:canonicalWorkoutStoreSchema.parse(value.canonical)});
+      await this.db.meta.delete('nivne-canonical-migration-v1');
+      return true;
     });
   }
 
@@ -957,7 +1025,7 @@ export class FormRepository {
       if (bundle.workouts !== undefined) {
         if (mode === 'replace-all') await this.db.meta.put({key:'workouts-v1',value:bundle.workouts});
         else {
-          const rows = await this.listWorkouts();
+          const rows = await this.readLegacyWorkouts();
           const ids = new Set(rows.map(s=>s.id));
           await this.db.meta.put({key:'workouts-v1',value:workoutsSchema.parse([...rows,...bundle.workouts.filter(s=>!ids.has(s.id))])});
         }

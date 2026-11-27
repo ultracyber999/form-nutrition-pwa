@@ -1,0 +1,51 @@
+{
+  "mode": "mocked provider boundary only; no live provider credential or network verification",
+  "results": [
+    {
+      "name": "minimaxExplicitConsentRequired",
+      "status": "PASS",
+      "details": {
+        "status": 403
+      }
+    },
+    {
+      "name": "minimaxMissingCredentialsFailsClosed",
+      "status": "PASS",
+      "details": {
+        "status": 503
+      }
+    },
+    {
+      "name": "minimaxExactModelEntitlementRequired",
+      "status": "PASS",
+      "details": {
+        "status": 503,
+        "calls": 1
+      }
+    },
+    {
+      "name": "minimaxServerProxyUsesSecretOnlyServerSideAndBoundedPayload",
+      "status": "PASS",
+      "details": {
+        "status": 200,
+        "model": "MiniMax-M3.1-Flash",
+        "maxTokens": 700
+      }
+    },
+    {
+      "name": "foodLookupRejectsBadGtinCheckDigit",
+      "status": "PASS",
+      "details": {
+        "status": 400
+      }
+    },
+    {
+      "name": "foodLookupNormalizesCandidateWithProvenance",
+      "status": "PASS",
+      "details": {
+        "status": 200,
+        "provenance": "open-food-facts"
+      }
+    }
+  ]
+}

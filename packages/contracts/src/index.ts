@@ -237,7 +237,9 @@ export type CoachReview = z.infer<typeof coachReviewSchema>;
 
 export const workoutSegmentSchema = z.object({
   load: z.number().min(0).max(5000).nullable(),
-  reps: z.number().positive().max(300).refine(n => Number.isInteger(n * 2), 'reps must be whole or half').nullable()
+  reps: z.number().positive().max(300).refine(n => Number.isInteger(n * 2), 'reps must be whole or half').nullable(),
+  repStatus: z.enum(['exact','approximate','unknown']).optional(),
+  loadApproximate: z.boolean().optional()
 });
 export const workoutSetSchema = z.object({
   kind: z.enum(['warmup', 'working', 'drop']),
@@ -249,8 +251,6 @@ export const workoutSetSchema = z.object({
   if (set.failure === true && set.rir != null && set.rir !== 0) ctx.addIssue({ code: 'custom', message: 'failure conflicts with positive RIR' });
   if ((set.kind === 'drop' && set.segments.length < 2) || (set.kind !== 'drop' && set.segments.length !== 1))
     ctx.addIssue({ code: 'custom', message: 'invalid set segment count' });
-  if (set.kind !== 'warmup' && set.segments.some(s => s.load === null || s.reps === null))
-    ctx.addIssue({ code: 'custom', message: 'working sets require known load and reps' });
   if (set.kind === 'drop' && set.segments.some((s,i) => i > 0 && (s.load ?? 0) >= (set.segments[i-1]?.load ?? 0)))
     ctx.addIssue({ code: 'custom', message: 'drop-set loads must decrease' });
 });
@@ -408,6 +408,7 @@ export const canonicalSegmentSchema = z.object({
   id: uuidSchema,
   role: segmentRoleSchema,
   loadValue: z.number().min(0).max(5000).nullable(),
+  loadApproximate: z.boolean().default(false),
   loadUnit: z.enum(['kg', 'lb', 'bodyweight']),
   loadBasis: canonicalLoadBasisSchema,
   sidesPerformed: z.union([z.literal(1), z.literal(2)]).nullable(),
@@ -500,19 +501,60 @@ export const liveMessageSchema = z.object({
   receipt: z.string().max(300).nullable().default(null)
 });
 export type LiveMessage = z.infer<typeof liveMessageSchema>;
-export const liveProposalSchema = z.object({
-  schemaVersion: z.literal(1),
-  proposalId: uuidSchema,
-  requestId: uuidSchema,
-  sessionId: uuidSchema,
-  expectedRevision: z.number().int().nonnegative(),
-  intent: z.enum(['select_exercise','log_set','log_drop_group','correct_set','undo_last','query_session','finish_session','clarify','unsupported']),
-  summaryHe: z.string().max(1000),
-  clarificationHe: z.string().max(1000).nullable().default(null),
-  payload: z.record(z.string(), z.unknown()),
-  createdAt: isoDateTimeSchema,
-  status: z.enum(['pending', 'confirmed', 'cancelled', 'stale'])
-});
+const liveRepStatusSchema=z.enum(['exact','approximate','unknown']);
+const liveLoadBasisSchema=z.enum(['machine_stack','per_side','per_hand','external_load','total_plate_load','barbell_plates_per_side','unknown_cable_basis','bodyweight']);
+const liveParsedCommon={
+ loadValue:z.number().min(0).max(5000).nullable(),
+ loadApproximate:z.boolean(),
+ loadUnit:z.enum(['kg','lb']),
+ unitExplicit:z.boolean(),
+ loadBasis:liveLoadBasisSchema,
+ sidesPerformed:z.union([z.literal(1),z.literal(2),z.null()]),
+ failure:z.boolean(),
+ rir:z.number().int().min(0).max(10).nullable(),
+ targetSetOrdinal:z.number().int().positive().max(100).nullable(),
+ inheritedLoad:z.boolean(),
+ raw:z.string().max(2000)
+};
+export const liveParsedSetSchema=z.object({
+ kind:z.literal('set'),...liveParsedCommon,
+ fullReps:z.number().int().min(0).max(300).nullable(),
+ repStatus:liveRepStatusSchema,
+ countedFractionalReps:z.number().min(0).max(10).nullable(),
+ partialRepsCount:z.number().int().min(0).max(100).nullable(),
+ partialRepFraction:z.number().positive().max(1).nullable()
+}).strict();
+export const liveParsedDropSchema=z.object({
+ kind:z.literal('drop'),
+ segments:z.array(z.object({loadValue:z.number().min(0).max(5000).nullable(),fullReps:z.number().int().min(0).max(300).nullable(),unitExplicit:z.boolean(),repStatus:liveRepStatusSchema}).strict()).min(2).max(20),
+ loadApproximate:z.boolean(),failure:z.boolean(),rir:z.number().int().min(0).max(10).nullable(),loadUnit:z.enum(['kg','lb']),unitExplicit:z.boolean(),loadBasis:liveLoadBasisSchema,sidesPerformed:z.union([z.literal(1),z.literal(2),z.null()]),targetSetOrdinal:z.number().int().positive().max(100).nullable(),inheritedLoad:z.boolean(),raw:z.string().max(2000)
+}).strict();
+export const liveParsedCorrectionSchema=z.object({kind:z.literal('correction'),reps:z.number().int().min(0).max(300),target:z.literal('last')}).strict();
+export const liveParsedSelectExerciseSchema=z.object({kind:z.literal('select_exercise'),exerciseName:z.string().trim().min(1).max(160),equipment:z.string().trim().max(120).nullable()}).strict();
+const emptyPayloadSchema=z.object({}).strict();
+const liveProposalBase={
+ schemaVersion:z.literal(1),
+ proposalId:uuidSchema,
+ requestId:uuidSchema,
+ sessionId:uuidSchema,
+ targetExerciseId:uuidSchema.nullable().default(null),
+ expectedRevision:z.number().int().nonnegative(),
+ summaryHe:z.string().max(1000),
+ clarificationHe:z.string().max(1000).nullable().default(null),
+ createdAt:isoDateTimeSchema,
+ status:z.enum(['pending','confirmed','cancelled','stale'])
+};
+export const liveProposalSchema=z.discriminatedUnion('intent',[
+ z.object({...liveProposalBase,intent:z.literal('select_exercise'),payload:z.object({parsed:liveParsedSelectExerciseSchema}).strict()}).strict(),
+ z.object({...liveProposalBase,intent:z.literal('log_set'),payload:z.object({parsed:liveParsedSetSchema}).strict()}).strict(),
+ z.object({...liveProposalBase,intent:z.literal('log_drop_group'),payload:z.object({parsed:liveParsedDropSchema}).strict()}).strict(),
+ z.object({...liveProposalBase,intent:z.literal('correct_set'),payload:z.object({parsed:liveParsedCorrectionSchema}).strict()}).strict(),
+ z.object({...liveProposalBase,intent:z.literal('undo_last'),payload:emptyPayloadSchema}).strict(),
+ z.object({...liveProposalBase,intent:z.literal('query_session'),payload:emptyPayloadSchema}).strict(),
+ z.object({...liveProposalBase,intent:z.literal('finish_session'),payload:emptyPayloadSchema}).strict(),
+ z.object({...liveProposalBase,intent:z.literal('clarify'),payload:z.object({reason:z.string().max(1000)}).strict()}).strict(),
+ z.object({...liveProposalBase,intent:z.literal('unsupported'),payload:z.object({reason:z.string().max(1000)}).strict()}).strict()
+]);
 export type LiveProposal = z.infer<typeof liveProposalSchema>;
 export const liveStateSchema = z.object({
   format: z.literal('nivne-live-state'),

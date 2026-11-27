@@ -29,21 +29,26 @@ export function movementCoverageReport(sessions:CanonicalWorkoutSession[],input:
 
 type StrengthObservation={date:string;key:string;fullReps:number};
 function observations(session:CanonicalWorkoutSession):StrengthObservation[]{
- const rows:StrengthObservation[]=[];
+ const grouped=new Map<string,{totalReps:number;count:number}>();
  for(const exercise of session.exercises)for(const set of exercise.sets){
   if(set.kind==='warmup'||set.status!=='complete')continue;
   for(const segment of set.segments){
-   if(segment.role!=='primary'||segment.repStatus!=='exact'||segment.fullReps===null||segment.loadValue===null||segment.basisDisputed)continue;
+   if(segment.role!=='primary'||segment.repStatus!=='exact'||segment.fullReps===null||segment.loadValue===null||segment.basisDisputed||segment.loadApproximate)continue;
    const loadKg=normalizeLoadKg(segment);
    if(loadKg===null)continue;
-   rows.push({date:session.localDate,key:[exercise.displayNameHe,exercise.variant??'',exercise.equipment,segment.loadBasis,segment.loadUnit,segment.sidesPerformed??'',loadKg.toFixed(6)].join('|'),fullReps:segment.fullReps});
+   const key=[exercise.displayNameHe,exercise.variant??'',exercise.equipment,segment.loadBasis,segment.loadUnit,segment.sidesPerformed??'',loadKg.toFixed(6)].join('|');
+   const row=grouped.get(key)??{totalReps:0,count:0};
+   row.totalReps+=segment.fullReps;row.count+=1;grouped.set(key,row);
   }
  }
- return rows;
+ return [...grouped.entries()].map(([key,row])=>({date:session.localDate,key,fullReps:row.totalReps/row.count}));
 }
 export type SleepPerformanceSummary={
  status:'insufficient-data'|'descriptive-correlation';
  pairCount:number;
+ independentSessionCount:number;
+ lowSleepObservationCount:number;
+ adequateSleepObservationCount:number;
  lowSleepMeanRepDelta:number|null;
  adequateSleepMeanRepDelta:number|null;
  caution:string;
@@ -54,18 +59,20 @@ export function sleepPerformanceCorrelation(checkins:DailyCheckin[],sessions:Can
  const points=sessions.filter(s=>s.status==='completed').flatMap(observations).sort((a,b)=>a.date.localeCompare(b.date));
  const byKey=new Map<string,StrengthObservation[]>();
  for(const point of points){const rows=byKey.get(point.key)??[];rows.push(point);byKey.set(point.key,rows);}
- const pairs:Array<{sleepMinutes:number;repDelta:number}>=[];
+ const pairs:Array<{sleepMinutes:number;repDelta:number;currentDate:string;previousDate:string}>=[];
  for(const rows of byKey.values())for(let index=1;index<rows.length;index+=1){
   const current=rows[index],previous=rows[index-1];
   if(!current||!previous)continue;
   const minutes=sleep.get(current.date);
+  if(current.date===previous.date)continue;
   if(minutes===null||minutes===undefined)continue;
-  pairs.push({sleepMinutes:minutes,repDelta:current.fullReps-previous.fullReps});
+  pairs.push({sleepMinutes:minutes,repDelta:current.fullReps-previous.fullReps,currentDate:current.date,previousDate:previous.date});
  }
  const minPairs=input.minPairs??5,adequate=input.adequateSleepMinutes??420;
  const caution='Descriptive correlation only; sleep does not prove recovery or causation.';
- if(pairs.length<minPairs)return {status:'insufficient-data',pairCount:pairs.length,lowSleepMeanRepDelta:null,adequateSleepMeanRepDelta:null,caution};
+ const independentSessionCount=new Set(pairs.flatMap(pair=>[pair.currentDate,pair.previousDate])).size;
+ if(pairs.length<minPairs)return {status:'insufficient-data',pairCount:pairs.length,independentSessionCount,lowSleepObservationCount:0,adequateSleepObservationCount:0,lowSleepMeanRepDelta:null,adequateSleepMeanRepDelta:null,caution};
  const low=pairs.filter(p=>p.sleepMinutes<adequate),high=pairs.filter(p=>p.sleepMinutes>=adequate);
  const mean=(rows:typeof pairs)=>rows.length?rows.reduce((sum,row)=>sum+row.repDelta,0)/rows.length:null;
- return {status:'descriptive-correlation',pairCount:pairs.length,lowSleepMeanRepDelta:mean(low),adequateSleepMeanRepDelta:mean(high),caution};
+ return {status:'descriptive-correlation',pairCount:pairs.length,independentSessionCount,lowSleepObservationCount:low.length,adequateSleepObservationCount:high.length,lowSleepMeanRepDelta:mean(low),adequateSleepMeanRepDelta:mean(high),caution};
 }

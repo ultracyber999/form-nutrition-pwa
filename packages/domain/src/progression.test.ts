@@ -1,7 +1,7 @@
 import {describe,expect,it} from 'vitest';
 import {progressionAdvice,type ProgressionSessionEvidence} from './progression';
-function session(date:string,reps:number[],rir=2):ProgressionSessionEvidence{return {date,comparable:true,sets:reps.map(fullReps=>({loadKg:80,fullReps,rir}))};}
-const base={repRangeMin:6,repRangeMax:8,smallestIncrementKg:2.5,targetRir:1,phase:'neutral' as const,currentLoadKg:80};
+function session(date:string,reps:number[],rir=2):ProgressionSessionEvidence{return {date,exerciseIdentity:'bench|machine',identityConfirmed:true,comparable:true,sets:reps.map(fullReps=>({loadKg:80,fullReps,rir}))};}
+const base={repRangeMin:6,repRangeMax:8,smallestIncrementKg:2.5,targetRir:1,phase:'neutral' as const,exerciseIdentity:'bench|machine',currentLoadKg:80};
 describe('deterministic progression advice',()=>{
  it('proposes the smallest increment only after two comparable sessions at upper boundary with sufficient RIR',()=>{
   const r=progressionAdvice({...base,sessions:[session('2026-01-08',[8,8]),session('2026-01-01',[8,9])]});

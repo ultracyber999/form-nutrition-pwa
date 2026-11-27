@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalFromLegacyWorkout, canonicalWorkoutMetrics, parseLiveInput, quantifySegment, stableUuid } from './canonicalTraining';
-import type { CanonicalSegment, WorkoutSession } from '@form/contracts';
+import { canonicalFromLegacyWorkout, canonicalWorkoutMetrics, parseLiveInput, quantifySegment, canonicalRecordedPRs, stableUuid } from './canonicalTraining';
+import type { CanonicalSegment, CanonicalWorkoutSession, WorkoutSession } from '@form/contracts';
+import type { LiveParseResult } from './canonicalTraining';
 
 function segment(patch: Partial<CanonicalSegment>): CanonicalSegment {
   return {
     id: stableUuid('test'), role: 'primary', loadValue: null, loadUnit: 'kg', loadBasis: 'external_load', sidesPerformed: 1,
-    barMassKg: null, barMassUnknown: false, basisDisputed: false, fullReps: null, countedFractionalReps: null, rawReportedReps: null,
+    barMassKg: null, loadApproximate: false, barMassUnknown: false, basisDisputed: false, fullReps: null, countedFractionalReps: null, rawReportedReps: null,
     repStatus: 'unknown', partialRepsCount: null, partialRepFraction: null, unquantifiedPartialReps: false,
     failure: false, rir: null, notes: '', provenance: { source: 'test', sourceId: null, raw: null, confidence: 'explicit' }, ...patch
   };
@@ -36,12 +37,36 @@ describe('canonical nominal volume', () => {
 });
 
 
+it('derives verified canonical PRs only from exact quantified source facts',()=>{
+ const first=parseLiveInput('20 קילו בכל יד 8 חזרות');
+ const second=parseLiveInput('20 קילו בכל יד כ-9 חזרות');
+ if(first.kind!=='set'||second.kind!=='set')throw Error('parse failed');
+ const make=(parsed:Extract<LiveParseResult,{kind:'set'}>,date:string):CanonicalWorkoutSession=>({
+  schemaVersion:1,id:stableUuid(`session:${date}`),legacySourceId:null,localDate:date,timezone:'Asia/Jerusalem',title:'test',phase:'neutral',status:'completed',revision:1,startedAt:null,completedAt:null,createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:00Z',notes:'',
+  exercises:[{id:stableUuid(`exercise:${date}`),ordinal:1,displayNameHe:'תרגיל',displayNameEn:null,aliases:[],movementPattern:null,muscleTags:[],variant:null,equipment:'dumbbell',equipmentConfirmed:true,loadBasis:'per_hand',loadUnit:'kg',
+   sets:[{id:stableUuid(`set:${date}`),ordinal:1,kind:'working',performedAt:null,groupFailure:null,groupRir:null,restAfterSeconds:null,status:'complete',
+    segments:[{id:stableUuid(`segment:${date}`),role:'primary',loadValue:parsed.loadValue,loadUnit:parsed.loadUnit,loadBasis:parsed.loadBasis,sidesPerformed:parsed.sidesPerformed,barMassKg:null,loadApproximate:parsed.loadApproximate,barMassUnknown:false,basisDisputed:false,fullReps:parsed.fullReps,countedFractionalReps:null,rawReportedReps:parsed.fullReps===null?null:String(parsed.fullReps),repStatus:parsed.repStatus,partialRepsCount:null,partialRepFraction:null,unquantifiedPartialReps:false,failure:null,rir:null,notes:'',provenance:{source:'test',sourceId:null,raw:parsed.raw,confidence:'explicit'}}],notes:'',provenance:{source:'test',sourceId:null,raw:'',confidence:'explicit'}}],provenance:{source:'test',sourceId:null,raw:'',confidence:'explicit'}}],provenance:{source:'test',sourceId:null,raw:'',confidence:'explicit'}});
+ const prs=canonicalRecordedPRs([make(first,'2026-01-01'),make(second,'2026-01-02')]);
+ expect(prs).toHaveLength(1);expect(prs[0]?.reps).toBe(8);
+});
+
+
+
 
 it('separates approximate volume from exact counted volume',()=>{
  const q=quantifySegment(segment({loadValue:15,fullReps:8,repStatus:'approximate'}));
  expect(q.countedVolumeKg).toBeNull();
  expect(q.estimatedVolumeKg).toBe(120);
  expect(q.status).toBe('estimated');
+});
+
+
+it('keeps approximate loads out of exact counted volume',()=>{
+ const q=quantifySegment(segment({loadValue:20,loadApproximate:true,fullReps:8,repStatus:'exact'}));
+ expect(q.countedVolumeKg).toBeNull();
+ expect(q.estimatedVolumeKg).toBe(160);
+ expect(q.status).toBe('estimated');
+ expect(q.reasons).toContain('approximate_load');
 });
 
 describe('legacy conversion', () => {
@@ -66,7 +91,8 @@ describe('deterministic live parser', () => {
     expect(r).toMatchObject({ kind: 'set', loadValue: 20, loadUnit: 'kg', loadBasis: 'per_hand', sidesPerformed: 2, fullReps: 8, inheritedLoad: false });
   });
   it('parses compact multiplication syntax', () => {
-    expect(parseLiveInput('20×8')).toMatchObject({ kind: 'set', loadValue: 20, fullReps: 8 });
+    expect(parseLiveInput('20×8')).toMatchObject({ kind: 'unsupported', reason: 'unit_required_or_context_missing' });
+    expect(parseLiveInput('20×8', { loadValue:20, loadUnit:'kg', loadBasis:'external_load', sidesPerformed:1 })).toMatchObject({ kind: 'set', loadValue: 20, fullReps: 8, loadUnit:'kg' });
   });
   it('inherits load only for explicit contextual shorthand', () => {
     const r = parseLiveInput('עוד 7', { loadValue: 20, loadUnit: 'kg', loadBasis: 'per_hand', sidesPerformed: 2 });
@@ -78,12 +104,30 @@ describe('deterministic live parser', () => {
     expect(r).toMatchObject({ kind: 'set', fullReps: 6, partialRepsCount: 4, partialRepFraction: 0.5, countedFractionalReps: 2 });
   });
   it('parses drop groups and failure at final segment', () => {
-    const r = parseLiveInput('20 ל-6 ואז דרופ 15 ל-4 הגעתי לכשל בסוף');
+    const r = parseLiveInput('20 קילו ל-6 ואז דרופ 15 קילו ל-4 הגעתי לכשל בסוף');
     expect(r.kind).toBe('drop');
     if (r.kind === 'drop') {
-      expect(r.segments).toEqual([{ loadValue: 20, fullReps: 6 }, { loadValue: 15, fullReps: 4 }]);
+      expect(r.segments).toEqual([{ loadValue: 20, fullReps: 6, unitExplicit:true, repStatus:'exact' }, { loadValue: 15, fullReps: 4, unitExplicit:true, repStatus:'exact' }]);
       expect(r.failure).toBe(true);
     }
+  });
+
+  it('enforces explicit unit precedence and refuses silent unit changes',()=>{
+    const context={loadValue:20,loadUnit:'lb' as const,loadBasis:'external_load' as const,sidesPerformed:1 as const};
+    expect(parseLiveInput('20 קילו 8 חזרות',context)).toMatchObject({kind:'set',loadUnit:'kg',unitExplicit:true,inheritedLoad:false});
+    expect(parseLiveInput('20 kg 8 reps',context)).toMatchObject({kind:'set',loadUnit:'kg'});
+    expect(parseLiveInput('22 8 חזרות',context)).toMatchObject({kind:'unsupported',reason:'numeric_load_without_unit_cannot_reinterpret_context'});
+  });
+  it('preserves unknown repetitions approximations negation and explicit set targets',()=>{
+    expect(parseLiveInput('סט 3: 20 קילו חזרות לא ידוע')).toMatchObject({kind:'set',targetSetOrdinal:3,fullReps:null,repStatus:'unknown'});
+    expect(parseLiveInput('20 קילו חזרות לא ידוע')).toMatchObject({kind:'set',fullReps:null,repStatus:'unknown'});
+    expect(parseLiveInput('20 קילו בערך 8 חזרות')).toMatchObject({kind:'set',repStatus:'approximate',loadApproximate:true});
+    expect(parseLiveInput('20 קילו 8 חזרות לא כשל')).toMatchObject({kind:'set',failure:false});
+  });
+  it('rejects ascending unexplained drops mixed units and unassigned numbers',()=>{
+    expect(parseLiveInput('15 קילו ל-4 ואז דרופ 20 קילו ל-6')).toMatchObject({kind:'unsupported',reason:'ascending_drop_load_requires_explanation'});
+    expect(parseLiveInput('20 קילו ל-6 ואז דרופ 15 lb ל-4')).toMatchObject({kind:'unsupported',reason:'mixed_units_in_drop_require_manual_confirmation'});
+    expect(parseLiveInput('20 קילו ל-6 ואז דרופ 15 קילו ל-4 7')).toMatchObject({kind:'unsupported',reason:'unassigned_number_in_drop_report'});
   });
   it('parses corrections and finish without inventing data', () => {
     expect(parseLiveInput('רגע בסט הקודם היה 7 לא 8')).toEqual({ kind: 'correction', reps: 7, target: 'last' });

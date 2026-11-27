@@ -73,7 +73,7 @@ export function AppShell({ children, headingRef }: { children: ReactNode; headin
         <NavLink to="/today"><NavIcon name="today"/>היום</NavLink>
         <NavLink to={`/nutrition/${today}`}><NavIcon name="nutrition"/>תזונה</NavLink>
         <NavLink to="/training"><NavIcon name="training"/>אימונים</NavLink>
-        <NavLink to="/live"><NavIcon name="training"/>לייב</NavLink>
+        <NavLink to="/live"><NavIcon name="coach"/>לייב</NavLink>
         <NavLink to="/progress"><NavIcon name="progress"/>התקדמות</NavLink>
         <NavLink to="/settings"><NavIcon name="settings"/>עוד</NavLink>
       </nav>

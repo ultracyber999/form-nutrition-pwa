@@ -8,6 +8,8 @@ export type ProgressionSetEvidence = {
 };
 export type ProgressionSessionEvidence = {
   date: string;
+  exerciseIdentity: string;
+  identityConfirmed: boolean;
   comparable: boolean;
   sets: ProgressionSetEvidence[];
 };
@@ -17,6 +19,7 @@ export type ProgressionAdviceInput = {
   smallestIncrementKg: number;
   targetRir: number;
   phase: 'neutral' | 'pre-cut' | 'cut' | 'maintenance' | 'other' | 'unknown';
+  exerciseIdentity: string;
   requiredComparableSessions?: number;
   currentLoadKg: number;
   sessions: ProgressionSessionEvidence[];
@@ -32,16 +35,27 @@ export type ProgressionAdvice = {
 /** Deterministic advisory-only progression policy. It never mutates a plan or target. */
 export function progressionAdvice(input: ProgressionAdviceInput): ProgressionAdvice {
   const required = input.requiredComparableSessions ?? 2;
-  if (input.repRangeMin < 1 || input.repRangeMax < input.repRangeMin || input.smallestIncrementKg <= 0 || input.currentLoadKg <= 0) {
+  const finite=[input.repRangeMin,input.repRangeMax,input.smallestIncrementKg,input.targetRir,input.currentLoadKg].every(Number.isFinite);
+  if (!finite || input.repRangeMin < 1 || input.repRangeMax < input.repRangeMin || input.smallestIncrementKg <= 0 || input.targetRir < 0 || input.currentLoadKg <= 0 || !Number.isInteger(required) || required < 1 || input.exerciseIdentity.trim().length === 0) {
     return { decision:'insufficient-evidence', proposedLoadKg:null, evidenceDates:[], reasons:['invalid_progression_configuration'], confidence:'low' };
   }
   const sessions = input.sessions
-    .filter((session) => session.comparable && session.sets.length > 0)
-    .sort((a,b) => b.date.localeCompare(a.date))
-    .slice(0, required);
+    .filter((session) => session.comparable && session.identityConfirmed && session.exerciseIdentity === input.exerciseIdentity && session.sets.length > 0)
+    .sort((a,b) => b.date.localeCompare(a.date));
+  const uniqueDates = new Set(sessions.map((session) => session.date));
+  if (uniqueDates.size !== sessions.length) {
+    const firstSeen = new Set<string>();
+    for (let index = sessions.length - 1; index >= 0; index -= 1) {
+      const session = sessions[index];
+      if (!session) continue;
+      if (firstSeen.has(session.date)) sessions.splice(index, 1);
+      firstSeen.add(session.date);
+    }
+  }
+  sessions.splice(required);
   const evidenceDates = sessions.map((session) => session.date).sort();
   if (sessions.length < required) {
-    return { decision:'insufficient-evidence', proposedLoadKg:null, evidenceDates, reasons:['insufficient_comparable_sessions'], confidence:'low' };
+    return { decision:'insufficient-evidence', proposedLoadKg:null, evidenceDates, reasons:['insufficient_distinct_comparable_confirmed_sessions'], confidence:'low' };
   }
   const allSets = sessions.flatMap((session) => session.sets);
   if (allSets.some((set) => set.painOrRecoveryConcern)) {

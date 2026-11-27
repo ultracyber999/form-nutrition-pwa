@@ -11,6 +11,7 @@ const outDir = path.join(root, 'docs/evidence/nivne-live');
 fs.mkdirSync(outDir, { recursive: true });
 const port = 4597;
 const base = `http://localhost:${port}`;
+process.env.FORM_MOCK_API = '1';
 const server = createProductionServer();
 await new Promise((resolve) => server.listen(port, resolve));
 const engineName = process.env.BROWSER_ENGINE ?? 'chromium';
@@ -63,13 +64,26 @@ try {
     await page.getByRole('button', { name: 'אשר ושמור' }).click();
     await page.waitForTimeout(wait);
   }
-  await sendAndConfirm('20 קילו בכל יד 8 חזרות RIR 2');
+  await page.locator('#live-input').fill('20 קילו בכל יד 8 חזרות RIR 2');
+  await page.getByRole('button', { name: 'שלח' }).click();
+  await page.waitForTimeout(350);
+  const competingTab = await context.newPage();
+  await competingTab.goto(`${base}/live`, { waitUntil: 'networkidle' });
+  await competingTab.addScriptTag({ url: '/test-utils.js' });
+  await competingTab.waitForFunction(() => window.formTest);
+  await Promise.allSettled([
+    page.getByRole('button', { name: 'אשר ושמור' }).click(),
+    competingTab.getByRole('button', { name: 'אשר ושמור' }).click()
+  ]);
+  await page.waitForTimeout(900);
+  await competingTab.close();
   let data = await page.evaluate(async () => {
     const live = await window.formTest.repo.getLiveState();
     const session = await window.formTest.repo.getCanonicalWorkout(live.activeSessionId);
     const segment = session.exercises[0].sets[0].segments[0];
     return { revision: session.revision, segment, exercise: session.exercises[0], pending: Boolean(live.pendingProposal), messages: live.messages.length };
   });
+  check('concurrentTabConfirmDoesNotDuplicateSet', data.exercise.sets.length === 1, { sets: data.exercise.sets.length });
   check('explicitSetCommittedOnceAfterConfirmation', data.revision >= 2 && data.segment.loadValue === 20 && data.segment.loadBasis === 'per_hand' && data.segment.sidesPerformed === 2 && data.segment.fullReps === 8 && data.segment.rir === 2 && data.exercise.movementPattern === 'vertical_pull' && !data.pending, { revision: data.revision, segment: data.segment });
   await shot(page, 'live-first-set-receipt');
 
@@ -97,7 +111,7 @@ try {
   });
   check('singleLevelUndoRestoresBeforeCorrection', data.reps === 7 && data.sets === 2 && data.undoCleared, data);
 
-  await sendAndConfirm('6 מלאות ועוד 4 חצאים');
+  await sendAndConfirm('20 קילו 6 מלאות ועוד 4 חצאים');
   data = await page.evaluate(async () => {
     const live = await window.formTest.repo.getLiveState();
     const session = await window.formTest.repo.getCanonicalWorkout(live.activeSessionId);
@@ -106,7 +120,7 @@ try {
   });
   check('partialRepsKeepFullAndCountedSemantics', data.segment.fullReps === 6 && data.segment.countedFractionalReps === 2 && data.segment.partialRepsCount === 4 && data.segment.partialRepFraction === 0.5 && data.segment.loadValue === 20, { segment: data.segment });
 
-  await sendAndConfirm('20 ל-6 ואז דרופ 15 ל-4 הגעתי לכשל בסוף');
+  await sendAndConfirm('20 קילו ל-6 ואז דרופ 15 קילו ל-4 הגעתי לכשל בסוף');
   data = await page.evaluate(async () => {
     const live = await window.formTest.repo.getLiveState();
     const session = await window.formTest.repo.getCanonicalWorkout(live.activeSessionId);
@@ -114,6 +128,32 @@ try {
     return { kind: set.kind, segments: set.segments.map((s) => ({ role: s.role, load: s.loadValue, reps: s.fullReps, failure: s.failure })) };
   });
   check('dropGroupPreservesSegmentsAndFinalFailure', data.kind === 'drop' && data.segments.length === 2 && data.segments[0].load === 20 && data.segments[0].reps === 6 && data.segments[1].load === 15 && data.segments[1].reps === 4 && data.segments[1].failure === true, data);
+
+
+  await page.locator('#live-input').fill('15 קילו ל-4 ואז דרופ 20 קילו ל-6');
+  await page.getByRole('button', { name: 'שלח' }).click();
+  await page.waitForTimeout(600);
+  body = await page.locator('body').innerText();
+  check('ascendingDropRejectedBeforeProposal', body.includes('לא זיהיתי מספיק נתונים') && !body.includes('ממתין לאישור'), {});
+
+  await page.locator('#live-input').fill('20 קילו חזרות לא ידוע');
+  await page.getByRole('button', { name: 'שלח' }).click();
+  await page.waitForTimeout(700);
+  await page.getByRole('button', { name: 'אשר ושמור' }).waitFor();
+  await page.getByRole('button', { name: 'אשר ושמור' }).waitFor();
+  body = await page.locator('body').innerText();
+  const unknownProposal = body.includes('ממתין לאישור');
+  await shot(page, 'live-unknown-proposal');
+  await page.getByRole('button', { name: 'אשר ושמור' }).click();
+  await page.waitForTimeout(600);
+  const afterUnknownBody = await page.locator('body').innerText();
+  data = await page.evaluate(async (afterUnknownBody) => {
+    const live = await window.formTest.repo.getLiveState();
+    const session = await window.formTest.repo.getCanonicalWorkout(live.activeSessionId);
+    const set = session.exercises[0].sets.at(-1);
+    return { proposal: Boolean(live.pendingProposal), reps: set?.segments[0]?.fullReps ?? null, setStatus: set?.status ?? null, bodyHadError: afterUnknownBody.includes('שמירת ההצעה נכשלה') ? afterUnknownBody.slice(0,500) : '' };
+  }, afterUnknownBody);
+  check('unknownRepetitionsPreservedAsUnknown', unknownProposal && data.reps === null && data.setStatus === 'incomplete', data);
 
   await page.reload({ waitUntil: 'networkidle' });
   await inject();
@@ -123,7 +163,7 @@ try {
     const session = await window.formTest.repo.getCanonicalWorkout(live.activeSessionId);
     return { active: Boolean(live.activeSessionId), messages: live.messages.length, sets: session.exercises[0].sets.length, status: session.status };
   });
-  check('interruptionRecoveryPersistsLocalContext', data.active && data.messages > 10 && data.sets === 4 && body.includes('פולי עליון'), data);
+  check('interruptionRecoveryPersistsLocalContext', data.active && data.messages > 10 && data.sets === 5 && body.includes('פולי עליון'), data);
 
   await context.setOffline(true);
   await page.locator('#live-input').fill('כמה נפח?');
@@ -131,6 +171,11 @@ try {
   await page.waitForTimeout(450);
   body = await page.locator('body').innerText();
   check('offlineLocalQueryAndParserWork', body.includes('נפח רשום:') && body.includes('ק״ג×חזרות'), {});
+  await page.locator('#live-input').fill('מה השיא?');
+  await page.getByRole('button', { name: 'שלח' }).click();
+  await page.waitForTimeout(450);
+  body = await page.locator('body').innerText();
+  check('deterministicPrQueryUsesCanonicalFacts', body.includes('שיאים מאומתים') && body.includes('פולי עליון'), {});
   await context.setOffline(false);
 
   const imagePath = path.join(os.tmpdir(), 'nivne-live-synthetic.png');
@@ -151,6 +196,26 @@ try {
   });
   check('finishSessionAtomicAndCanonicalExportCompatible', data.status === 'completed' && data.liveActive === null && data.canonicalInExport >= 1, data);
   await shot(page, 'live-completed');
+
+  await page.route('**/api/food-lookup*', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'candidate', candidate: { name: 'Synthetic Barcode Product', brand: 'Fixture', gtin: '7290000000008', servingGrams: 30, nutrientsPer100g: { kcal: 250, proteinG: 12, carbG: 20, fatG: 8, fiberG: 3 }, provenance: { source: 'open-food-facts', sourceId: '7290000000008', license: 'ODbL-1.0 fixture', retrievedAt: '2026-01-01T00:00:00Z' }, requiresConfirmation: true } }) });
+  });
+  await nav('/nutrition/2026-11-26');
+  await page.getByRole('button', { name: '+ הוספת אוכל' }).click();
+  await page.getByRole('button', { name: 'ברקוד' }).click();
+  await page.getByLabel('ברקוד GTIN/EAN/UPC').fill('7290000000008');
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'חיפוש ברקוד' }).click();
+  await page.getByText('Synthetic Barcode Product').waitFor();
+  await shot(page, 'fuel-barcode-candidate');
+  await page.getByRole('button', { name: 'אישור ושמירת מוצר' }).click();
+  await page.waitForTimeout(700);
+  data = await page.evaluate(async () => {
+    const foods = await window.formTest.repo.listFoods();
+    const food = foods.find((row) => row.name === 'Synthetic Barcode Product');
+    return { found: Boolean(food), provider: food?.source.provider ?? null, externalId: food?.source.externalId ?? null, kcal: food?.nutrients.kcal ?? null };
+  });
+  check('barcodeLookupRequiresConsentAndCreatesReviewedProduct', data.found && data.provider === 'open-food-facts' && data.externalId === '7290000000008' && data.kcal === 250, data);
 
   await context.close();
 } catch (error) {

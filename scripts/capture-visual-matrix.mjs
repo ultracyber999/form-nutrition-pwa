@@ -1,10 +1,14 @@
 /* eslint-disable no-undef */
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-const { chromium } = createRequire(new URL('../apps/web/package.json', import.meta.url))('playwright');
+const { chromium, webkit } = createRequire(new URL('../apps/web/package.json', import.meta.url))('playwright');
+const engineName = process.env.BROWSER_ENGINE ?? 'chromium';
+const engine = engineName === 'webkit' ? webkit : chromium;
+const outDir = `/home/ubuntu/repos/form/docs/evidence/visual-matrix-${engineName}`;
+fs.mkdirSync(outDir, { recursive: true });
 const routes=[['today','/today'],['nutrition','/nutrition/2026-11-26'],['checkin','/check-in/2026-11-26'],['progress','/progress'],['coach','/coach'],['settings','/settings']];
 const widths=[320,390,768,1440], themes=['dark','light'];
-const browser=await chromium.launch({executablePath:'/home/ubuntu/.local/bin/google-chrome',headless:true});
+const browser=await engine.launch(engineName==='chromium'?{executablePath:'/home/ubuntu/.local/bin/google-chrome',headless:true}:{headless:true});
 const context=await browser.newContext();
 const page=await context.newPage();
 await page.goto('http://localhost:4173/today');
@@ -30,16 +34,17 @@ if (importFile) {
   await page.getByRole('button',{name:'החלפה מלאה'}).click({force:true});
   await page.waitForTimeout(1200);
 }
-const cdp=await context.newCDPSession(page);
+const cdp=engineName==='chromium'?await context.newCDPSession(page):null;
 for (const width of widths) for (const theme of themes) {
- await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:width<768?844:900,deviceScaleFactor:1,mobile:width<768});
+ if(cdp)await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:width<768?844:900,deviceScaleFactor:1,mobile:width<768});
+ else await page.setViewportSize({width,height:width<768?844:900});
  for (const [name,route] of routes) {
   await page.goto('http://localhost:4173'+route,{waitUntil:'domcontentloaded',timeout:15000}).catch(()=>{});
   await page.evaluate(t=>localStorage.setItem('form.theme',t),theme);
   await page.reload({waitUntil:'networkidle'}).catch(()=>{}); await page.waitForTimeout(250);
-  const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
-  fs.writeFileSync(`/home/ubuntu/repos/form/docs/evidence/visual-matrix/${name}-${width}-${theme}.png`, Buffer.from(shot.data, 'base64'));
+  if(cdp){const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });fs.writeFileSync(`${outDir}/${name}-${width}-${theme}.png`, Buffer.from(shot.data, 'base64'));}
+  else await page.screenshot({path:`${outDir}/${name}-${width}-${theme}.png`});
  }
 }
-console.log('captured seeded exact-width matrix');
+console.log(`captured seeded exact-width matrix ${engineName}`);
 await browser.close();

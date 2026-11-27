@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { CanonicalExercise, CanonicalSegment, CanonicalSet, CanonicalWorkoutSession, LiveMessage, LiveProposal, LiveState } from '@form/contracts';
-import { canonicalWorkoutSessionSchema } from '@form/contracts';
-import { canonicalWorkoutMetrics, parseLiveInput, resolveExerciseLibraryEntry, type LiveParseResult } from '@form/domain';
+import { canonicalWorkoutSessionSchema, liveProposalSchema } from '@form/contracts';
+import { canonicalRecordedPRs, canonicalWorkoutMetrics, parseLiveInput, resolveExerciseLibraryEntry, validateLiveProposalForPersistence, type LiveParseResult } from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, PageHeader } from '../components/common';
@@ -30,7 +30,7 @@ function loadContext(exercise: CanonicalExercise | null) {
 function makeSegment(parsed: Extract<LiveParseResult,{kind:'set'}>, raw: string): CanonicalSegment {
   return {
     id: uid(), role:'primary', loadValue:parsed.loadValue, loadUnit:parsed.loadUnit, loadBasis:parsed.loadBasis, sidesPerformed:parsed.sidesPerformed,
-    barMassKg:null,barMassUnknown:false,basisDisputed:false,fullReps:parsed.fullReps,countedFractionalReps:parsed.countedFractionalReps,rawReportedReps:String(parsed.fullReps),repStatus:'exact',
+    barMassKg:null,loadApproximate:parsed.loadApproximate,barMassUnknown:false,basisDisputed:false,fullReps:parsed.fullReps,countedFractionalReps:parsed.countedFractionalReps,rawReportedReps:parsed.fullReps===null?null:String(parsed.fullReps),repStatus:parsed.repStatus,
     partialRepsCount:parsed.partialRepsCount,partialRepFraction:parsed.partialRepFraction,unquantifiedPartialReps:false,failure:parsed.failure,rir:parsed.rir,notes:'',provenance:{...prov,raw,confidence:parsed.inheritedLoad?'confirmed_context':'explicit'}
   };
 }
@@ -43,14 +43,17 @@ function describeParsed(parsed: LiveParseResult): string {
   if (parsed.kind === 'undo') return 'שחזור מצב האימון לפני הפעולה האחרונה';
   return 'שאלת נתונים';
 }
-function proposalFor(session: CanonicalWorkoutSession, parsed: LiveParseResult): LiveProposal | null {
-  const intent = parsed.kind === 'set' ? 'log_set' : parsed.kind === 'drop' ? 'log_drop_group' : parsed.kind === 'correction' ? 'correct_set' : parsed.kind === 'finish' ? 'finish_session' : parsed.kind === 'undo' ? 'undo_last' : parsed.kind === 'select_exercise' ? 'select_exercise' : null;
-  if (!intent) return null;
-  return {
-    schemaVersion:1, proposalId:uid(), requestId:uid(), sessionId:session.id, expectedRevision:session.revision,
-    intent, summaryHe:describeParsed(parsed), clarificationHe:null, payload:{ parsed:JSON.parse(JSON.stringify(parsed)) }, createdAt:nowIso(), status:'pending'
-  };
+function proposalFor(session: CanonicalWorkoutSession, parsed: LiveParseResult, activeExerciseId: string | null): LiveProposal | null {
+  const base={schemaVersion:1 as const,proposalId:uid(),requestId:uid(),sessionId:session.id,targetExerciseId:activeExerciseId,expectedRevision:session.revision,summaryHe:describeParsed(parsed),clarificationHe:null,createdAt:nowIso(),status:'pending' as const};
+  if(parsed?.kind==='set')return liveProposalSchema.parse({...base,intent:'log_set',payload:{parsed}});
+  if(parsed?.kind==='drop')return liveProposalSchema.parse({...base,intent:'log_drop_group',payload:{parsed}});
+  if(parsed?.kind==='correction')return liveProposalSchema.parse({...base,intent:'correct_set',payload:{parsed}});
+  if(parsed.kind==='select_exercise')return liveProposalSchema.parse({...base,targetExerciseId:null,intent:'select_exercise',payload:{parsed}});
+  if(parsed.kind==='finish')return liveProposalSchema.parse({...base,targetExerciseId:null,intent:'finish_session',payload:{}});
+  if(parsed.kind==='undo')return liveProposalSchema.parse({...base,targetExerciseId:null,intent:'undo_last',payload:{}});
+  return null;
 }
+
 function cloneSession(session: CanonicalWorkoutSession): CanonicalWorkoutSession {
   return canonicalWorkoutSessionSchema.parse(JSON.parse(JSON.stringify(session)));
 }
@@ -101,8 +104,15 @@ export function LiveScreen(){
   setBusy(true);setError('');
   const userMsg=message('user',text);
   try{
-   const parsed=parseLiveInput(text,loadContext(activeExercise));
    let next=pushMessages(live,userMsg);
+   if(/(?:שיא|pr\b)/i.test(text)){
+    const prs=canonicalRecordedPRs(await repo.listCanonicalWorkouts());
+    const relevant=activeExercise?prs.filter(pr=>pr.exerciseName===activeExercise.displayNameHe&&pr.equipment===activeExercise.equipment):prs;
+    const lines=relevant.slice(0,5).map(pr=>`${pr.exerciseName}: ${fmt(pr.loadKg,1)} ק״ג × ${pr.reps} ב-${pr.date}`).join('\n');
+    next=pushMessages(next,message('assistant',lines?`שיאים מאומתים מהנתונים הגולמיים:\n${lines}`:'אין עדיין שיא מאומת — נדרשים משקל, חזרות ובסיס מדויקים.'));
+    await persistLive(next);setInput('');return;
+   }
+   const parsed=parseLiveInput(text,loadContext(activeExercise));
    if(parsed.kind==='unsupported'){
     next=pushMessages(next,message('assistant','לא זיהיתי מספיק נתונים. דוגמה: “20 קילו בכל יד 8 חזרות”, “עוד 7”, או “20 ל-6 ואז דרופ 15 ל-4”.'));
     await persistLive(next);setInput('');return;
@@ -120,19 +130,28 @@ export function LiveScreen(){
     next=pushMessages(next,message('assistant','אין פעולה אחרונה שאפשר לבטל.'));
     await persistLive(next);setInput('');return;
    }
-   const proposal=proposalFor(session,parsed);
+   const proposal=proposalFor(session,parsed,activeExercise?.id??null);
    if(!proposal)throw Error('הדיווח לא נתמך כרגע');
    next={...next,pendingProposal:proposal};
    next=pushMessages(next,message('assistant',`הצעה לאישור: ${proposal.summaryHe}`,proposal.proposalId));
    await persistLive(next);setInput('');
   }catch(e){setError(e instanceof Error?e.message:'עיבוד הדיווח נכשל');}finally{setBusy(false);}
  }
+ async function editPendingProposal(mutate:(proposal:LiveProposal)=>void){
+  const current=live.pendingProposal;if(!current||busy)return;
+  const draft=JSON.parse(JSON.stringify(current)) as LiveProposal;
+  mutate(draft);
+  if('parsed' in draft.payload)draft.summaryHe=describeParsed(draft.payload.parsed as LiveParseResult);
+  const validated=liveProposalSchema.parse(draft);
+  await persistLive({...live,pendingProposal:validated,updatedAt:nowIso()});
+ }
+ function numberOrNull(value:string){return value.trim()===''?null:Number(value);}
  async function cancelProposal(){
   if(!live.pendingProposal||busy)return;
   await persistLive(pushMessages({...live,pendingProposal:null},message('assistant','ההצעה בוטלה; לא נשמר שום סט.')));
  }
  function applyProposal(current:CanonicalWorkoutSession, proposal:LiveProposal):{session:CanonicalWorkoutSession;receipt:string}{
-  const parsed=proposal.payload.parsed as LiveParseResult;
+  const parsed=(proposal.payload as {parsed?:LiveParseResult}).parsed;
   const next=cloneSession(current);
   if(proposal.intent==='finish_session'){
    next.status='completed';next.completedAt=nowIso();return {session:next,receipt:'האימון סומן כהושלם'};
@@ -141,7 +160,7 @@ export function LiveScreen(){
    if(!live.undoSnapshot)throw Error('אין תמונת מצב לביטול');
    return {session:canonicalWorkoutSessionSchema.parse(live.undoSnapshot),receipt:'בוטלה הפעולה האחרונה'};
   }
-  if(proposal.intent==='select_exercise'&&parsed.kind==='select_exercise'){
+  if(proposal.intent==='select_exercise'&&parsed?.kind==='select_exercise'){
    const library=resolveExerciseLibraryEntry(parsed.exerciseName);const exercise:CanonicalExercise={id:uid(),ordinal:next.exercises.length+1,displayNameHe:library?.displayNameHe??parsed.exerciseName,displayNameEn:library?.displayNameEn??null,aliases:library?.aliases??[],movementPattern:library?.movementPattern??null,muscleTags:library?.muscleTags??[],variant:null,equipment:parsed.equipment??'',equipmentConfirmed:Boolean(parsed.equipment),loadBasis:/יד/.test(parsed.equipment??'')?'per_hand':'unknown',loadUnit:'kg',sets:[],provenance:prov};
    next.exercises=[...next.exercises,exercise];
    return {session:next,receipt:`נבחר תרגיל: ${exercise.displayNameHe}`};
@@ -151,23 +170,27 @@ export function LiveScreen(){
   if(proposal.intent==='correct_set'){
    const set=exercise.sets.at(-1);const segment=set?.segments[0];
    if(!set||!segment)throw Error('אין סט לתיקון');
-   if(parsed.kind==='correction'){segment.fullReps=parsed.reps;segment.rawReportedReps=String(parsed.reps);segment.repStatus='exact';}
-   return {session:next,receipt:`הסט האחרון תוקן ל-${parsed.kind==='correction'?parsed.reps:''} חזרות`};
+   if(parsed?.kind==='correction'){segment.fullReps=parsed.reps;segment.rawReportedReps=String(parsed.reps);segment.repStatus='exact';}
+   return {session:next,receipt:`הסט האחרון תוקן ל-${parsed?.kind==='correction'?parsed.reps:''} חזרות`};
   }
-  if(parsed.kind==='set'){
-   const set:CanonicalSet={id:uid(),ordinal:exercise.sets.length+1,kind:'working',performedAt:nowIso(),groupFailure:null,groupRir:null,restAfterSeconds:null,status:'complete',segments:[makeSegment(parsed,parsed.raw)],notes:'',provenance:prov};
-   exercise.sets=[...exercise.sets,set];
-   return {session:next,receipt:`נרשם סט ${set.ordinal}: ${describeParsed(parsed)}`};
+  if(parsed?.kind==='set'){
+   const set:CanonicalSet={id:uid(),ordinal:parsed.targetSetOrdinal??exercise.sets.length+1,kind:'working',performedAt:nowIso(),groupFailure:null,groupRir:null,restAfterSeconds:null,status:parsed.fullReps===null?'incomplete':'complete',segments:[makeSegment(parsed,parsed.raw)],notes:'',provenance:prov};
+   const existingIndex=parsed.targetSetOrdinal?exercise.sets.findIndex(row=>row.ordinal===parsed.targetSetOrdinal):-1;
+   if(existingIndex>=0)exercise.sets=exercise.sets.map((row,index)=>index===existingIndex?{...set,id:row.id}:row);
+   else exercise.sets=[...exercise.sets,set].sort((a,b)=>a.ordinal-b.ordinal);
+   return {session:next,receipt:`${existingIndex>=0?'עודכן':'נרשם'} סט ${set.ordinal}: ${describeParsed(parsed)}`};
   }
-  if(parsed.kind==='drop'){
+  if(parsed?.kind==='drop'){
    const segments:CanonicalSegment[]=parsed.segments.map((part,index)=>({
-    id:uid(),role:index===0?'primary':'drop',loadValue:part.loadValue,loadUnit:parsed.loadUnit,loadBasis:parsed.loadBasis,sidesPerformed:parsed.sidesPerformed,barMassKg:null,barMassUnknown:false,basisDisputed:false,
-    fullReps:part.fullReps,countedFractionalReps:null,rawReportedReps:part.fullReps===null?null:String(part.fullReps),repStatus:part.fullReps===null?'unknown':'exact',partialRepsCount:null,partialRepFraction:null,
+    id:uid(),role:index===0?'primary':'drop',loadValue:part.loadValue,loadUnit:parsed.loadUnit,loadBasis:parsed.loadBasis,sidesPerformed:parsed.sidesPerformed,barMassKg:null,loadApproximate:parsed.loadApproximate,barMassUnknown:false,basisDisputed:false,
+    fullReps:part.fullReps,countedFractionalReps:null,rawReportedReps:part.fullReps===null?null:String(part.fullReps),repStatus:part.repStatus,partialRepsCount:null,partialRepFraction:null,
     unquantifiedPartialReps:false,failure:parsed.failure&&index===parsed.segments.length-1,rir:index===parsed.segments.length-1?parsed.rir:null,notes:'',provenance:{...prov,raw:parsed.raw,confidence:parsed.inheritedLoad?'confirmed_context':'explicit'}
    }));
-   const set:CanonicalSet={id:uid(),ordinal:exercise.sets.length+1,kind:'drop',performedAt:nowIso(),groupFailure:null,groupRir:null,restAfterSeconds:null,status:segments.some(s=>s.fullReps===null)?'incomplete':'complete',segments,notes:'',provenance:prov};
-   exercise.sets=[...exercise.sets,set];
-   return {session:next,receipt:`נרשמה קבוצת דרופ ${set.ordinal}`};
+   const set:CanonicalSet={id:uid(),ordinal:parsed.targetSetOrdinal??exercise.sets.length+1,kind:'drop',performedAt:nowIso(),groupFailure:null,groupRir:null,restAfterSeconds:null,status:segments.some(s=>s.fullReps===null)?'incomplete':'complete',segments,notes:'',provenance:prov};
+   const existingIndex=parsed.targetSetOrdinal?exercise.sets.findIndex(row=>row.ordinal===parsed.targetSetOrdinal):-1;
+   if(existingIndex>=0)exercise.sets=exercise.sets.map((row,index)=>index===existingIndex?{...set,id:row.id}:row);
+   else exercise.sets=[...exercise.sets,set].sort((a,b)=>a.ordinal-b.ordinal);
+   return {session:next,receipt:`${existingIndex>=0?'עודכנה':'נרשמה'} קבוצת דרופ ${set.ordinal}`};
   }
   throw Error('הצעה לא נתמכת');
  }
@@ -177,6 +200,7 @@ export function LiveScreen(){
   setBusy(true);setError('');
   try{
    const before=cloneSession(session);
+   validateLiveProposalForPersistence(proposal,session,live,{ownerConfirmed:true});
    const {session:changed,receipt}=applyProposal(session,proposal);
    let nextLive:LiveState={...live,pendingProposal:null,undoSnapshot:before,updatedAt:nowIso()};
    if(proposal.intent==='undo_last')nextLive={...nextLive,undoSnapshot:null};
@@ -185,7 +209,7 @@ export function LiveScreen(){
    nextLive=pushMessages(nextLive,message('assistant',receipt,proposal.proposalId,receipt));
    await repo.saveCanonicalWorkoutAndLiveState(changed,proposal.expectedRevision,nextLive);
    setAnnounce(receipt);refresh();
-  }catch(e){setError(e instanceof Error?e.message:'שמירת ההצעה נכשלה');}finally{setBusy(false);}
+  }catch(e){setError(e instanceof Error?e.message:'שמירת ההצעה נכשלה');refresh();}finally{setBusy(false);}
  }
  async function attachImage(file:File|undefined){
   if(!file)return;
@@ -200,9 +224,9 @@ export function LiveScreen(){
  <Card className="live-context"><div className="split"><div><p className="route-kicker">ACTIVE SESSION</p><h2>{session.title}</h2><p className="card-muted">{session.localDate} · רוויזיה {session.revision} · {session.status}</p></div><div className="live-metrics"><strong><bdi>{fmt(metrics?.countedVolumeKg,1)}</bdi></strong><small>ק״ג×חזרות נרשמו{metrics?.complete?'':' · חלקי'}</small></div></div>
  {restSeconds!==null?<p className="pill" aria-live="off">מנוחה מאז הסט האחרון: <bdi>{Math.floor(restSeconds/60)}:{String(restSeconds%60).padStart(2,'0')}</bdi></p>:null}
  {activeExercise?<p className="pill">תרגיל פעיל: {activeExercise.displayNameHe}{activeExercise.equipment?` · ${activeExercise.equipment}`:''}</p>:<p className="notice warn">לא נבחר תרגיל.</p>}</Card>
- <Card><h2>תרגיל חדש</h2><div className="form-grid compact-form"><label className="field"><span>שם תרגיל</span><input className="input" value={exerciseName} onChange={e=>setExerciseName(e.target.value)} placeholder="למשל פולי עליון"/></label><label className="field"><span>ציוד/תצורה</span><input className="input" value={equipment} onChange={e=>setEquipment(e.target.value)} placeholder="מכונה / דאמבלים / כבל"/></label><button className="secondary-button" type="button" disabled={busy||!exerciseName.trim()} onClick={()=>void addExercise()}>בחר תרגיל</button></div></Card>
  <Card className="live-chat"><h2>שיחה</h2><div className="chat-log" aria-live="polite" ref={chatRef}>{live.messages.length?live.messages.map(m=><div className={`chat-row ${m.role}`} key={m.id}><div className="chat-bubble"><small>{m.role==='user'?'אתם':m.role==='assistant'?'NIVNE':'מערכת'}{m.receipt?' · קבלת שמירה':''}</small><p>{m.text}</p></div></div>):<p className="card-muted">אין הודעות עדיין.</p>}</div>
- {live.pendingProposal?<div className="proposal-card"><small>ממתין לאישור · רוויזיה צפויה {live.pendingProposal.expectedRevision}</small><h3>{live.pendingProposal.summaryHe}</h3><div className="button-row"><button className="primary-button" type="button" disabled={busy} onClick={()=>void confirmProposal()}>אשר ושמור</button><button className="secondary-button" type="button" disabled={busy} onClick={()=>void cancelProposal()}>ביטול</button></div></div>:null}
+  <Card><h2>תרגיל חדש</h2><div className="form-grid compact-form"><label className="field"><span>שם תרגיל</span><input className="input" value={exerciseName} onChange={e=>setExerciseName(e.target.value)} placeholder="למשל פולי עליון"/></label><label className="field"><span>ציוד/תצורה</span><input className="input" value={equipment} onChange={e=>setEquipment(e.target.value)} placeholder="מכונה / דאמבלים / כבל"/></label><button className="secondary-button" type="button" disabled={busy||!exerciseName.trim()} onClick={()=>void addExercise()}>בחר תרגיל</button></div></Card>
+ {live.pendingProposal?<div className="proposal-card"><small>ממתין לאישור · רוויזיה צפויה {live.pendingProposal.expectedRevision}</small><h3>{live.pendingProposal.summaryHe}</h3>{live.pendingProposal.intent==='log_set'?<div className="inline-fields"><label className="field"><span>משקל</span><input className="input" type="number" step="any" value={live.pendingProposal.payload.parsed.loadValue??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_set')p.payload.parsed.loadValue=numberOrNull(e.target.value);});}}/></label><label className="field"><span>חזרות</span><input className="input" type="number" min="0" step="1" value={live.pendingProposal.payload.parsed.fullReps??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_set'){p.payload.parsed.fullReps=numberOrNull(e.target.value);p.payload.parsed.repStatus=p.payload.parsed.fullReps===null?'unknown':'exact';}});}}/></label></div>:null}{live.pendingProposal.intent==='log_drop_group'?<div className="stack">{live.pendingProposal.payload.parsed.segments.map((segment,index)=><div className="inline-fields" key={index}><label className="field"><span>מקטע {index+1} משקל</span><input className="input" type="number" step="any" value={segment.loadValue??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_drop_group'){const target=p.payload.parsed.segments[index];if(target)target.loadValue=numberOrNull(e.target.value);}});}}/></label><label className="field"><span>חזרות</span><input className="input" type="number" min="0" step="1" value={segment.fullReps??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_drop_group'){const target=p.payload.parsed.segments[index];if(target){target.fullReps=numberOrNull(e.target.value);target.repStatus=target.fullReps===null?'unknown':'exact';}}});}}/></label></div>)}</div>:null}<div className="button-row"><button className="primary-button" type="button" disabled={busy} onClick={()=>void confirmProposal()}>אשר ושמור</button><button className="secondary-button" type="button" disabled={busy} onClick={()=>void cancelProposal()}>ביטול</button></div></div>:null}
  <form className="live-composer" onSubmit={e=>{e.preventDefault();void send();}}><label className="sr-only" htmlFor="live-input">דיווח אימון</label><input id="live-input" className="input" value={input} disabled={busy} onChange={e=>setInput(e.target.value)} placeholder="20 קילו בכל יד 8 חזרות / עוד 7 / סיימתי"/><label className="icon-button" aria-label="צירוף תמונה מקומית"><input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{void attachImage(e.target.files?.[0]);e.target.value='';}}/><span aria-hidden="true">▣</span></label><button className="primary-button" type="submit" disabled={busy||!input.trim()||live.pendingProposal!==null}>שלח</button></form>
  <p className="card-muted">ניתוח תמונה וספק AI: כבוי. הפרסר המקומי עובד ללא אינטרנט; דיווחים מלווים בסיס משקל ומקור, ונשמרים רק אחרי אישור.</p></Card>
  </>}
