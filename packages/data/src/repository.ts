@@ -17,9 +17,11 @@ import type {
   LocalIdentity,
   CanonicalWorkoutSession,
   CanonicalWorkoutStore,
-  LiveState
+  LiveState,
+  WorkoutTemplate,
+  WorkoutTemplateExercise
 } from '@form/contracts';
-import { historyArchiveSchema, localIdentitySchema, workoutsSchema, workoutSessionSchema, exportBundleSchema, foodEntrySchema, measurementSchema, dailyCheckinSchema, nutritionPlanSchema, profileSchema, goalSchema, foodVersionSchema, mealTemplateSchema, recipeSchema, coachReviewSchema, canonicalWorkoutStoreSchema, canonicalWorkoutSessionSchema, liveStateSchema } from '@form/contracts';
+import { historyArchiveSchema, localIdentitySchema, workoutsSchema, workoutSessionSchema, workoutTemplateSchema, exportBundleSchema, foodEntrySchema, measurementSchema, dailyCheckinSchema, nutritionPlanSchema, profileSchema, goalSchema, foodVersionSchema, mealTemplateSchema, recipeSchema, coachReviewSchema, canonicalWorkoutStoreSchema, canonicalWorkoutSessionSchema, liveStateSchema } from '@form/contracts';
 import { calculateConsumed, compareDates, deriveCarbTargetG, todayInTimeZone, validatePlanTargets, canonicalFromLegacyWorkout, canonicalFromArchiveSession, legacyFromCanonicalWorkout } from '@form/domain';
 import { builtinFoods } from '@form/test-data';
 import type { Table } from 'dexie';
@@ -709,6 +711,73 @@ export class FormRepository {
     return workoutsSchema.parse(row?.value ?? []);
   }
 
+  async listWorkoutTemplates(): Promise<WorkoutTemplate[]> {
+    return (await this.db.workoutTemplates.orderBy('name').toArray()).filter((row) => row.deletedAt === null);
+  }
+
+  async saveWorkoutTemplate(input: { id?: string; name: string; exercises: WorkoutTemplateExercise[] }): Promise<WorkoutTemplate> {
+    const existing = input.id ? await this.db.workoutTemplates.get(input.id) : undefined;
+    const now = this.now();
+    const template = workoutTemplateSchema.parse({
+      id: input.id ?? newUuid(),
+      name: input.name,
+      exercises: input.exercises,
+      version: existing ? existing.version + 1 : 1,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      deletedAt: null
+    });
+    await inTransaction(this.db, [this.db.workoutTemplates, this.db.outbox], async () => {
+      await this.db.workoutTemplates.put(template);
+      await this.queueOutbox({ entityType: 'workoutTemplate', entityId: template.id, operation: existing ? 'update' : 'create', baseVersion: existing?.version ?? 0, schemaVersion: 1, payloadJson: JSON.stringify(template) });
+    });
+    return template;
+  }
+
+  async deleteWorkoutTemplate(id: string): Promise<void> {
+    const existing = await this.db.workoutTemplates.get(id);
+    if (!existing || existing.deletedAt !== null) return;
+    const next = workoutTemplateSchema.parse({ ...existing, deletedAt: this.now(), updatedAt: this.now(), version: existing.version + 1 });
+    await inTransaction(this.db, [this.db.workoutTemplates, this.db.outbox], async () => {
+      await this.db.workoutTemplates.put(next);
+      await this.queueOutbox({ entityType: 'workoutTemplate', entityId: id, operation: 'delete', baseVersion: existing.version, schemaVersion: 1, payloadJson: JSON.stringify(next) });
+    });
+  }
+
+  templateExercisesFromCanonical(session: CanonicalWorkoutSession): WorkoutTemplateExercise[] {
+    return session.exercises.map((exercise) => ({
+      displayNameHe: exercise.displayNameHe,
+      displayNameEn: exercise.displayNameEn,
+      equipment: exercise.equipment,
+      loadBasis: exercise.loadBasis,
+      loadUnit: exercise.loadUnit,
+      targetSets: Math.max(1, Math.min(20, exercise.sets.filter((set) => set.kind !== 'warmup').length || 3))
+    }));
+  }
+
+  async createCanonicalWorkoutFromTemplate(templateId: string, localDate: string): Promise<CanonicalWorkoutSession> {
+    const template = await this.db.workoutTemplates.get(templateId);
+    if (!template || template.deletedAt !== null) throw new RepositoryError('template-not-found', 'workout template not found');
+    const prov = { source: 'manual' as const, sourceId: template.id, raw: null, confidence: 'explicit' as const };
+    return this.createCanonicalWorkout({
+      legacySourceId: null,
+      localDate,
+      timezone: this.timezone,
+      title: template.name,
+      phase: 'unknown',
+      status: 'draft',
+      startedAt: null,
+      completedAt: null,
+      exercises: template.exercises.map((exercise, index) => ({
+        id: newUuid(), ordinal: index + 1, displayNameHe: exercise.displayNameHe, displayNameEn: exercise.displayNameEn,
+        aliases: [], movementPattern: null, muscleTags: [], variant: null, equipment: exercise.equipment,
+        equipmentConfirmed: exercise.equipment.trim().length > 0, loadBasis: exercise.loadBasis, loadUnit: exercise.loadUnit,
+        sets: [], provenance: prov
+      })),
+      notes: '', provenance: prov
+    });
+  }
+
   async listWorkouts(): Promise<WorkoutSession[]> {
     await this.migrateLegacyWorkoutsToCanonical();
     const [legacy, store] = await Promise.all([this.readLegacyWorkouts(), this.readCanonicalStore()]);
@@ -884,7 +953,7 @@ export class FormRepository {
 
   async exportBundle(): Promise<ExportBundle> {
     await this.migrateLegacyWorkoutsToCanonical();
-    const [profile, goal, nutritionPlans, foodVersions, foodEntries, diaryDays, measurements, dailyCheckins, mealTemplates, recipes, coachReviews, workouts, historyArchive, localIdentity, canonicalWorkouts, liveState] = await Promise.all([
+    const [profile, goal, nutritionPlans, foodVersions, foodEntries, diaryDays, measurements, dailyCheckins, mealTemplates, workoutTemplates, recipes, coachReviews, workouts, historyArchive, localIdentity, canonicalWorkouts, liveState] = await Promise.all([
       this.getProfile(),
       this.getCurrentGoal(),
       this.db.nutritionPlans.toArray(),
@@ -894,6 +963,7 @@ export class FormRepository {
       this.db.measurements.toArray(),
       this.db.dailyCheckins.toArray(),
       this.db.mealTemplates.toArray(),
+      this.db.workoutTemplates.toArray(),
       this.db.recipes.toArray(),
       this.db.coachReviews.toArray(),
       this.listWorkouts(),
@@ -915,6 +985,7 @@ export class FormRepository {
       measurements,
       dailyCheckins,
       mealTemplates,
+      workoutTemplates,
       recipes,
       coachReviews,
       workouts,
@@ -963,6 +1034,7 @@ export class FormRepository {
       ['measurements', bundle.measurements.map((row) => row.id)],
       ['dailyCheckins', bundle.dailyCheckins.map((row) => row.id)],
       ['mealTemplates', bundle.mealTemplates.map((row) => row.id)],
+      ['workoutTemplates', (bundle.workoutTemplates ?? []).map((row) => row.id)],
       ['recipes', bundle.recipes.map((row) => row.id)],
       ['coachReviews', bundle.coachReviews.map((row) => row.id)]
     ];
@@ -1006,6 +1078,7 @@ export class FormRepository {
       await putRows('measurements', bundle.measurements);
       await putRows('dailyCheckins', bundle.dailyCheckins);
       await putRows('mealTemplates', bundle.mealTemplates);
+      if(bundle.workoutTemplates!==undefined)await putRows('workoutTemplates', bundle.workoutTemplates);
       await putRows('recipes', bundle.recipes);
       await putRows('coachReviews', bundle.coachReviews);
       // Missing fields in older backups preserve independently recorded local data.

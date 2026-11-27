@@ -20,3 +20,5 @@ export * from './exerciseLibrary';
 
 export * from './trainingIntelligence';
 export * from './foodIntegration';
+
+export * from './sync';

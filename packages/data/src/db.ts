@@ -10,7 +10,8 @@ import type {
   Measurement,
   NutritionPlan,
   Profile,
-  Recipe
+  Recipe,
+  WorkoutTemplate
 } from '@form/contracts';
 
 export type OutboxOperation = {
@@ -37,6 +38,7 @@ export class FormDatabase extends Dexie {
   measurements!: Table<Measurement, string>;
   dailyCheckins!: Table<DailyCheckin, string>;
   mealTemplates!: Table<MealTemplate, string>;
+  workoutTemplates!: Table<WorkoutTemplate, string>;
   recipes!: Table<Recipe, string>;
   coachReviews!: Table<CoachReview, string>;
   outbox!: Table<OutboxOperation, string>;
@@ -56,6 +58,7 @@ export class FormDatabase extends Dexie {
       mealTemplates: 'id, name, deletedAt',
       recipes: 'id, name, deletedAt',
       coachReviews: 'id, asOfDate, inputFingerprint',
+      workoutTemplates: 'id, name, deletedAt',
       outbox: 'mutationId, entityType, entityId, createdAt, sentAt',
       meta: 'key'
     });
@@ -72,6 +75,7 @@ export const allEntityTables = [
   'measurements',
   'dailyCheckins',
   'mealTemplates',
+  'workoutTemplates',
   'recipes',
   'coachReviews'
 ] as const;

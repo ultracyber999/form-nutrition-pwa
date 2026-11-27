@@ -183,7 +183,27 @@ try {
   await page.locator('input[type="file"]').setInputFiles(imagePath);
   await page.waitForTimeout(450);
   body = await page.locator('body').innerText();
-  check('imageTruthfullyDisabledWithoutProvider', body.includes('ניתוח תמונה כבוי') && body.includes('התמונה לא נשלחה'), {});
+  check('imageWithoutConsentNotSentOrStored', body.includes('לא ניתנה הסכמה') && body.includes('התמונה לא נשלחה'), {});
+  fs.rmSync(imagePath, { force: true });
+
+  await page.route('**/api/minimax-live', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ message: { content: '{"exerciseCandidates":[{"name":"חתירה בכבל","equipment":"כבל","confidence":0.62}],"uncertainty":"synthetic fixture"}' } }] }) });
+  });
+  page.once('dialog', (dialog) => void dialog.accept());
+  fs.writeFileSync(imagePath, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+  await page.locator('input[type="file"]').setInputFiles(imagePath);
+  await page.waitForTimeout(700);
+  body = await page.locator('body').innerText();
+  const candidateVisible = body.includes('זיהוי ספק לא מאומת') && body.includes('חתירה בכבל');
+  await page.getByRole('button', { name: 'אמת ובחר כמועמד' }).click();
+  await page.waitForTimeout(250);
+  const manualExerciseValue = await page.locator('input[placeholder="למשל פולי עליון"]').inputValue();
+  data = await page.evaluate(async () => {
+    const live = await window.formTest.repo.getLiveState();
+    const session = await window.formTest.repo.getCanonicalWorkout(live.activeSessionId);
+    return { exerciseCount: session.exercises.length, sets: session.exercises[0].sets.length };
+  });
+  check('visionCandidateRequiresManualVerificationAndDoesNotPersistFacts', candidateVisible && manualExerciseValue === 'חתירה בכבל' && data.exerciseCount === 1 && data.sets === 5, { candidateVisible, manualExerciseValue, data });
   fs.rmSync(imagePath, { force: true });
 
   await sendAndConfirm('סיימתי');
@@ -196,6 +216,22 @@ try {
   });
   check('finishSessionAtomicAndCanonicalExportCompatible', data.status === 'completed' && data.liveActive === null && data.canonicalInExport >= 1, data);
   await shot(page, 'live-completed');
+
+  await nav('/training');
+  await page.getByRole('button', { name: 'שמור אימון אחרון כתבנית' }).click();
+  await page.waitForTimeout(700);
+  body = await page.locator('body').innerText();
+  const templateVisible = body.includes('תבניות אימון') && body.includes('אימון פעיל');
+  await page.getByRole('button', { name: 'פתח אימון' }).click();
+  await page.waitForTimeout(900);
+  data = await page.evaluate(async () => {
+    const live = await window.formTest.repo.getLiveState();
+    const session = live.activeSessionId ? await window.formTest.repo.getCanonicalWorkout(live.activeSessionId) : null;
+    const templates = await window.formTest.repo.listWorkoutTemplates();
+    return { status: session?.status ?? null, exercises: session?.exercises.length ?? 0, templateCount: templates.length, active: Boolean(live.activeSessionId) };
+  });
+  check('workoutTemplateCreatesCanonicalDraftWithoutCopyingSetFacts', templateVisible && data.status === 'draft' && data.exercises >= 1 && data.templateCount === 1 && data.active, data);
+  await shot(page, 'training-template-started');
 
   await page.route('**/api/food-lookup*', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'candidate', candidate: { name: 'Synthetic Barcode Product', brand: 'Fixture', gtin: '7290000000008', servingGrams: 30, nutrientsPer100g: { kcal: 250, proteinG: 12, carbG: 20, fatG: 8, fiberG: 3 }, provenance: { source: 'open-food-facts', sourceId: '7290000000008', license: 'ODbL-1.0 fixture', retrievedAt: '2026-01-01T00:00:00Z' }, requiresConfirmation: true } }) });
@@ -216,6 +252,28 @@ try {
     return { found: Boolean(food), provider: food?.source.provider ?? null, externalId: food?.source.externalId ?? null, kcal: food?.nutrients.kcal ?? null };
   });
   check('barcodeLookupRequiresConsentAndCreatesReviewedProduct', data.found && data.provider === 'open-food-facts' && data.externalId === '7290000000008' && data.kcal === 250, data);
+
+
+  await page.getByRole('button', { name: '+ הוספת אוכל' }).click();
+  await page.getByRole('button', { name: 'תווית' }).click();
+  await page.route('**/api/minimax-live', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ message: { content: '{"name":"Synthetic Label Product","nutrientsPer100g":{"kcal":210,"proteinG":11,"carbG":18,"fatG":7,"fiberG":null},"uncertainty":"fiber unreadable"}' } }] }) });
+  });
+  page.once('dialog', (dialog) => void dialog.accept());
+  fs.writeFileSync(imagePath, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+  await page.locator('section.dialog input[type="file"]').setInputFiles(imagePath);
+  await page.waitForTimeout(800);
+  body = await page.locator('body').innerText();
+  const labelVisible = body.includes('Synthetic Label Product') && body.includes('fiber unreadable');
+  await page.getByRole('button', { name: 'אישור ושמירה' }).click();
+  await page.waitForTimeout(700);
+  data = await page.evaluate(async () => {
+    const foods = await window.formTest.repo.listFoods();
+    const food = foods.find((row) => row.name === 'Synthetic Label Product');
+    return { found: Boolean(food), provider: food?.source.provider ?? null, fiber: food?.nutrients.fiberG ?? null, kcal: food?.nutrients.kcal ?? null };
+  });
+  check('nutritionLabelExtractionRequiresConfirmationAndPreservesUnknownFiber', labelVisible && data.found && data.provider === 'minimax-vision' && data.fiber === null && data.kcal === 210, { labelVisible, data });
+  fs.rmSync(imagePath, { force: true });
 
   await context.close();
 } catch (error) {

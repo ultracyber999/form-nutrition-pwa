@@ -33,6 +33,24 @@
       }
     },
     {
+      "name": "minimaxVisionUsesDocumentedMultimodalShapeAndModel",
+      "status": "PASS",
+      "details": {
+        "status": 200,
+        "contentTypes": [
+          "text",
+          "image_url"
+        ]
+      }
+    },
+    {
+      "name": "minimaxVisionRejectsUnsupportedImageType",
+      "status": "PASS",
+      "details": {
+        "status": 400
+      }
+    },
+    {
       "name": "foodLookupRejectsBadGtinCheckDigit",
       "status": "PASS",
       "details": {
@@ -45,6 +63,51 @@
       "details": {
         "status": 200,
         "provenance": "open-food-facts"
+      }
+    },
+    {
+      "name": "syncMissingConfigurationFailsClosed",
+      "status": "PASS",
+      "details": {
+        "status": 503
+      }
+    },
+    {
+      "name": "syncRequiresBearerAuthentication",
+      "status": "PASS",
+      "details": {
+        "status": 401
+      }
+    },
+    {
+      "name": "syncPullForwardsUserJwtAndFiltersOwner",
+      "status": "PASS",
+      "details": {
+        "status": 200,
+        "pullUrl": "https://supabase.test/rest/v1/nivne_entities?select=entity_type%2Centity_id%2Cversion%2Cschema_version%2Cpayload%2Cupdated_at%2Cdeleted_at&owner_id=eq.owner-user-id&updated_at=gt.2026-01-01T00%3A00%3A00.000Z&order=updated_at.asc&limit=500"
+      }
+    },
+    {
+      "name": "syncPushUsesAtomicOwnerScopedRpcNotServiceRole",
+      "status": "PASS",
+      "details": {
+        "status": 200,
+        "authorization": true
+      }
+    },
+    {
+      "name": "usdaMissingKeyFailsClosed",
+      "status": "PASS",
+      "details": {
+        "status": 503
+      }
+    },
+    {
+      "name": "usdaNormalizesCandidatesWithConfirmationAndProvenance",
+      "status": "PASS",
+      "details": {
+        "status": 200,
+        "protein": 20
       }
     }
   ]

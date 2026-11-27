@@ -19,9 +19,10 @@
     "explicitSetCommittedOnceAfterConfirmation": {
       "revision": 2,
       "segment": {
-        "id": "665717ba-069f-4f82-93b0-036d9bcc21f6",
+        "id": "3cdadf21-ae43-4561-8a07-98570eaff70e",
         "role": "primary",
         "loadValue": 20,
+        "loadApproximate": false,
         "loadUnit": "kg",
         "loadBasis": "per_hand",
         "sidesPerformed": 2,
@@ -50,9 +51,10 @@
     "inheritedLoadLabeledAndConfirmed": {
       "revision": 3,
       "segment": {
-        "id": "63d43a23-0eed-427b-bb0e-d5cd06525f56",
+        "id": "0baa6296-2b82-4fad-bf61-1ad41a20e66e",
         "role": "primary",
         "loadValue": 20,
+        "loadApproximate": false,
         "loadUnit": "kg",
         "loadBasis": "per_hand",
         "sidesPerformed": 2,
@@ -91,9 +93,10 @@
     },
     "partialRepsKeepFullAndCountedSemantics": {
       "segment": {
-        "id": "85f25d97-639c-42f0-a092-fb5c67018dcc",
+        "id": "832591eb-f87b-4909-9b94-ad2cc82bb783",
         "role": "primary",
         "loadValue": 20,
+        "loadApproximate": false,
         "loadUnit": "kg",
         "loadBasis": "per_hand",
         "sidesPerformed": 2,
@@ -159,7 +162,16 @@
     "deterministicPrQueryUsesCanonicalFacts": {
       "status": "PASS"
     },
-    "imageTruthfullyDisabledWithoutProvider": {
+    "imageWithoutConsentNotSentOrStored": {
+      "status": "PASS"
+    },
+    "visionCandidateRequiresManualVerificationAndDoesNotPersistFacts": {
+      "candidateVisible": true,
+      "manualExerciseValue": "חתירה בכבל",
+      "data": {
+        "exerciseCount": 1,
+        "sets": 5
+      },
       "status": "PASS"
     },
     "finishSessionAtomicAndCanonicalExportCompatible": {
@@ -167,11 +179,27 @@
       "liveActive": null,
       "canonicalInExport": 1
     },
+    "workoutTemplateCreatesCanonicalDraftWithoutCopyingSetFacts": {
+      "status": "PASS",
+      "exercises": 1,
+      "templateCount": 1,
+      "active": true
+    },
     "barcodeLookupRequiresConsentAndCreatesReviewedProduct": {
       "found": true,
       "provider": "open-food-facts",
       "externalId": "7290000000008",
       "kcal": 250,
+      "status": "PASS"
+    },
+    "nutritionLabelExtractionRequiresConfirmationAndPreservesUnknownFiber": {
+      "labelVisible": true,
+      "data": {
+        "found": true,
+        "provider": "minimax-vision",
+        "fiber": null,
+        "kcal": 210
+      },
       "status": "PASS"
     }
   },
@@ -180,11 +208,12 @@
     "live-first-set-receipt": "docs/evidence/nivne-live/live-first-set-receipt.png",
     "live-unknown-proposal": "docs/evidence/nivne-live/live-unknown-proposal.png",
     "live-completed": "docs/evidence/nivne-live/live-completed.png",
+    "training-template-started": "docs/evidence/nivne-live/training-template-started.png",
     "fuel-barcode-candidate": "docs/evidence/nivne-live/fuel-barcode-candidate.png"
   },
   "summary": {
-    "total": 18,
-    "passed": 18,
+    "total": 21,
+    "passed": 21,
     "failed": 0
   }
 }

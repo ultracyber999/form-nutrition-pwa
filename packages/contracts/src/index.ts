@@ -68,7 +68,7 @@ export type NutritionPlan = z.infer<typeof nutritionPlanSchema>;
 
 export const foodSourceSchema = z.object({
   id: uuidSchema,
-  provider: z.enum(['builtin-generic', 'user-label', 'user-estimate', 'open-food-facts', 'usda-fdc', 'legacy-import']),
+  provider: z.enum(['builtin-generic', 'user-label', 'user-estimate', 'open-food-facts', 'usda-fdc', 'minimax-vision', 'legacy-import']),
   license: z.string().nullable(),
   attribution: z.string().nullable(),
   externalId: z.string().nullable()
@@ -485,6 +485,27 @@ export const canonicalWorkoutSessionSchema = z.object({
   provenance: provenanceSchema
 });
 export type CanonicalWorkoutSession = z.infer<typeof canonicalWorkoutSessionSchema>;
+
+export const workoutTemplateExerciseSchema = z.object({
+  displayNameHe: z.string().trim().min(1).max(200),
+  displayNameEn: z.string().trim().max(200).nullable().default(null),
+  equipment: z.string().trim().max(200).default(''),
+  loadBasis: canonicalLoadBasisSchema.default('unknown'),
+  loadUnit: z.enum(['kg','lb','bodyweight']).default('kg'),
+  targetSets: z.number().int().min(1).max(20).default(3)
+}).strict();
+export const workoutTemplateSchema = z.object({
+  id: uuidSchema,
+  name: z.string().trim().min(1).max(160),
+  exercises: z.array(workoutTemplateExerciseSchema).min(1).max(40),
+  version: z.number().int().positive(),
+  createdAt: isoDateTimeSchema,
+  updatedAt: isoDateTimeSchema,
+  deletedAt: isoDateTimeSchema.nullable().default(null)
+});
+export type WorkoutTemplateExercise = z.infer<typeof workoutTemplateExerciseSchema>;
+export type WorkoutTemplate = z.infer<typeof workoutTemplateSchema>;
+
 export const canonicalWorkoutStoreSchema = z.object({
   format: z.literal('nivne-canonical-workouts'),
   schemaVersion: z.literal(1),
@@ -581,6 +602,7 @@ export const exportBundleSchema = z.object({
   measurements: z.array(measurementSchema),
   dailyCheckins: z.array(dailyCheckinSchema),
   mealTemplates: z.array(mealTemplateSchema),
+  workoutTemplates: z.array(workoutTemplateSchema).optional(),
   recipes: z.array(recipeSchema),
   coachReviews: z.array(coachReviewSchema),
   workouts: workoutsSchema.optional(),

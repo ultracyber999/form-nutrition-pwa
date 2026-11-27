@@ -67,6 +67,7 @@ export function LiveScreen(){
    return {live,session};
  },[]);
  const [input,setInput]=useState('');const [exerciseName,setExerciseName]=useState('');const [equipment,setEquipment]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+ const [visionCandidate,setVisionCandidate]=useState<{name:string;equipment:string}|null>(null);
  const chatRef=useRef<HTMLDivElement|null>(null);
  const [clockMs,setClockMs]=useState(()=>Date.now());
  useEffect(()=>{const timer=window.setInterval(()=>setClockMs(Date.now()),1000);return()=>window.clearInterval(timer);},[]);
@@ -211,10 +212,50 @@ export function LiveScreen(){
    setAnnounce(receipt);refresh();
   }catch(e){setError(e instanceof Error?e.message:'שמירת ההצעה נכשלה');refresh();}finally{setBusy(false);}
  }
+ async function sanitizeImageForProvider(file:File):Promise<string>{
+   try{
+    const bitmap=await createImageBitmap(file);
+    const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
+    const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+    const context=canvas.getContext('2d');if(!context)throw Error('no-canvas');
+    context.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+    return canvas.toDataURL('image/jpeg',0.85);
+   }catch{
+    return readFileDataUrl(file);
+   }
+  }
+ function readFileDataUrl(file:File):Promise<string>{
+  return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(Error('קריאת התמונה נכשלה'));reader.onload=()=>{if(typeof reader.result==='string')resolve(reader.result);else reject(Error('קריאת התמונה נכשלה'));};reader.readAsDataURL(file);});
+ }
+ function parseVisionCandidate(content:string):{name:string;equipment:string;raw:string}|null{
+  const match=content.match(/\{[\s\S]*\}/);if(!match)return null;
+  try{
+   const value=JSON.parse(match[0]) as {exerciseCandidates?:unknown;exercise?:unknown;equipment?:unknown;uncertainty?:unknown};
+   const first=Array.isArray(value.exerciseCandidates)?value.exerciseCandidates[0] as {name?:unknown;equipment?:unknown}|undefined:undefined;
+   const name=typeof first?.name==='string'?first.name:typeof value.exercise==='string'?value.exercise:'';
+   const equipment=typeof first?.equipment==='string'?first.equipment:typeof value.equipment==='string'?value.equipment:'';
+   if(!name.trim())return null;
+   return {name:name.trim().slice(0,160),equipment:equipment.trim().slice(0,120),raw:content.slice(0,1000)};
+  }catch{return null;}
+ }
  async function attachImage(file:File|undefined){
-  if(!file)return;
-  const next=pushMessages(live,message('user',`צורפה תמונה מקומית: ${file.name}`),message('assistant','ניתוח תמונה כבוי כי אין ספק מאומת/מורשה. התמונה לא נשלחה ולא נשמרה בענן; אפשר לבחור ציוד ידנית ולהמשיך בטקסט.'));
-  await persistLive(next);
+  if(!file||busy)return;
+  if(file.size>3_000_000){setError('התמונה גדולה מדי. מותר עד 3MB.');return;}
+  const consent=window.confirm('לשלוח את התמונה לספק MiniMax המאומת לצורך זיהוי מועמד בלבד? אישור ידני נדרש לפני שימוש, והתמונה לא נשמרת מקומית או בענן על ידי FORM.');
+  if(!consent){const denied=pushMessages(live,message('user',`צורפה תמונה מקומית: ${file.name}`),message('assistant','לא ניתנה הסכמה לשליחה לספק. התמונה לא נשלחה ולא נשמרה.'));await persistLive(denied);return;}
+  setBusy(true);setError('');
+  try{
+   const dataUrl=await sanitizeImageForProvider(file);
+   const response=await fetch('/api/minimax-live',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({consent:true,mode:'vision',task:'exercise_candidate',text:'Return JSON only: {"exerciseCandidates":[{"name":"...","equipment":"...","confidence":0-1}],"uncertainty":"..."}. Identify visible equipment/exercise candidates only; never infer performed repetitions or load.',imageDataUrl:dataUrl,context:{privacy:'single-owner',purpose:'manual-verification-only'}})});
+   const payload=await response.json() as {error?:string;choices?:Array<{message?:{content?:unknown}}>};
+   if(!response.ok)throw Error(payload.error==='provider_not_configured'?'ספק MiniMax אינו מוגדר בשרת — התמונה לא נותחה.':`ניתוח הספק נכשל (${payload.error??response.status})`);
+   const content=payload.choices?.[0]?.message?.content;
+   const text=typeof content==='string'?content:Array.isArray(content)?content.map(part=>typeof part==='object'&&part!==null&&'text' in part?(typeof (part as {text?:unknown}).text==='string'?String((part as {text?:unknown}).text):''):'').join('\n'):'';
+   const candidate=parseVisionCandidate(text);
+   setVisionCandidate(candidate?{name:candidate.name,equipment:candidate.equipment}:null);
+   const next=pushMessages(live,message('user',`צורפה תמונה לאימות ידני: ${file.name}`),message('assistant',candidate?`זיהוי ספק לא מאומת: ${candidate.name}${candidate.equipment?` · ${candidate.equipment}`:''}. נדרש אישור ידני לפני בחירת התרגיל; לא זוהו חזרות או משקל.`:'הספק לא החזיר מועמד מובנה שניתן לאמת. לא נשמר דבר.'));
+   await persistLive(next);
+  }catch(e){setError(e instanceof Error?e.message:'ניתוח תמונה נכשל');}finally{setBusy(false);}
  }
  if(state.loading)return <main className="boot"><p>טוען NIVNE Live…</p></main>;
  return <div className="stack-lg live-page"><PageHeader kicker="02 / NIVNE LIVE" title="לייב אימון" subtitle="רישום שיחתי מקומי: הצעה, אישור, קבלת שמירה. אין AI מוסמך ואין כתיבה אוטומטית."/>
@@ -225,10 +266,11 @@ export function LiveScreen(){
  {restSeconds!==null?<p className="pill" aria-live="off">מנוחה מאז הסט האחרון: <bdi>{Math.floor(restSeconds/60)}:{String(restSeconds%60).padStart(2,'0')}</bdi></p>:null}
  {activeExercise?<p className="pill">תרגיל פעיל: {activeExercise.displayNameHe}{activeExercise.equipment?` · ${activeExercise.equipment}`:''}</p>:<p className="notice warn">לא נבחר תרגיל.</p>}</Card>
  <Card className="live-chat"><h2>שיחה</h2><div className="chat-log" aria-live="polite" ref={chatRef}>{live.messages.length?live.messages.map(m=><div className={`chat-row ${m.role}`} key={m.id}><div className="chat-bubble"><small>{m.role==='user'?'אתם':m.role==='assistant'?'NIVNE':'מערכת'}{m.receipt?' · קבלת שמירה':''}</small><p>{m.text}</p></div></div>):<p className="card-muted">אין הודעות עדיין.</p>}</div>
+  {visionCandidate?<Card><h2>מועמד מתמונה — דורש אימות</h2><p>{visionCandidate.name}{visionCandidate.equipment?` · ${visionCandidate.equipment}`:''}</p><p className="notice warn">זהו זיהוי ספק בלבד. הוא אינו מוכיח ציוד, משקל, ביצוע או חזרות.</p><div className="button-row"><button className="primary-button" type="button" disabled={busy} onClick={()=>{setExerciseName(visionCandidate.name);setEquipment(visionCandidate.equipment);setVisionCandidate(null);}}>אמת ובחר כמועמד</button><button className="secondary-button" type="button" onClick={()=>setVisionCandidate(null)}>דחה</button></div></Card>:null}
   <Card><h2>תרגיל חדש</h2><div className="form-grid compact-form"><label className="field"><span>שם תרגיל</span><input className="input" value={exerciseName} onChange={e=>setExerciseName(e.target.value)} placeholder="למשל פולי עליון"/></label><label className="field"><span>ציוד/תצורה</span><input className="input" value={equipment} onChange={e=>setEquipment(e.target.value)} placeholder="מכונה / דאמבלים / כבל"/></label><button className="secondary-button" type="button" disabled={busy||!exerciseName.trim()} onClick={()=>void addExercise()}>בחר תרגיל</button></div></Card>
  {live.pendingProposal?<div className="proposal-card"><small>ממתין לאישור · רוויזיה צפויה {live.pendingProposal.expectedRevision}</small><h3>{live.pendingProposal.summaryHe}</h3>{live.pendingProposal.intent==='log_set'?<div className="inline-fields"><label className="field"><span>משקל</span><input className="input" type="number" step="any" value={live.pendingProposal.payload.parsed.loadValue??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_set')p.payload.parsed.loadValue=numberOrNull(e.target.value);});}}/></label><label className="field"><span>חזרות</span><input className="input" type="number" min="0" step="1" value={live.pendingProposal.payload.parsed.fullReps??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_set'){p.payload.parsed.fullReps=numberOrNull(e.target.value);p.payload.parsed.repStatus=p.payload.parsed.fullReps===null?'unknown':'exact';}});}}/></label></div>:null}{live.pendingProposal.intent==='log_drop_group'?<div className="stack">{live.pendingProposal.payload.parsed.segments.map((segment,index)=><div className="inline-fields" key={index}><label className="field"><span>מקטע {index+1} משקל</span><input className="input" type="number" step="any" value={segment.loadValue??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_drop_group'){const target=p.payload.parsed.segments[index];if(target)target.loadValue=numberOrNull(e.target.value);}});}}/></label><label className="field"><span>חזרות</span><input className="input" type="number" min="0" step="1" value={segment.fullReps??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_drop_group'){const target=p.payload.parsed.segments[index];if(target){target.fullReps=numberOrNull(e.target.value);target.repStatus=target.fullReps===null?'unknown':'exact';}}});}}/></label></div>)}</div>:null}<div className="button-row"><button className="primary-button" type="button" disabled={busy} onClick={()=>void confirmProposal()}>אשר ושמור</button><button className="secondary-button" type="button" disabled={busy} onClick={()=>void cancelProposal()}>ביטול</button></div></div>:null}
  <form className="live-composer" onSubmit={e=>{e.preventDefault();void send();}}><label className="sr-only" htmlFor="live-input">דיווח אימון</label><input id="live-input" className="input" value={input} disabled={busy} onChange={e=>setInput(e.target.value)} placeholder="20 קילו בכל יד 8 חזרות / עוד 7 / סיימתי"/><label className="icon-button" aria-label="צירוף תמונה מקומית"><input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{void attachImage(e.target.files?.[0]);e.target.value='';}}/><span aria-hidden="true">▣</span></label><button className="primary-button" type="submit" disabled={busy||!input.trim()||live.pendingProposal!==null}>שלח</button></form>
- <p className="card-muted">ניתוח תמונה וספק AI: כבוי. הפרסר המקומי עובד ללא אינטרנט; דיווחים מלווים בסיס משקל ומקור, ונשמרים רק אחרי אישור.</p></Card>
+ <p className="card-muted">ניתוח תמונה וספק AI: נשלח רק אחרי הסכמה מפורשת בכל פעם. הפרסר המקומי עובד ללא אינטרנט; דיווחים מלווים בסיס משקל ומקור, ונשמרים רק אחרי אישור.</p></Card>
  </>}
  </div>;
 }

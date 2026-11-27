@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { workoutImportSchema, workoutSessionSchema, type WorkoutSession, type WorkoutExercise, type WorkoutSet } from '@form/contracts';
 import { canonicalWorkoutMetrics, compareVolume, movementCoverageReport, sleepPerformanceCorrelation, trainingReferences, linkedReference, effectiveLoad, exerciseVolume, recordedPRs, setVolume, workoutSummary } from '@form/domain';
 import { useForm } from '../context';
@@ -14,9 +14,11 @@ const newExercise = (): WorkoutExercise => ({name:'',equipment:'',unit:'kg',mult
 const numberOrNull=(v:string)=>v.trim()===''?null:Number(v);
 export function TrainingScreen() {
  const {repo,currentDate,refresh,setAnnounce}=useForm();
+ const navigate=useNavigate();
  const state=useAsync(()=>repo.listWorkouts(),[]);
  const archiveState=useAsync(()=>repo.getHistoryArchive(),[]);
  const canonicalState=useAsync(()=>repo.listCanonicalWorkouts(),[]);
+ const templateState=useAsync(()=>repo.listWorkoutTemplates(),[]);
  const checkinState=useAsync(()=>repo.listCheckins(),[]);
  const references=trainingReferences(archiveState.data);
  const [draft,setDraft]=useState<WorkoutSession|null>(null);
@@ -61,6 +63,30 @@ export function TrainingScreen() {
   if(!incoming||busy)return;
   setBusy(true);setError('');
   try{const count=await repo.mergeWorkouts(incoming);setIncoming(null);refresh();setMessage('נוספו '+String(count)+' אימונים. מזהים קיימים לא הוחלפו.');}catch(e){setError(e instanceof Error?e.message:'ייבוא נכשל');}finally{setBusy(false);}
+ }
+ async function startTemplate(id:string){
+  if(busy)return;setBusy(true);setError('');
+  try{
+   const draftSession=await repo.createCanonicalWorkoutFromTemplate(id,currentDate);
+   const priorLive=await repo.getLiveState();
+   await repo.saveLiveState({format:'nivne-live-state',schemaVersion:1,activeSessionId:draftSession.id,activeExerciseId:draftSession.exercises[0]?.id??null,messages:[...(priorLive?.messages??[]),{id:crypto.randomUUID(),role:'assistant' as const,text:'טופס אימון נפתח כטיוטה פעילה. בחרו תרגיל או דווחו סט; שום דבר לא נשמר בלי אישור.',createdAt:new Date().toISOString(),proposalId:null,receipt:null}].slice(-500),pendingProposal:null,undoSnapshot:null,updatedAt:new Date().toISOString()});
+   void navigate('/live');
+  }catch(e){setError(e instanceof Error?e.message:'פתיחת תבנית נכשלה');}finally{setBusy(false);}
+ }
+ async function saveLatestAsTemplate(){
+  const source=canonicalRows[0];
+  if(!source||busy)return;setBusy(true);setError('');
+  try{
+   const exercises=repo.templateExercisesFromCanonical(source);
+   if(!exercises.length)throw Error('אין תרגילים לשמירה כתבנית');
+   await repo.saveWorkoutTemplate({name:source.title||'תבנית אימון',exercises});
+   setMessage('תבנית האימון נשמרה מהאימון האחרון.');refresh();
+  }catch(e){setError(e instanceof Error?e.message:'שמירת תבנית נכשלה');}finally{setBusy(false);}
+ }
+ async function executeTemplateDelete(id:string){
+  if(busy||!window.confirm('למחוק את התבנית? אימונים קיימים לא ישתנו.'))return;
+  setBusy(true);setError('');
+  try{await repo.deleteWorkoutTemplate(id);setMessage('התבנית נמחקה.');refresh();}catch(e){setError(e instanceof Error?e.message:'מחיקת תבנית נכשלה');}finally{setBusy(false);}
  }
  async function remove(id:string){
   if(busy||!window.confirm('למחוק את האימון הזה? מומלץ לייצא גיבוי לפני המחיקה.'))return;
@@ -124,6 +150,7 @@ export function TrainingScreen() {
     <div className="button-row"><button className="secondary-button" type="button" disabled={!!draft||busy} onClick={()=>{setDraft(structuredClone(session));window.scrollTo({top:0,behavior:'auto'});}}>ערוך</button><button className="danger-button" type="button" disabled={busy||!!draft} onClick={()=>void remove(session.id)}>מחק</button></div>
    </div>:null}</article>}):<p className="card-muted">אין אימונים בפילטר הנבחר.</p>}
   </Card>
+  <Card><div className="split"><h2>תבניות אימון</h2><button className="secondary-button" type="button" disabled={busy||!canonicalRows.length} onClick={()=>void saveLatestAsTemplate()}>שמור אימון אחרון כתבנית</button></div><p className="card-muted">תבנית שומרת זהות תרגיל, ציוד ובסיס עומס — לא מעתיקה משקלים או חזרות כעובדה. פתיחה יוצרת טיוטת אימון קנונית פעילה בלייב.</p>{templateState.data?.length?templateState.data.map(template=><div className="meal-row" key={template.id}><div><strong>{template.name}</strong><div className="card-muted">{template.exercises.length} תרגילים · גרסה {template.version}</div></div><div className="button-row"><button className="primary-button" type="button" disabled={busy} onClick={()=>void startTemplate(template.id)}>פתח אימון</button><button className="ghost-button" type="button" disabled={busy} onClick={()=>void executeTemplateDelete(template.id)}>מחק</button></div></div>):<p className="card-muted">אין תבניות עדיין.</p>}</Card>
   <Card><h2>ייבוא וגיבוי אימונים</h2><p className="card-muted">קובץ אימונים NIVNE / FORM JSON · הייבוא מקומי בלבד. גיבוי מלא נמצא גם בהגדרות.</p><label className="field"><span>בחר קובץ יומן</span><input className="input" type="file" accept=".json,application/json" onChange={e=>{void loadFile(e.target.files?.[0]);e.target.value='';}}/></label>{incoming?<div className="notice"><p>נמצאו {incoming.length} אימונים. {incoming.filter(x=>{const s=workoutSummary(x);return s.countMismatch||s.volumeMismatch;}).length} עם פער בסיכום המקורי.</p>{incoming.map(s=><p key={s.id}>{s.localDate} · {s.title} · {fmt(workoutSummary(s).volume,1)}</p>)}<button className="primary-button" type="button" disabled={busy} onClick={()=>void merge()}>אשר ייבוא מקומי</button><button className="secondary-button" type="button" onClick={()=>setIncoming(null)}>ביטול</button></div>:null}<div className="button-row"><button className="secondary-button" type="button" disabled={state.loading||!!state.error} onClick={()=>downloadText('form-workouts.json',JSON.stringify({format:'form-workouts',schemaVersion:1,sessions:rows},null,2))}>ייצוא אימונים</button><Link className="secondary-button" to="/settings">גיבוי מלא</Link><Link className="secondary-button" to="/progress">התקדמות גוף</Link></div></Card>
   <Card><h2>כללי החישוב</h2><p>נפח = Σ (משקל × מקדם ציוד × חזרות). פאונד × 0.45359237; זוג משקולות/צדדים × 2 כשהמשקל נרשם לכל יד/צד. כל מקטע דרופ-סט נספר בנפח, אך הקבוצה היא סט עבודה אחד. חצי חזרה מתועדת כ־0.5; חימום מוחרג. אין חישוב קלוריות שנשרפו או שינוי אוטומטי של מטרות תזונה.</p></Card>
  </div>;

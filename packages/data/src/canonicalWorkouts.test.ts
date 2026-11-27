@@ -132,3 +132,21 @@ it('projects canonical live sessions into legacy read models without turning unk
   expect((await r.getCanonicalWorkout(created.id))?.exercises[0]?.sets[0]?.segments[0]).toMatchObject({fullReps:null,repStatus:'unknown'});
  }finally{await r.db.delete();}
 });
+
+it('stores workout templates atomically, instantiates canonical drafts and exports them',async()=>{
+ const r=repo('workout-templates');
+ try{
+  const template=await r.saveWorkoutTemplate({name:'Upper synthetic',exercises:[{displayNameHe:'פולי עליון',displayNameEn:null,equipment:'machine',loadBasis:'machine_stack',loadUnit:'kg',targetSets:3}]});
+  expect(template.version).toBe(1);
+  const draft=await r.createCanonicalWorkoutFromTemplate(template.id,'2026-01-02');
+  expect(draft.status).toBe('draft');
+  expect(draft.exercises).toHaveLength(1);
+  expect(draft.exercises[0]?.loadBasis).toBe('machine_stack');
+  const exported=await r.exportBundle();
+  expect(exported.workoutTemplates?.some(row=>row.id===template.id)).toBe(true);
+  const restore=repo('workout-templates-restore');
+  await restore.importBundle(JSON.stringify(exported),'replace-all');
+  expect((await restore.listWorkoutTemplates()).some(row=>row.id===template.id)).toBe(true);
+  expect((await r.db.outbox.toArray()).some(row=>row.entityType==='workoutTemplate'&&row.entityId===template.id)).toBe(true);
+ }finally{await r.db.delete();}
+});
