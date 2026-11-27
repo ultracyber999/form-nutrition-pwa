@@ -1,5 +1,5 @@
 {
-  "environment": "Chromium production build, real IndexedDB, mobile viewport, synthetic data only",
+  "environment": "webkit production build, real IndexedDB, mobile viewport, synthetic data only",
   "checks": {
     "startLocalWorkout": {
       "visible": true,
@@ -15,7 +15,7 @@
     "explicitSetCommittedOnceAfterConfirmation": {
       "revision": 2,
       "segment": {
-        "id": "76ce0dfd-7cf0-4828-8d01-55fe58bb0d84",
+        "id": "81403344-260b-43a3-9514-a5ea49c3c988",
         "role": "primary",
         "loadValue": 20,
         "loadUnit": "kg",
@@ -46,7 +46,7 @@
     "inheritedLoadLabeledAndConfirmed": {
       "revision": 3,
       "segment": {
-        "id": "adb43304-0a32-4353-904c-19e438b458e0",
+        "id": "ec49c953-2d82-4151-9e51-81ae91fa301f",
         "role": "primary",
         "loadValue": 20,
         "loadUnit": "kg",
@@ -87,7 +87,7 @@
     },
     "partialRepsKeepFullAndCountedSemantics": {
       "segment": {
-        "id": "788bb679-606a-40fb-8cf4-5e48c4ea6654",
+        "id": "1e4d507a-ec1a-4487-b4a1-c78985ede918",
         "role": "primary",
         "loadValue": 20,
         "loadUnit": "kg",

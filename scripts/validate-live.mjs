@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { createProductionServer } from './serve-production.mjs';
 
-const { chromium } = createRequire(new URL('../apps/web/package.json', import.meta.url))('playwright');
+const { chromium, webkit } = createRequire(new URL('../apps/web/package.json', import.meta.url))('playwright');
 const root = new URL('..', import.meta.url).pathname;
 const outDir = path.join(root, 'docs/evidence/nivne-live');
 fs.mkdirSync(outDir, { recursive: true });
@@ -13,7 +13,8 @@ const port = 4597;
 const base = `http://localhost:${port}`;
 const server = createProductionServer();
 await new Promise((resolve) => server.listen(port, resolve));
-const report = { environment: 'Chromium production build, real IndexedDB, mobile viewport, synthetic data only', checks: {}, artifacts: {} };
+const engineName = process.env.BROWSER_ENGINE ?? 'chromium';
+const report = { environment: `${engineName} production build, real IndexedDB, mobile viewport, synthetic data only`, checks: {}, artifacts: {} };
 let browser;
 function check(name, pass, details = {}) { report.checks[name] = { ...details, status: pass ? 'PASS' : 'FAIL' }; }
 async function shot(page, name) {
@@ -23,7 +24,8 @@ async function shot(page, name) {
 }
 try {
   fs.copyFileSync(`${root}/.tmp/browser-test-utils.js`, `${root}/apps/web/dist/test-utils.js`);
-  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH ?? '/home/ubuntu/.local/bin/google-chrome' });
+  const engine = engineName === 'webkit' ? webkit : chromium;
+  browser = await engine.launch({ headless: true, ...(engineName === 'chromium' ? { executablePath: process.env.CHROME_PATH ?? '/home/ubuntu/.local/bin/google-chrome' } : {}) });
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   const inject = async () => { await page.addScriptTag({ url: '/test-utils.js' }); await page.waitForFunction(() => window.formTest); };
@@ -66,9 +68,9 @@ try {
     const live = await window.formTest.repo.getLiveState();
     const session = await window.formTest.repo.getCanonicalWorkout(live.activeSessionId);
     const segment = session.exercises[0].sets[0].segments[0];
-    return { revision: session.revision, segment, pending: Boolean(live.pendingProposal), messages: live.messages.length };
+    return { revision: session.revision, segment, exercise: session.exercises[0], pending: Boolean(live.pendingProposal), messages: live.messages.length };
   });
-  check('explicitSetCommittedOnceAfterConfirmation', data.revision >= 2 && data.segment.loadValue === 20 && data.segment.loadBasis === 'per_hand' && data.segment.sidesPerformed === 2 && data.segment.fullReps === 8 && data.segment.rir === 2 && !data.pending, { revision: data.revision, segment: data.segment });
+  check('explicitSetCommittedOnceAfterConfirmation', data.revision >= 2 && data.segment.loadValue === 20 && data.segment.loadBasis === 'per_hand' && data.segment.sidesPerformed === 2 && data.segment.fullReps === 8 && data.segment.rir === 2 && data.exercise.movementPattern === 'vertical_pull' && !data.pending, { revision: data.revision, segment: data.segment });
   await shot(page, 'live-first-set-receipt');
 
   await sendAndConfirm('עוד 7');

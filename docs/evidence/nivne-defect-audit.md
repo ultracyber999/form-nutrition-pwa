@@ -21,7 +21,7 @@ Evidence branch: `nivne/live-performance-rc`. This matrix distinguishes executab
 
 - Domain tests: 92/92, including all 9 volume, 6 food and 4 GTIN synthetic golden cases.
 - Data tests: 19/19, including canonical migration, revision rejection, persistence, export/restore and atomic rollback.
-- Production-browser Live validation: 13/13 PASS in Chromium with real IndexedDB on production build `form-shell-build-f66306705af8`.
+- Production-browser Live validation: 13/13 PASS in Chromium and Linux WebKit/WPE with real IndexedDB on production build `form-shell-build-94032ef78c89`; physical Safari/iPhone remains unverified.
 - Independent Python oracle: 19 numerical/GTIN cases PASS; decision cases remain specifications to be executed by app tests.
 
 ## Explicitly not established here

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { workoutImportSchema, workoutSessionSchema, type WorkoutSession, type WorkoutExercise, type WorkoutSet } from '@form/contracts';
-import { canonicalWorkoutMetrics, compareVolume, trainingReferences, linkedReference, effectiveLoad, exerciseVolume, recordedPRs, setVolume, workoutSummary } from '@form/domain';
+import { canonicalWorkoutMetrics, compareVolume, movementCoverageReport, sleepPerformanceCorrelation, trainingReferences, linkedReference, effectiveLoad, exerciseVolume, recordedPRs, setVolume, workoutSummary } from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, PageHeader } from '../components/common';
@@ -17,6 +17,7 @@ export function TrainingScreen() {
  const state=useAsync(()=>repo.listWorkouts(),[]);
  const archiveState=useAsync(()=>repo.getHistoryArchive(),[]);
  const canonicalState=useAsync(()=>repo.listCanonicalWorkouts(),[]);
+ const checkinState=useAsync(()=>repo.listCheckins(),[]);
  const references=trainingReferences(archiveState.data);
  const [draft,setDraft]=useState<WorkoutSession|null>(null);
  const [incoming,setIncoming]=useState<WorkoutSession[]|null>(null);
@@ -27,6 +28,8 @@ export function TrainingScreen() {
  const [openId,setOpenId]=useState<string|null>(null);
  const rows=(state.data??[]).slice().sort((a,b)=>b.localDate.localeCompare(a.localDate));
  const canonicalRows=(canonicalState.data??[]).slice().sort((a,b)=>b.localDate.localeCompare(a.localDate)||b.updatedAt.localeCompare(a.updatedAt));
+ const coverage=movementCoverageReport(canonicalRows,{referenceDate:currentDate});
+ const sleepCorrelation=sleepPerformanceCorrelation(checkinState.data??[],canonicalRows);
  const filtered=rows.filter(s=>phase==='all'||s.phase===phase);
  const latest=rows[0];
  const summary=latest?workoutSummary(latest):null;
@@ -108,6 +111,7 @@ export function TrainingScreen() {
   </Card>:null}
   <div className="desktop-two">
    <Card><h2>השוואת פאזות</h2><p className="card-muted">השוואה של האימון האחרון בחיטוב לאימון קודם בעל אותו שם. לא מרשם לשינוי עומס.</p>{before&&cut?<><div className="phase-compare">{[before,cut].map(x=><div key={x.id}><span>{phaseNames[x.phase]} · {x.localDate}</span><strong className="num">{fmt(workoutSummary(x).volume,1)}</strong><progress aria-label={phaseNames[x.phase]+' נפח יחסי'} max={Math.max(1,workoutSummary(before).volume,workoutSummary(cut).volume)} value={workoutSummary(x).volume}/></div>)}</div><p>שינוי בנפח: <bdi className="num">{fmtSigned(change,2)}%</bdi></p></>:<p className="card-muted">נדרשים שני אימונים באותו שם ובפאזות שונות.</p>}<p className="card-muted">נפח מתאר עומס חיצוני נומינלי, לא עבודה מכנית או גירוי שריר מדויק. שינוי תרגילים/מכשיר מגביל השוואה.</p></Card>
+   <Card><h2>כיסוי תנועה והתאוששות</h2><p className="card-muted">תיאור דטרמיניסטי בלבד; לא ציון התאוששות ולא שינוי אוטומטי של תכנית.</p><div className="meal-row"><div><strong>כיסוי תנועה</strong><div className="card-muted">{coverage.sessionCount} אימונים בטווח · חסרים: {coverage.missingPatterns.length?coverage.missingPatterns.join(', '):'אין'}</div></div><bdi>{coverage.status}</bdi></div><div className="meal-row"><div><strong>שינה וביצוע באותו עומס</strong><div className="card-muted">{sleepCorrelation.pairCount} זוגות תקפים · {sleepCorrelation.caution}</div></div><bdi>{sleepCorrelation.status}</bdi></div>{sleepCorrelation.status==='descriptive-correlation'?<p className="card-muted">ממוצע דלתא חזרות: שינה קצרה {fmt(sleepCorrelation.lowSleepMeanRepDelta,1)} · שינה מספקת {fmt(sleepCorrelation.adequateSleepMeanRepDelta,1)}</p>:null}</Card>
    <Card><h2>שיאים מתועדים</h2><p className="card-muted">המשקל הגבוה ביותר, ואז מספר החזרות באותו עומס; לפי תרגיל ותצורת ציוד. לא הערכת 1RM.</p>{prs.length?prs.map(p=><div key={p.key} className="meal-row"><div><strong>{p.name}</strong><div className="card-muted">{p.equipment} · {p.date} · נפח שיא {fmt(p.peakVolume,1)}</div></div><bdi className="num">{fmt(p.rawLoad,1)} {p.unit}{p.multiplier===2?' ×2':''} × {fmt(p.reps,1)}</bdi></div>):<p className="card-muted">אין עדיין שיאים.</p>}</Card>
   </div>
   <Card><div className="split"><h2>היסטוריית אימונים</h2><label className="field"><span className="sr-only">סינון פאזה</span><select className="input" value={phase} onChange={e=>setPhase(e.target.value as typeof phase)}><option value="all">כל הפאזות</option>{Object.entries(phaseNames).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label></div>

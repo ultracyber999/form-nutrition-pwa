@@ -13,14 +13,15 @@
 
 ## Current executable counts
 
-- Domain: 92/92 tests PASS.
+- Domain: 98/98 tests PASS.
 - Data: 19/19 tests PASS.
 - Golden numerical cases: all 19 PASS in application tests and independently in `python3 fixtures/verify-golden.py`.
-- Live browser validation: 13/13 PASS in Chromium production build `form-shell-build-f66306705af8` with real IndexedDB and synthetic data.
+- Live browser validation: 13/13 PASS in both Chromium and WebKit production build `form-shell-build-94032ef78c89` with real IndexedDB and synthetic data. WebKit is Linux WebKit/WPE, not physical iPhone/Safari.
 
 ## Evidence artifacts
 
-- `docs/evidence/nivne-live/validation-report.json`
+- `docs/evidence/nivne-live/validation-report-chromium.json`
+- `docs/evidence/nivne-live/validation-report-webkit.json`
 - `docs/evidence/nivne-live/live-select-proposal.png`
 - `docs/evidence/nivne-live/live-first-set-receipt.png`
 - `docs/evidence/nivne-live/live-completed.png`
@@ -30,7 +31,7 @@
 
 ## Full local CI
 
-`pnpm run ci` PASS immediately before packaging: lint, strict typecheck, 139 tests, production build. Service-worker cache `form-shell-build-f66306705af8`.
+`pnpm run ci` PASS for the first committed M1/M3 slice: lint, strict typecheck, 139 tests, production build. Final full CI after M2 deterministic-intelligence additions: PASS, 145 tests total, production build `form-shell-build-94032ef78c89`.
 
 ## Open gaps
 

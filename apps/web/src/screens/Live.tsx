@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { CanonicalExercise, CanonicalSegment, CanonicalSet, CanonicalWorkoutSession, LiveMessage, LiveProposal, LiveState } from '@form/contracts';
 import { canonicalWorkoutSessionSchema } from '@form/contracts';
-import { canonicalWorkoutMetrics, parseLiveInput, type LiveParseResult } from '@form/domain';
+import { canonicalWorkoutMetrics, parseLiveInput, resolveExerciseLibraryEntry, type LiveParseResult } from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, PageHeader } from '../components/common';
@@ -88,7 +88,7 @@ export function LiveScreen(){
   if(!session||!exerciseName.trim()||busy)return;setBusy(true);setError('');
   try{
    const current=cloneSession(session);
-   const exercise:CanonicalExercise={id:uid(),ordinal:current.exercises.length+1,displayNameHe:exerciseName.trim(),displayNameEn:null,aliases:[],movementPattern:null,muscleTags:[],variant:null,equipment:equipment.trim(),equipmentConfirmed:Boolean(equipment.trim()),loadBasis:/יד/.test(equipment)?'per_hand':'unknown',loadUnit:'kg',sets:[],provenance:prov};
+   const library=resolveExerciseLibraryEntry(exerciseName.trim());const exercise:CanonicalExercise={id:uid(),ordinal:current.exercises.length+1,displayNameHe:library?.displayNameHe??exerciseName.trim(),displayNameEn:library?.displayNameEn??null,aliases:library?.aliases??[],movementPattern:library?.movementPattern??null,muscleTags:library?.muscleTags??[],variant:null,equipment:equipment.trim(),equipmentConfirmed:Boolean(equipment.trim()),loadBasis:/יד/.test(equipment)?'per_hand':'unknown',loadUnit:'kg',sets:[],provenance:prov};
    current.exercises=[...current.exercises,exercise];
    const nextLive=pushMessages({...live,activeExerciseId:exercise.id,pendingProposal:null},message('assistant',`נבחר תרגיל: ${exercise.displayNameHe}${equipment?` · ${equipment}`:''}. אפשר לדווח משקל וחזרות.`));
    await repo.saveCanonicalWorkoutAndLiveState(current,session.revision,nextLive);
@@ -142,7 +142,7 @@ export function LiveScreen(){
    return {session:canonicalWorkoutSessionSchema.parse(live.undoSnapshot),receipt:'בוטלה הפעולה האחרונה'};
   }
   if(proposal.intent==='select_exercise'&&parsed.kind==='select_exercise'){
-   const exercise:CanonicalExercise={id:uid(),ordinal:next.exercises.length+1,displayNameHe:parsed.exerciseName,displayNameEn:null,aliases:[],movementPattern:null,muscleTags:[],variant:null,equipment:parsed.equipment??'',equipmentConfirmed:Boolean(parsed.equipment),loadBasis:/יד/.test(parsed.equipment??'')?'per_hand':'unknown',loadUnit:'kg',sets:[],provenance:prov};
+   const library=resolveExerciseLibraryEntry(parsed.exerciseName);const exercise:CanonicalExercise={id:uid(),ordinal:next.exercises.length+1,displayNameHe:library?.displayNameHe??parsed.exerciseName,displayNameEn:library?.displayNameEn??null,aliases:library?.aliases??[],movementPattern:library?.movementPattern??null,muscleTags:library?.muscleTags??[],variant:null,equipment:parsed.equipment??'',equipmentConfirmed:Boolean(parsed.equipment),loadBasis:/יד/.test(parsed.equipment??'')?'per_hand':'unknown',loadUnit:'kg',sets:[],provenance:prov};
    next.exercises=[...next.exercises,exercise];
    return {session:next,receipt:`נבחר תרגיל: ${exercise.displayNameHe}`};
   }

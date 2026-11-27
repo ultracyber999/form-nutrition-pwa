@@ -1,0 +1,164 @@
+{
+  "environment": "chromium production build, real IndexedDB, mobile viewport, synthetic data only",
+  "checks": {
+    "startLocalWorkout": {
+      "visible": true,
+      "status": "PASS"
+    },
+    "ambiguousMoreDoesNotBecomeProposal": {
+      "status": "PASS"
+    },
+    "conversationalExerciseSelectionRequiresConfirmation": {
+      "selectionIsProposal": true,
+      "status": "PASS"
+    },
+    "explicitSetCommittedOnceAfterConfirmation": {
+      "revision": 2,
+      "segment": {
+        "id": "9d402aa5-d656-402f-a02f-1c2aac2b86af",
+        "role": "primary",
+        "loadValue": 20,
+        "loadUnit": "kg",
+        "loadBasis": "per_hand",
+        "sidesPerformed": 2,
+        "barMassKg": null,
+        "barMassUnknown": false,
+        "basisDisputed": false,
+        "fullReps": 8,
+        "countedFractionalReps": null,
+        "rawReportedReps": "8",
+        "repStatus": "exact",
+        "partialRepsCount": null,
+        "partialRepFraction": null,
+        "unquantifiedPartialReps": false,
+        "failure": false,
+        "rir": 2,
+        "notes": "",
+        "provenance": {
+          "source": "live",
+          "sourceId": null,
+          "raw": "20 קילו בכל יד 8 חזרות RIR 2",
+          "confidence": "explicit"
+        }
+      },
+      "status": "PASS"
+    },
+    "inheritedLoadLabeledAndConfirmed": {
+      "revision": 3,
+      "segment": {
+        "id": "a20b8656-ba58-4269-9d9d-5e3a285ef1b7",
+        "role": "primary",
+        "loadValue": 20,
+        "loadUnit": "kg",
+        "loadBasis": "per_hand",
+        "sidesPerformed": 2,
+        "barMassKg": null,
+        "barMassUnknown": false,
+        "basisDisputed": false,
+        "fullReps": 7,
+        "countedFractionalReps": null,
+        "rawReportedReps": "7",
+        "repStatus": "exact",
+        "partialRepsCount": null,
+        "partialRepFraction": null,
+        "unquantifiedPartialReps": false,
+        "failure": false,
+        "rir": null,
+        "notes": "",
+        "provenance": {
+          "source": "live",
+          "sourceId": null,
+          "raw": "עוד 7",
+          "confidence": "confirmed_context"
+        }
+      },
+      "status": "PASS"
+    },
+    "correctionVersionsLastSetWithoutDuplication": {
+      "reps": 6,
+      "sets": 2,
+      "status": "PASS"
+    },
+    "singleLevelUndoRestoresBeforeCorrection": {
+      "reps": 7,
+      "sets": 2,
+      "undoCleared": true,
+      "status": "PASS"
+    },
+    "partialRepsKeepFullAndCountedSemantics": {
+      "segment": {
+        "id": "24b78a29-3c6f-4f98-9ce5-b321b54ca3c2",
+        "role": "primary",
+        "loadValue": 20,
+        "loadUnit": "kg",
+        "loadBasis": "per_hand",
+        "sidesPerformed": 2,
+        "barMassKg": null,
+        "barMassUnknown": false,
+        "basisDisputed": false,
+        "fullReps": 6,
+        "countedFractionalReps": 2,
+        "rawReportedReps": "6",
+        "repStatus": "exact",
+        "partialRepsCount": 4,
+        "partialRepFraction": 0.5,
+        "unquantifiedPartialReps": false,
+        "failure": false,
+        "rir": null,
+        "notes": "",
+        "provenance": {
+          "source": "live",
+          "sourceId": null,
+          "raw": "6 מלאות ועוד 4 חצאים",
+          "confidence": "confirmed_context"
+        }
+      },
+      "status": "PASS"
+    },
+    "dropGroupPreservesSegmentsAndFinalFailure": {
+      "kind": "drop",
+      "segments": [
+        {
+          "role": "primary",
+          "load": 20,
+          "reps": 6,
+          "failure": false
+        },
+        {
+          "role": "drop",
+          "load": 15,
+          "reps": 4,
+          "failure": true
+        }
+      ],
+      "status": "PASS"
+    },
+    "interruptionRecoveryPersistsLocalContext": {
+      "active": true,
+      "messages": 24,
+      "sets": 4,
+      "status": "PASS"
+    },
+    "offlineLocalQueryAndParserWork": {
+      "status": "PASS"
+    },
+    "imageTruthfullyDisabledWithoutProvider": {
+      "status": "PASS"
+    },
+    "finishSessionAtomicAndCanonicalExportCompatible": {
+      "status": "PASS",
+      "liveActive": null,
+      "canonicalInExport": 1
+    }
+  },
+  "artifacts": {
+    "live-select-proposal": "docs/evidence/nivne-live/live-select-proposal.png",
+    "live-first-set-receipt": "docs/evidence/nivne-live/live-first-set-receipt.png",
+    "live-completed": "docs/evidence/nivne-live/live-completed.png"
+  },
+  "summary": {
+    "total": 13,
+    "passed": 13,
+    "failed": 0
+  }
+}

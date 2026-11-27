@@ -15,3 +15,7 @@ export * from './canonicalTraining';
 export * from './progression';
 
 export * from './liveProvider';
+
+export * from './exerciseLibrary';
+
+export * from './trainingIntelligence';
