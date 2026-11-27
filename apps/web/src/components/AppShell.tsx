@@ -41,6 +41,7 @@ export function AppShell({ children, headingRef }: { children: ReactNode; headin
     { to: '/today', label: 'היום', icon: 'today' as const },
     { to: `/nutrition/${today}`, label: 'תזונה', icon: 'nutrition' as const },
     { to: '/training', label: 'אימונים', icon: 'training' as const },
+    { to: '/live', label: 'לייב', icon: 'training' as const },
     { to: '/progress', label: 'התקדמות', icon: 'progress' as const },
     { to: '/coach', label: 'המלצות', icon: 'coach' as const },
     { to: '/settings', label: 'הגדרות', icon: 'settings' as const }
@@ -72,6 +73,7 @@ export function AppShell({ children, headingRef }: { children: ReactNode; headin
         <NavLink to="/today"><NavIcon name="today"/>היום</NavLink>
         <NavLink to={`/nutrition/${today}`}><NavIcon name="nutrition"/>תזונה</NavLink>
         <NavLink to="/training"><NavIcon name="training"/>אימונים</NavLink>
+        <NavLink to="/live"><NavIcon name="training"/>לייב</NavLink>
         <NavLink to="/progress"><NavIcon name="progress"/>התקדמות</NavLink>
         <NavLink to="/settings"><NavIcon name="settings"/>עוד</NavLink>
       </nav>

@@ -131,3 +131,32 @@ export function roundDisplay(value: number, digits = 0): number {
   const factor = 10 ** digits;
   return Math.round((value + Number.EPSILON) * factor) / factor;
 }
+
+export type LabelUnit = 'g' | 'ml' | 'serving';
+export type LabelNutrientInput = Partial<Record<NutrientKey, number | null>>;
+/** Deterministic label/portion arithmetic; returns null rather than mixing incompatible units. */
+export function calculateLabelPortionNutrients(input: {
+  basis: LabelUnit;
+  basisAmount: number;
+  servingMassG?: number | null;
+  nutrients: LabelNutrientInput;
+}, qty: number, qtyUnit: LabelUnit): LabelNutrientInput | null {
+  if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(input.basisAmount) || input.basisAmount <= 0) return null;
+  let normalizedQty = qty;
+  if (qtyUnit !== input.basis) {
+    if (qtyUnit === 'g' && input.basis === 'serving' && input.servingMassG && input.servingMassG > 0) normalizedQty = qty / input.servingMassG;
+    else return null;
+  }
+  const factor = normalizedQty / input.basisAmount;
+  return Object.fromEntries(Object.entries(input.nutrients).map(([key, value]) => [key, value === null || value === undefined ? null : value * factor])) as LabelNutrientInput;
+}
+
+/** GS1 modulo-10 check for GTIN-8/12/13/14; all-zero and malformed values are invalid. */
+export function isValidGtin(value: string): boolean {
+  if (!/^\d+$/.test(value) || ![8,12,13,14].includes(value.length) || !/[1-9]/.test(value)) return false;
+  const digits:number[]=[];for(let index=0;index<value.length;index+=1)digits.push(value.charCodeAt(index)-48);
+  const check=digits.at(-1);
+  if(check===undefined)return false;
+  const sum=digits.slice(0,-1).reverse().reduce((acc,digit,index)=>acc+digit*(index%2===0?3:1),0);
+  return (sum+check)%10===0;
+}

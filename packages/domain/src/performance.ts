@@ -21,6 +21,12 @@ export function linkedReference(ex:WorkoutExercise,refs:TrainingReference[]):Tra
  const r=refs.find(r=>r.id===ex.historyExerciseId);
  return r&&r.name===ex.name&&r.equipment===ex.equipment&&r.multiplier===ex.multiplier?r:undefined;
 }
+function archiveOccurrenceSignature(exercise:{nameHe:string;equipment:string;sets:Array<{kind:string;segments:ArchiveSegment[]}>}):string{
+ return JSON.stringify([exercise.nameHe.trim().toLowerCase(),exercise.equipment.trim().toLowerCase(),exercise.sets.map(set=>[set.kind,set.segments.map(segment=>[segment.weight_value,segment.weight_unit,segment.weight_basis,segment.two_side_multiplier,segment.reps])])]);
+}
+function nativeOccurrenceSignature(exercise:WorkoutExercise):string{
+ return JSON.stringify([exercise.name.trim().toLowerCase(),exercise.equipment.trim().toLowerCase(),exercise.sets.map(set=>[set.kind,set.segments.map(segment=>[segment.load,exercise.unit,exercise.multiplier===2?'per_hand':'external_load',exercise.multiplier,segment.reps])])]);
+}
 export function strengthEvidence(archive:HistoryArchive|null|undefined,native:WorkoutSession[]):StrengthPoint[]{
  const refs=trainingReferences(archive);
  const points:StrengthPoint[]=[];
@@ -32,13 +38,18 @@ export function strengthEvidence(archive:HistoryArchive|null|undefined,native:Wo
    points.push({id:p.id,exerciseId:e.id,date:s.localDate,phase:s.phase,name:e.nameHe,equipment:e.equipment,configuration:e.configuration,basis:p.weight_basis,loadKg:kg,rawLoad:p.weight_value,unit:p.weight_unit,multiplier:p.two_side_multiplier,fullReps:Math.floor(p.reps),source:'archive'});
   }
  }
- // Same-day journal records may duplicate the archive; omit from comparison, retain in storage.
- const dates=new Set(archive?.sessions.map(s=>s.localDate)??[]);
+ // Same-day archive/native rows are reconciled by exact occurrence signature. Legitimate repeated or
+ // altered same-day work is retained; only exact imported duplicates are excluded from comparisons.
+ const archiveSignaturesByDate=new Map<string,Set<string>>();
+ for(const session of archive?.sessions??[])for(const exercise of session.exercises){
+  const row=archiveSignaturesByDate.get(session.localDate)??new Set<string>();
+  row.add(archiveOccurrenceSignature(exercise));archiveSignaturesByDate.set(session.localDate,row);
+ }
  for(const s of native){
-  if(dates.has(s.localDate))continue;
   s.exercises.forEach((e,ei)=>{
    const ref=linkedReference(e,refs);
    if(!ref)return;
+   if(archiveSignaturesByDate.get(s.localDate)?.has(nativeOccurrenceSignature(e)))return;
    e.sets.forEach((t,si)=>{
     const p=t.segments[0];
     if(t.kind==='warmup'||!p||p.load===null||p.reps===null||p.load<=0||Math.floor(p.reps)<1)return;
@@ -54,8 +65,17 @@ export function strengthEvidence(archive:HistoryArchive|null|undefined,native:Wo
  }
  return [...best.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.name.localeCompare(b.name)||b.loadKg-a.loadKg);
 }
+export function comparisonIdentityKey(point:StrengthPoint):string|null{
+ // Never compare by numeric load alone. A missing machine/configuration is unknown,
+ // not evidence of sameness; unresolved equipment is therefore not auto-comparable.
+ const parts=[point.name,point.equipment,point.configuration,point.basis,point.unit,point.multiplier];
+ if(!point.name.trim()||!point.equipment.trim()||!point.configuration?.trim())return null;
+ return parts.map(x=>String(x??'').trim().toLowerCase()).join('|');
+}
 export function comparablePoints(base:StrengthPoint,points:StrengthPoint[]){
- return points.filter(p=>p.date>base.date&&p.basis===base.basis&&p.multiplier===base.multiplier&&Math.abs(p.loadKg-base.loadKg)<0.000001);
+ const identity=comparisonIdentityKey(base);
+ if(!identity)return [];
+ return points.filter(p=>p.date>base.date&&comparisonIdentityKey(p)===identity&&Math.abs(p.loadKg-base.loadKg)<0.000001);
 }
 export function strengthComparison(base:StrengthPoint,current:StrengthPoint,confirmed:boolean){
  if(!confirmed||!comparablePoints(base,[current]).length)return null;

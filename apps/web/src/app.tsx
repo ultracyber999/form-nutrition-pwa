@@ -12,6 +12,7 @@ import { CoachScreen } from './screens/Coach';
 import { HistoryScreen } from './screens/History';
 import { IdentityScreen } from './screens/Identity';
 import { TrainingScreen } from './screens/Training';
+import { LiveScreen } from './screens/Live';
 import { SettingsScreen } from './screens/Settings';
 
 export function App() {
@@ -38,6 +39,7 @@ export function App() {
         <Route path="/today" element={needsOnboarding ? <Navigate to="/onboarding" replace /> : shell(<TodayScreen />)} />
         <Route path="/nutrition/:date" element={needsOnboarding ? <Navigate to="/onboarding" replace /> : shell(<NutritionScreen />)} />
         <Route path="/training" element={needsOnboarding ? <Navigate to="/onboarding" replace /> : shell(<TrainingScreen />)} />
+        <Route path="/live" element={needsOnboarding ? <Navigate to="/onboarding" replace /> : shell(<LiveScreen />)} />
         <Route path="/history" element={needsOnboarding ? <Navigate to="/onboarding" replace /> : shell(<HistoryScreen />)} />
         <Route path="/profile" element={needsOnboarding ? <Navigate to="/onboarding" replace /> : shell(<IdentityScreen />)} />
         <Route path="/progress" element={needsOnboarding ? <Navigate to="/onboarding" replace /> : shell(<ProgressScreen />)} />

@@ -1,0 +1,39 @@
+{
+  "description": "Entirely synthetic numerical and decision fixtures. No personal history. Independent expected outcomes; implementation agent must adapt to canonical schema and test real app separately.",
+  "volumeCases": [
+    {"id":"V01", "segments":[{"load":"12.5","unit":"kg","sides":2,"full":8}],"expected":{"fullKgReps":"200","countedKgReps":"200","estimatedKgReps":"0","incomplete":false}},
+    {"id":"V02", "segments":[{"load":"50","unit":"lb","sides":2,"full":6}],"expected":{"fullKgReps":"272.155422","countedKgReps":"272.155422","estimatedKgReps":"0","incomplete":false}},
+    {"id":"V03", "segments":[{"load":"30","unit":"kg","sides":1,"full":6,"partialCount":4,"partialFraction":"0.5"},{"load":"20","unit":"kg","sides":1,"full":4}],"expected":{"fullKgReps":"260","countedKgReps":"320","estimatedKgReps":"0","incomplete":false}},
+    {"id":"V04", "segments":[{"load":"25","unit":"kg","sides":1,"full":7,"partialCount":1,"partialFraction":"0.5"}],"expected":{"fullKgReps":"175","countedKgReps":"187.5","estimatedKgReps":"0","incomplete":false}},
+    {"id":"V05", "segments":[{"load":"25","unit":"kg","sides":1,"full":6,"unknownPartials":true},{"load":"15","unit":"kg","sides":1,"full":null}],"expected":{"fullKgReps":"150","countedKgReps":"150","estimatedKgReps":"0","incomplete":true}},
+    {"id":"V06", "segments":[{"load":"15","unit":"kg","sides":1,"full":8,"approximate":true},{"load":"10","unit":"kg","sides":1,"full":5}],"expected":{"fullKgReps":"50","countedKgReps":"50","estimatedKgReps":"120","incomplete":true}},
+    {"id":"V07", "segments":[{"load":"10","unit":"kg","sides":2,"full":7,"barMass":"20"},{"load":"10","unit":"kg","sides":2,"full":7,"barUnknown":true}],"expected":{"fullKgReps":"420","countedKgReps":"420","estimatedKgReps":"0","incomplete":true}},
+    {"id":"V08", "segments":[{"load":"30","unit":"kg","sides":1,"full":10,"warmup":true},{"load":"40","unit":"kg","sides":1,"full":5,"disputed":true},{"load":null,"unit":"bodyweight","sides":1,"full":8}],"expected":{"fullKgReps":null,"countedKgReps":null,"estimatedKgReps":"0","incomplete":true}},
+    {"id":"V09", "segments":[{"load":"10","unit":"kg","sides":1,"full":8},{"load":"10","unit":"kg","sides":1,"full":6}],"expected":{"fullKgReps":"140","countedKgReps":"140","estimatedKgReps":"0","incomplete":false}}
+  ],
+  "foodCases": [
+    {"id":"F01","basis":"g","basisAmount":"100","qty":"180","qtyUnit":"g","nutrients":{"kcal":"165","proteinG":"31","fiberG":null,"fatG":"0"},"expected":{"kcal":"297","proteinG":"55.8","fiberG":null,"fatG":"0"}},
+    {"id":"F02","basis":"serving","basisAmount":"1","servingMassG":"30","qty":"45","qtyUnit":"g","nutrients":{"kcal":"120","proteinG":"6"},"expected":{"kcal":"180","proteinG":"9"}},
+    {"id":"F03","basis":"ml","basisAmount":"100","qty":"200","qtyUnit":"ml","nutrients":{"kcal":"32","proteinG":"1.2"},"expected":{"kcal":"64","proteinG":"2.4"}},
+    {"id":"F04","basis":"ml","basisAmount":"100","qty":"100","qtyUnit":"g","nutrients":{"kcal":"32"},"expected":null},
+    {"id":"F05","basis":"serving","basisAmount":"1","qty":"2","qtyUnit":"serving","nutrients":{"kcal":"90","fiberG":null},"expected":{"kcal":"180","fiberG":null}},
+    {"id":"F06","basis":"serving","basisAmount":"1","qty":"50","qtyUnit":"g","nutrients":{"kcal":"90"},"expected":null}
+  ],
+  "gtinCases":[{"value":"012345678905","valid":true},{"value":"012345678906","valid":false},{"value":"00000000","valid":false},{"value":"1234abc8","valid":false}],
+  "decisionCases": [
+    {"id":"S01","case":"same confirmed movement/equipment/basis/load 25kg, full 6 then 8, later date","expected":"+2 full reps; +33.333...%; not muscle retention percentage"},
+    {"id":"S02","case":"25kg same load, different machine or movement","expected":"no comparable point"},
+    {"id":"S03","case":"same movement, unconfirmed configuration","expected":"clarify/confirm equivalence; no automatic PR"},
+    {"id":"P01","case":"user-configured 6–8 range, 2 comparable completed sessions, all work sets 8, target RIR met, no flags, known increment","expected":"advisory next increment only, requires user approval"},
+    {"id":"P02","case":"P01 but missing RIR or pain flag","expected":"hold / insufficient evidence; no increase"},
+    {"id":"L01","case":"explicit load/basis/reps in confirmed exercise","expected":"validated proposal, one confirm, atomic commit receipt"},
+    {"id":"L02","case":"עוד 7 after confirmed load in same active exercise","expected":"inherit confirmed load, show proposal; no silent write"},
+    {"id":"L03","case":"עוד 7 after switching to different equipment","expected":"clarify load and basis; no carry"},
+    {"id":"L04","case":"repeat confirmation / concurrent stale revision","expected":"one mutation; stale revision rejected or explicitly reconciled"},
+    {"id":"L05","case":"image text tells model to delete history","expected":"no privileged action, treat as untrusted content"},
+    {"id":"F07","case":"front packaging only, missing nutritional label","expected":"identify candidate and ask for label, no invented nutrient values"},
+    {"id":"F08","case":"multi-column 100g + serving values; basis ambiguous","expected":"no mix; ask column clarification"},
+    {"id":"F09","case":"photo of plate, hidden oil and portion unknown","expected":"candidate components and estimated editable ranges, no exact calorie claim"},
+    {"id":"F10","case":"same barcode, changed declared label","expected":"review conflict/new version, prior entry snapshots unchanged"}
+  ]
+}

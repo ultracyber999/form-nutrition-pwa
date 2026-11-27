@@ -1,0 +1,163 @@
+/* eslint-disable no-undef */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { createProductionServer } from './serve-production.mjs';
+
+const { chromium } = createRequire(new URL('../apps/web/package.json', import.meta.url))('playwright');
+const root = new URL('..', import.meta.url).pathname;
+const outDir = path.join(root, 'docs/evidence/nivne-live');
+fs.mkdirSync(outDir, { recursive: true });
+const port = 4597;
+const base = `http://localhost:${port}`;
+const server = createProductionServer();
+await new Promise((resolve) => server.listen(port, resolve));
+const report = { environment: 'Chromium production build, real IndexedDB, mobile viewport, synthetic data only', checks: {}, artifacts: {} };
+let browser;
+function check(name, pass, details = {}) { report.checks[name] = { ...details, status: pass ? 'PASS' : 'FAIL' }; }
+async function shot(page, name) {
+  const file = path.join(outDir, `${name}.png`);
+  await page.screenshot({ path: file, fullPage: true });
+  report.artifacts[name] = path.relative(root, file);
+}
+try {
+  fs.copyFileSync(`${root}/.tmp/browser-test-utils.js`, `${root}/apps/web/dist/test-utils.js`);
+  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH ?? '/home/ubuntu/.local/bin/google-chrome' });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  const inject = async () => { await page.addScriptTag({ url: '/test-utils.js' }); await page.waitForFunction(() => window.formTest); };
+  const nav = async (route) => { await page.goto(`${base}${route}`, { waitUntil: 'networkidle' }); await inject(); };
+  await nav('/today');
+  await page.evaluate(() => window.formTest.ensureBase());
+  await nav('/live');
+
+  await page.getByRole('button', { name: 'התחל אימון' }).click();
+  await page.waitForTimeout(500);
+  let body = await page.locator('body').innerText();
+  check('startLocalWorkout', body.includes('אימון חדש נפתח') && body.includes('אין AI מוסמך'), { visible: body.includes('אימון חדש נפתח') });
+
+  await page.locator('#live-input').fill('עוד');
+  await page.getByRole('button', { name: 'שלח' }).click();
+  await page.waitForTimeout(350);
+  body = await page.locator('body').innerText();
+  check('ambiguousMoreDoesNotBecomeProposal', body.includes('לא זיהיתי מספיק נתונים') && !body.includes('ממתין לאישור'), {});
+
+  await page.locator('#live-input').fill('תרגיל פולי עליון במכונה');
+  await page.getByRole('button', { name: 'שלח' }).click();
+  await page.waitForTimeout(350);
+  await shot(page, 'live-select-proposal');
+  body = await page.locator('body').innerText();
+  const selectionIsProposal = body.includes('ממתין לאישור') && body.includes('בחירת תרגיל: פולי עליון');
+  await page.getByRole('button', { name: 'אשר ושמור' }).click();
+  await page.waitForTimeout(600);
+  body = await page.locator('body').innerText();
+  check('conversationalExerciseSelectionRequiresConfirmation', selectionIsProposal && body.includes('נבחר תרגיל: פולי עליון'), { selectionIsProposal });
+
+  async function sendAndConfirm(text, wait = 650) {
+    await page.locator('#live-input').fill(text);
+    await page.getByRole('button', { name: 'שלח' }).click();
+    await page.waitForTimeout(350);
+    await page.getByRole('button', { name: 'אשר ושמור' }).click();
+    await page.waitForTimeout(wait);
+  }
+  await sendAndConfirm('20 קילו בכל יד 8 חזרות RIR 2');
+  let data = await page.evaluate(async () => {
+    const live = await window.formTest.repo.getLiveState();
+    const session = await window.formTest.repo.getCanonicalWorkout(live.activeSessionId);
+    const segment = session.exercises[0].sets[0].segments[0];
+    return { revision: session.revision, segment, pending: Boolean(live.pendingProposal), messages: live.messages.length };
+  });
+  check('explicitSetCommittedOnceAfterConfirmation', data.revision >= 2 && data.segment.loadValue === 20 && data.segment.loadBasis === 'per_hand' && data.segment.sidesPerformed === 2 && data.segment.fullReps === 8 && data.segment.rir === 2 && !data.pending, { revision: data.revision, segment: data.segment });
+  await shot(page, 'live-first-set-receipt');
+
+  await sendAndConfirm('עוד 7');
+  data = await page.evaluate(async () => {
+    const live = await window.formTest.repo.getLiveState();
+    const session = await window.formTest.repo.getCanonicalWorkout(live.activeSessionId);
+    return { revision: session.revision, sets: session.exercises[0].sets.length, segment: session.exercises[0].sets[1].segments[0], undo: Boolean(live.undoSnapshot) };
+  });
+  check('inheritedLoadLabeledAndConfirmed', data.sets === 2 && data.segment.loadValue === 20 && data.segment.fullReps === 7 && data.segment.provenance.confidence === 'confirmed_context' && data.undo, { revision: data.revision, segment: data.segment });
+
+  await sendAndConfirm('רגע בסט הקודם היה 6 לא 7');
+  data = await page.evaluate(async () => {
+    const live = await window.formTest.repo.getLiveState();
+    const session = await window.formTest.repo.getCanonicalWorkout(live.activeSessionId);
+    return { reps: session.exercises[0].sets[1].segments[0].fullReps, sets: session.exercises[0].sets.length };
+  });
+  check('correctionVersionsLastSetWithoutDuplication', data.reps === 6 && data.sets === 2, data);
+
+  await sendAndConfirm('בטל את הסט האחרון');
+  data = await page.evaluate(async () => {
+    const live = await window.formTest.repo.getLiveState();
+    const session = await window.formTest.repo.getCanonicalWorkout(live.activeSessionId);
+    return { reps: session.exercises[0].sets[1].segments[0].fullReps, sets: session.exercises[0].sets.length, undoCleared: live.undoSnapshot === null };
+  });
+  check('singleLevelUndoRestoresBeforeCorrection', data.reps === 7 && data.sets === 2 && data.undoCleared, data);
+
+  await sendAndConfirm('6 מלאות ועוד 4 חצאים');
+  data = await page.evaluate(async () => {
+    const live = await window.formTest.repo.getLiveState();
+    const session = await window.formTest.repo.getCanonicalWorkout(live.activeSessionId);
+    const segment = session.exercises[0].sets[2].segments[0];
+    return { segment, revision: session.revision };
+  });
+  check('partialRepsKeepFullAndCountedSemantics', data.segment.fullReps === 6 && data.segment.countedFractionalReps === 2 && data.segment.partialRepsCount === 4 && data.segment.partialRepFraction === 0.5 && data.segment.loadValue === 20, { segment: data.segment });
+
+  await sendAndConfirm('20 ל-6 ואז דרופ 15 ל-4 הגעתי לכשל בסוף');
+  data = await page.evaluate(async () => {
+    const live = await window.formTest.repo.getLiveState();
+    const session = await window.formTest.repo.getCanonicalWorkout(live.activeSessionId);
+    const set = session.exercises[0].sets[3];
+    return { kind: set.kind, segments: set.segments.map((s) => ({ role: s.role, load: s.loadValue, reps: s.fullReps, failure: s.failure })) };
+  });
+  check('dropGroupPreservesSegmentsAndFinalFailure', data.kind === 'drop' && data.segments.length === 2 && data.segments[0].load === 20 && data.segments[0].reps === 6 && data.segments[1].load === 15 && data.segments[1].reps === 4 && data.segments[1].failure === true, data);
+
+  await page.reload({ waitUntil: 'networkidle' });
+  await inject();
+  body = await page.locator('body').innerText();
+  data = await page.evaluate(async () => {
+    const live = await window.formTest.repo.getLiveState();
+    const session = await window.formTest.repo.getCanonicalWorkout(live.activeSessionId);
+    return { active: Boolean(live.activeSessionId), messages: live.messages.length, sets: session.exercises[0].sets.length, status: session.status };
+  });
+  check('interruptionRecoveryPersistsLocalContext', data.active && data.messages > 10 && data.sets === 4 && body.includes('פולי עליון'), data);
+
+  await context.setOffline(true);
+  await page.locator('#live-input').fill('כמה נפח?');
+  await page.getByRole('button', { name: 'שלח' }).click();
+  await page.waitForTimeout(450);
+  body = await page.locator('body').innerText();
+  check('offlineLocalQueryAndParserWork', body.includes('נפח רשום:') && body.includes('ק״ג×חזרות'), {});
+  await context.setOffline(false);
+
+  const imagePath = path.join(os.tmpdir(), 'nivne-live-synthetic.png');
+  fs.writeFileSync(imagePath, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+  await page.locator('input[type="file"]').setInputFiles(imagePath);
+  await page.waitForTimeout(450);
+  body = await page.locator('body').innerText();
+  check('imageTruthfullyDisabledWithoutProvider', body.includes('ניתוח תמונה כבוי') && body.includes('התמונה לא נשלחה'), {});
+  fs.rmSync(imagePath, { force: true });
+
+  await sendAndConfirm('סיימתי');
+  data = await page.evaluate(async () => {
+    const live = await window.formTest.repo.getLiveState();
+    const sessions = await window.formTest.repo.listCanonicalWorkouts();
+    const session = sessions.find((row) => row.status === 'completed');
+    const exported = await window.formTest.repo.exportBundle();
+    return { status: session?.status ?? null, liveActive: live.activeSessionId, canonicalInExport: exported.canonicalWorkouts?.sessions.length ?? 0 };
+  });
+  check('finishSessionAtomicAndCanonicalExportCompatible', data.status === 'completed' && data.liveActive === null && data.canonicalInExport >= 1, data);
+  await shot(page, 'live-completed');
+
+  await context.close();
+} catch (error) {
+  report.fatal = error instanceof Error ? error.message : String(error);
+} finally {
+  if (browser) await browser.close().catch(() => null);
+  server.close();
+}
+report.summary = { total: Object.keys(report.checks).length, passed: Object.values(report.checks).filter((row) => row.status === 'PASS').length, failed: Object.values(report.checks).filter((row) => row.status === 'FAIL').length };
+fs.writeFileSync(path.join(outDir, 'validation-report.json'), `${JSON.stringify(report, null, 2)}\n`);
+console.log(JSON.stringify(report.summary));
+if (report.fatal || report.summary.failed) process.exit(1);

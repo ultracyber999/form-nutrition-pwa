@@ -1,0 +1,16 @@
+V01 PASS
+V02 PASS
+V03 PASS
+V04 PASS
+V05 PASS
+V06 PASS
+V07 PASS
+V08 PASS
+V09 PASS
+F01 PASS
+F02 PASS
+F03 PASS
+F04 PASS
+F05 PASS
+F06 PASS
+19 numerical/GTIN cases verified; 14 decision cases are specified, not executed.

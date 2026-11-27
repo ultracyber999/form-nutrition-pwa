@@ -14,10 +14,13 @@ import type {
   Recipe,
   WorkoutSession,
   HistoryArchive,
-  LocalIdentity
+  LocalIdentity,
+  CanonicalWorkoutSession,
+  CanonicalWorkoutStore,
+  LiveState
 } from '@form/contracts';
-import { historyArchiveSchema, localIdentitySchema, workoutsSchema, workoutSessionSchema, exportBundleSchema, foodEntrySchema, measurementSchema, dailyCheckinSchema, nutritionPlanSchema, profileSchema, goalSchema, foodVersionSchema, mealTemplateSchema, recipeSchema, coachReviewSchema } from '@form/contracts';
-import { calculateConsumed, compareDates, deriveCarbTargetG, todayInTimeZone, validatePlanTargets } from '@form/domain';
+import { historyArchiveSchema, localIdentitySchema, workoutsSchema, workoutSessionSchema, exportBundleSchema, foodEntrySchema, measurementSchema, dailyCheckinSchema, nutritionPlanSchema, profileSchema, goalSchema, foodVersionSchema, mealTemplateSchema, recipeSchema, coachReviewSchema, canonicalWorkoutStoreSchema, canonicalWorkoutSessionSchema, liveStateSchema } from '@form/contracts';
+import { calculateConsumed, compareDates, deriveCarbTargetG, todayInTimeZone, validatePlanTargets, canonicalFromLegacyWorkout, canonicalFromArchiveSession } from '@form/domain';
 import { builtinFoods } from '@form/test-data';
 import type { Table } from 'dexie';
 import { FormDatabase, allEntityTables, type OutboxOperation } from './db';
@@ -723,8 +726,97 @@ export class FormRepository {
     });
   }
 
+  private async readCanonicalStore(): Promise<CanonicalWorkoutStore> {
+    const row = await this.db.meta.get('nivne-canonical-workouts-v1');
+    return canonicalWorkoutStoreSchema.parse(row?.value ?? { format:'nivne-canonical-workouts', schemaVersion:1, sessions:[] });
+  }
+
+  async migrateLegacyWorkoutsToCanonical(): Promise<{ migrated: number; alreadyMigrated: boolean }> {
+    return inTransaction(this.db,[this.db.meta],async()=>{
+      if (await this.db.meta.get('nivne-canonical-migration-v1')) return { migrated: 0, alreadyMigrated: true };
+      const legacy = await this.listWorkouts();
+      const sessions = legacy.map((session) => canonicalFromLegacyWorkout(session, this.timezone));
+      const store = canonicalWorkoutStoreSchema.parse({ format:'nivne-canonical-workouts', schemaVersion:1, sessions });
+      await this.db.meta.put({ key:'nivne-canonical-workouts-v1', value:store });
+      await this.db.meta.put({ key:'nivne-canonical-migration-v1', value:{ schemaVersion:1, migratedAt:this.now(), sourceKey:'workouts-v1', migratedCount:sessions.length } });
+      return { migrated: sessions.length, alreadyMigrated: false };
+    });
+  }
+
+  async listCanonicalWorkouts(options: { includeArchive?: boolean } = {}): Promise<CanonicalWorkoutSession[]> {
+    await this.migrateLegacyWorkoutsToCanonical();
+    const store = await this.readCanonicalStore();
+    const native = store.sessions;
+    if (!options.includeArchive) return native;
+    const archive = await this.getHistoryArchive();
+    return [...native, ...(archive?.sessions.map((session) => canonicalFromArchiveSession(session, this.timezone)) ?? [])]
+      .sort((a,b)=>a.localDate.localeCompare(b.localDate)||a.startedAt?.localeCompare(b.startedAt ?? '') || a.id.localeCompare(b.id));
+  }
+
+  async getCanonicalWorkout(id: string): Promise<CanonicalWorkoutSession | null> {
+    const store = await this.readCanonicalStore();
+    return store.sessions.find((session) => session.id === id) ?? null;
+  }
+
+  async createCanonicalWorkout(input: Omit<CanonicalWorkoutSession,'schemaVersion'|'id'|'revision'|'createdAt'|'updatedAt'> & { id?: string }): Promise<CanonicalWorkoutSession> {
+    const now = this.now();
+    const session = canonicalWorkoutSessionSchema.parse({ ...input, schemaVersion:1, id:input.id ?? newUuid(), revision:0, createdAt:now, updatedAt:now });
+    await inTransaction(this.db,[this.db.meta],async()=>{
+      await this.migrateLegacyWorkoutsToCanonical();
+      const store = await this.readCanonicalStore();
+      if (store.sessions.some((row) => row.id === session.id)) throw new RepositoryError('duplicate-workout-id', 'workout id already exists');
+      await this.db.meta.put({ key:'nivne-canonical-workouts-v1', value:{ ...store, sessions:[...store.sessions, session] } });
+    });
+    return session;
+  }
+
+  async saveCanonicalWorkout(session: CanonicalWorkoutSession, expectedRevision: number): Promise<CanonicalWorkoutSession> {
+    return inTransaction(this.db,[this.db.meta],async()=>{
+      await this.migrateLegacyWorkoutsToCanonical();
+      const store = await this.readCanonicalStore();
+      const index = store.sessions.findIndex((row) => row.id === session.id);
+      if (index < 0) throw new RepositoryError('workout-not-found', 'canonical workout not found');
+      const existing = store.sessions[index];
+      if (!existing) throw new RepositoryError('workout-not-found', 'canonical workout not found');
+      if (existing.revision !== expectedRevision) throw new RepositoryError('stale-workout-revision', `expected revision ${expectedRevision}, current revision ${existing.revision}`);
+      const next = canonicalWorkoutSessionSchema.parse({ ...session, revision: existing.revision + 1, createdAt: existing.createdAt, updatedAt: this.now() });
+      const sessions = store.sessions.slice();
+      sessions[index] = next;
+      await this.db.meta.put({ key:'nivne-canonical-workouts-v1', value:{ ...store, sessions } });
+      return next;
+    });
+  }
+
+  async getLiveState(): Promise<LiveState | null> {
+    const row = await this.db.meta.get('nivne-live-state-v1');
+    return row?.value ? liveStateSchema.parse(row.value) : null;
+  }
+
+  async saveLiveState(state: LiveState): Promise<void> {
+    await this.db.meta.put({ key:'nivne-live-state-v1', value:liveStateSchema.parse(state) });
+  }
+
+  async saveCanonicalWorkoutAndLiveState(session: CanonicalWorkoutSession, expectedRevision: number, liveState: LiveState): Promise<CanonicalWorkoutSession> {
+    return inTransaction(this.db,[this.db.meta],async()=>{
+      await this.migrateLegacyWorkoutsToCanonical();
+      const store = await this.readCanonicalStore();
+      const index = store.sessions.findIndex((row) => row.id === session.id);
+      if (index < 0) throw new RepositoryError('workout-not-found', 'canonical workout not found');
+      const existing = store.sessions[index];
+      if (!existing) throw new RepositoryError('workout-not-found', 'canonical workout not found');
+      if (existing.revision !== expectedRevision) throw new RepositoryError('stale-workout-revision', `expected revision ${expectedRevision}, current revision ${existing.revision}`);
+      const next = canonicalWorkoutSessionSchema.parse({ ...session, revision: existing.revision + 1, createdAt: existing.createdAt, updatedAt: this.now() });
+      const sessions = store.sessions.slice();
+      sessions[index] = next;
+      await this.db.meta.put({ key:'nivne-canonical-workouts-v1', value:{ ...store, sessions } });
+      await this.db.meta.put({ key:'nivne-live-state-v1', value:liveStateSchema.parse({ ...liveState, updatedAt:this.now() }) });
+      return next;
+    });
+  }
+
   async exportBundle(): Promise<ExportBundle> {
-    const [profile, goal, nutritionPlans, foodVersions, foodEntries, diaryDays, measurements, dailyCheckins, mealTemplates, recipes, coachReviews, workouts, historyArchive, localIdentity] = await Promise.all([
+    await this.migrateLegacyWorkoutsToCanonical();
+    const [profile, goal, nutritionPlans, foodVersions, foodEntries, diaryDays, measurements, dailyCheckins, mealTemplates, recipes, coachReviews, workouts, historyArchive, localIdentity, canonicalWorkouts, liveState] = await Promise.all([
       this.getProfile(),
       this.getCurrentGoal(),
       this.db.nutritionPlans.toArray(),
@@ -738,7 +830,9 @@ export class FormRepository {
       this.db.coachReviews.toArray(),
       this.listWorkouts(),
       this.getHistoryArchive(),
-      this.getLocalIdentity()
+      this.getLocalIdentity(),
+      this.readCanonicalStore(),
+      this.getLiveState()
     ]);
     const bundle: ExportBundle = {
       format: 'form-export',
@@ -757,7 +851,9 @@ export class FormRepository {
       coachReviews,
       workouts,
       historyArchive,
-      localIdentity
+      localIdentity,
+      canonicalWorkouts,
+      liveState
     };
     return exportBundleSchema.parse(bundle);
   }
@@ -786,7 +882,9 @@ export class FormRepository {
       coachReviews: bundle.coachReviews.length,
       workouts: bundle.workouts?.length ?? 0,
       historyArchive: bundle.historyArchive?.sessions.length ?? 0,
-      localIdentity: bundle.localIdentity ? 1 : 0
+      localIdentity: bundle.localIdentity ? 1 : 0,
+      canonicalWorkouts: bundle.canonicalWorkouts?.sessions.length ?? 0,
+      liveState: bundle.liveState ? 1 : 0
     };
     const duplicates: Record<string, number> = {};
     const checks: Array<[string, string[]]> = [
@@ -845,6 +943,15 @@ export class FormRepository {
       // Missing fields in older backups preserve independently recorded local data.
       if(bundle.historyArchive!==undefined&&(mode==='replace-all'||!(await this.getHistoryArchive())))await this.db.meta.put({key:'nivne-history-v1',value:bundle.historyArchive});
       if(bundle.localIdentity!==undefined&&(mode==='replace-all'||!(await this.getLocalIdentity())))await this.db.meta.put({key:'nivne-identity-v1',value:bundle.localIdentity});
+      if(bundle.canonicalWorkouts!==undefined){
+        if(mode==='replace-all')await this.db.meta.put({key:'nivne-canonical-workouts-v1',value:bundle.canonicalWorkouts});
+        else{
+          const existing=await this.readCanonicalStore();
+          const ids=new Set(existing.sessions.map(session=>session.id));
+          await this.db.meta.put({key:'nivne-canonical-workouts-v1',value:canonicalWorkoutStoreSchema.parse({...existing,sessions:[...existing.sessions,...bundle.canonicalWorkouts.sessions.filter(session=>!ids.has(session.id))]})});
+        }
+      }
+      if(bundle.liveState&&(mode==='replace-all'||!(await this.getLiveState())))await this.db.meta.put({key:'nivne-live-state-v1',value:bundle.liveState});
       if(bundle.historyArchive!==undefined&&mode==='replace-all')await this.db.meta.delete('nivne-history-undo-v1');
       // Older nutrition-only backups do not erase independently recorded workouts.
       if (bundle.workouts !== undefined) {

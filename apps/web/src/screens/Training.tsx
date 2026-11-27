@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { workoutImportSchema, workoutSessionSchema, type WorkoutSession, type WorkoutExercise, type WorkoutSet } from '@form/contracts';
-import { compareVolume, trainingReferences, linkedReference, effectiveLoad, exerciseVolume, recordedPRs, setVolume, workoutSummary } from '@form/domain';
+import { canonicalWorkoutMetrics, compareVolume, trainingReferences, linkedReference, effectiveLoad, exerciseVolume, recordedPRs, setVolume, workoutSummary } from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, PageHeader } from '../components/common';
@@ -16,6 +16,7 @@ export function TrainingScreen() {
  const {repo,currentDate,refresh,setAnnounce}=useForm();
  const state=useAsync(()=>repo.listWorkouts(),[]);
  const archiveState=useAsync(()=>repo.getHistoryArchive(),[]);
+ const canonicalState=useAsync(()=>repo.listCanonicalWorkouts(),[]);
  const references=trainingReferences(archiveState.data);
  const [draft,setDraft]=useState<WorkoutSession|null>(null);
  const [incoming,setIncoming]=useState<WorkoutSession[]|null>(null);
@@ -25,6 +26,7 @@ export function TrainingScreen() {
  const [phase,setPhase]=useState<'all'|WorkoutSession['phase']>('all');
  const [openId,setOpenId]=useState<string|null>(null);
  const rows=(state.data??[]).slice().sort((a,b)=>b.localDate.localeCompare(a.localDate));
+ const canonicalRows=(canonicalState.data??[]).slice().sort((a,b)=>b.localDate.localeCompare(a.localDate)||b.updatedAt.localeCompare(a.updatedAt));
  const filtered=rows.filter(s=>phase==='all'||s.phase===phase);
  const latest=rows[0];
  const summary=latest?workoutSummary(latest):null;
@@ -72,6 +74,9 @@ export function TrainingScreen() {
    <div className="split"><div><p className="route-kicker">STRENGTH / LAST SESSION</p><h2>{latest?.title??'האימון הראשון שלך'}</h2><p className="card-muted">{latest?latest.localDate+' · '+phaseNames[latest.phase]:'התחילו לתעד או ייבאו יומן קיים.'}</p></div><button className="primary-button" type="button" disabled={busy||!!draft} onClick={()=>{setDraft({id:crypto.randomUUID(),localDate:currentDate,title:'',phase:'other',notes:'',exercises:[newExercise()]});setError('');}}>+ אימון חדש</button></div>
    <div className="training-metrics"><div><span>נפח עבודה אחרון</span><strong><bdi className="num">{fmt(summary?.volume,1)}</bdi></strong><small>ק״ג × חזרות</small></div><div><span>סטי עבודה</span><strong className="num">{fmt(summary?.workingSets)}</strong><small>ללא חימום</small></div><div><span>אימונים מתועדים</span><strong className="num">{rows.length}</strong><small>במכשיר זה</small></div></div>
   </Card>
+  <Card><div className="split"><div><h2>אימוני NIVNE Live קנוניים</h2><p className="card-muted">אותו מקור קנוני נקרא גם בלייב ובייצוא. ערכים חסרים אינם אפס ואינם נפח מלא.</p></div><Link className="secondary-button" to="/live">פתח לייב</Link></div>
+   {canonicalRows.length?canonicalRows.slice(0,8).map(session=>{const metrics=canonicalWorkoutMetrics(session);return <div className="meal-row" key={session.id}><div><strong>{session.title}</strong><div className="card-muted">{session.localDate} · {session.status} · רוויזיה {session.revision} · {metrics.workingSetGroups} קבוצות עבודה{metrics.complete?'':' · נתונים חלקיים'}</div></div><bdi className="num">{fmt(metrics.countedVolumeKg,1)}</bdi></div>;}):<p className="card-muted">אין עדיין אימון קנוני.</p>}
+  </Card>
   {draft?<Card className="training-editor">
    <h2>{rows.some(s=>s.id===draft.id)?'עריכת אימון':'אימון חדש'}</h2>
    <div className="inline-fields"><label className="field"><span>תאריך</span><input className="input" type="date" value={draft.localDate} onChange={e=>setDraft({...draft,localDate:e.target.value})}/></label><label className="field"><span>פאזה</span><select className="input" value={draft.phase} onChange={e=>setDraft({...draft,phase:e.target.value as WorkoutSession['phase']})}>{Object.entries(phaseNames).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label></div>
@@ -80,9 +85,9 @@ export function TrainingScreen() {
     <div className="split"><h3>תרגיל {ei+1}</h3><button className="secondary-button" type="button" disabled={draft.exercises.length===1} onClick={()=>setDraft({...draft,exercises:draft.exercises.filter((_,i)=>i!==ei)})}>הסר תרגיל</button></div>
     {references.length?<label className="field"><span>קישור לתרגיל היסטורי באותו ציוד ותצורה</span><select className="input" value={linkedReference(ex,references)?.id??''} onChange={e=>{
       const ref=references.find(r=>r.id===e.target.value);
-      if(ref&&window.confirm('האם מדובר באותו תרגיל, ציוד, תצורה ובסיס משקל?'))editExercise(ei,x=>({...x,name:ref.name,equipment:ref.equipment,unit:ref.unit,multiplier:ref.multiplier,historyExerciseId:ref.id,sets:[newSet()]}));
+      if(ref&&window.confirm('האם מדובר באותו תרגיל, ציוד, תצורה ובסיס משקל?'))editExercise(ei,x=>({...x,name:ref.name,equipment:ref.equipment,unit:ref.unit,multiplier:ref.multiplier,historyExerciseId:ref.id,sets:x.sets.length?x.sets:[newSet()]}));
       else if(!ref)editExercise(ei,x=>({...x,historyExerciseId:undefined}));
-    }}><option value="">ללא קישור</option>{references.map(r=><option key={r.id} value={r.id}>{r.date} · {r.name} · {r.equipment} · {r.configuration??'תצורה לא ידועה'}</option>)}</select><small>בחירה מחליפה את הגדרת התרגיל ומאפסת את הסטים של התרגיל בלבד.</small></label>:null}
+    }}><option value="">ללא קישור</option>{references.map(r=><option key={r.id} value={r.id}>{r.date} · {r.name} · {r.equipment} · {r.configuration??'תצורה לא ידועה'}</option>)}</select><small>בחירה מקשרת זהות היסטורית ומשמרת סטים שכבר הוזנו.</small></label>:null}
     <label className="field"><span>שם התרגיל / זווית / אחיזה</span><input className="input" value={ex.name} maxLength={160} onChange={e=>editExercise(ei,x=>({...x,name:e.target.value,historyExerciseId:undefined}))}/></label>
     <label className="field"><span>ציוד או זיהוי מכשיר (להשוואת שיאים)</span><input className="input" value={ex.equipment} maxLength={120} onChange={e=>editExercise(ei,x=>({...x,equipment:e.target.value,historyExerciseId:undefined}))}/></label>
     <div className="inline-fields"><label className="field"><span>יחידה</span><select className="input" value={ex.unit} onChange={e=>editExercise(ei,x=>({...x,unit:e.target.value as 'kg'|'lb'}))}><option value="kg">ק״ג</option><option value="lb">lbs</option></select></label><label className="field"><span>תצורת עומס</span><select className="input" value={ex.multiplier} onChange={e=>editExercise(ei,x=>({...x,multiplier:Number(e.target.value) as 1|2,historyExerciseId:undefined}))}><option value={1}>משקל כולל ×1</option><option value={2}>בכל יד/צד ×2</option></select></label></div>

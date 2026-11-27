@@ -9,3 +9,9 @@ export * from './workouts';
 export * from './history';
 
 export * from './performance';
+
+export * from './canonicalTraining';
+
+export * from './progression';
+
+export * from './liveProvider';

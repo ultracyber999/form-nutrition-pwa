@@ -1,0 +1,210 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import type { CanonicalExercise, CanonicalSegment, CanonicalSet, CanonicalWorkoutSession, LiveMessage, LiveProposal, LiveState } from '@form/contracts';
+import { canonicalWorkoutSessionSchema } from '@form/contracts';
+import { canonicalWorkoutMetrics, parseLiveInput, type LiveParseResult } from '@form/domain';
+import { useForm } from '../context';
+import { useAsync } from '../useAsync';
+import { Card, PageHeader } from '../components/common';
+import { fmt } from '../utils';
+
+const nowIso = () => new Date().toISOString();
+const uid = () => crypto.randomUUID();
+const prov = { source: 'live' as const, sourceId: null, raw: null, confidence: 'explicit' as const };
+function message(role: LiveMessage['role'], text: string, proposalId: string | null = null, receipt: string | null = null): LiveMessage {
+  return { id: uid(), role, text, createdAt: nowIso(), proposalId, receipt };
+}
+function emptyLiveState(): LiveState {
+  return { format:'nivne-live-state', schemaVersion:1, activeSessionId:null, activeExerciseId:null, messages:[], pendingProposal:null, undoSnapshot:null, updatedAt:nowIso() };
+}
+function loadContext(exercise: CanonicalExercise | null) {
+  const segment = exercise?.sets.at(-1)?.segments[0];
+  return {
+    exerciseName: exercise?.displayNameHe,
+    loadValue: segment?.loadValue ?? null,
+    loadUnit: segment?.loadUnit === 'lb' ? 'lb' as const : 'kg' as const,
+    loadBasis: segment?.loadBasis,
+    sidesPerformed: segment?.sidesPerformed
+  };
+}
+function makeSegment(parsed: Extract<LiveParseResult,{kind:'set'}>, raw: string): CanonicalSegment {
+  return {
+    id: uid(), role:'primary', loadValue:parsed.loadValue, loadUnit:parsed.loadUnit, loadBasis:parsed.loadBasis, sidesPerformed:parsed.sidesPerformed,
+    barMassKg:null,barMassUnknown:false,basisDisputed:false,fullReps:parsed.fullReps,countedFractionalReps:parsed.countedFractionalReps,rawReportedReps:String(parsed.fullReps),repStatus:'exact',
+    partialRepsCount:parsed.partialRepsCount,partialRepFraction:parsed.partialRepFraction,unquantifiedPartialReps:false,failure:parsed.failure,rir:parsed.rir,notes:'',provenance:{...prov,raw,confidence:parsed.inheritedLoad?'confirmed_context':'explicit'}
+  };
+}
+function describeParsed(parsed: LiveParseResult): string {
+  if (parsed.kind === 'set') return `${parsed.loadValue ?? '—'} ${parsed.loadUnit} × ${parsed.fullReps}${parsed.inheritedLoad ? ' · משקל מוקשר מהסט הקודם' : ''}${parsed.failure ? ' · כשל' : ''}`;
+  if (parsed.kind === 'drop') return parsed.segments.map((s,i)=>`${i+1}. ${s.loadValue ?? '—'} × ${s.fullReps ?? 'לא ידוע'}`).join(' · ');
+  if (parsed.kind === 'correction') return `תיקון הסט האחרון ל-${parsed.reps} חזרות`;
+  if (parsed.kind === 'select_exercise') return `בחירת תרגיל: ${parsed.exerciseName}${parsed.equipment ? ` · ${parsed.equipment}` : ''}`;
+  if (parsed.kind === 'finish') return 'סיום האימון ושמירת סטטוס Completed';
+  if (parsed.kind === 'undo') return 'שחזור מצב האימון לפני הפעולה האחרונה';
+  return 'שאלת נתונים';
+}
+function proposalFor(session: CanonicalWorkoutSession, parsed: LiveParseResult): LiveProposal | null {
+  const intent = parsed.kind === 'set' ? 'log_set' : parsed.kind === 'drop' ? 'log_drop_group' : parsed.kind === 'correction' ? 'correct_set' : parsed.kind === 'finish' ? 'finish_session' : parsed.kind === 'undo' ? 'undo_last' : parsed.kind === 'select_exercise' ? 'select_exercise' : null;
+  if (!intent) return null;
+  return {
+    schemaVersion:1, proposalId:uid(), requestId:uid(), sessionId:session.id, expectedRevision:session.revision,
+    intent, summaryHe:describeParsed(parsed), clarificationHe:null, payload:{ parsed:JSON.parse(JSON.stringify(parsed)) }, createdAt:nowIso(), status:'pending'
+  };
+}
+function cloneSession(session: CanonicalWorkoutSession): CanonicalWorkoutSession {
+  return canonicalWorkoutSessionSchema.parse(JSON.parse(JSON.stringify(session)));
+}
+
+export function LiveScreen(){
+ const {repo,timezone,currentDate,refresh,setAnnounce}=useForm();
+ const state=useAsync(async()=>{
+   await repo.migrateLegacyWorkoutsToCanonical();
+   const live=(await repo.getLiveState())??emptyLiveState();
+   const session=live.activeSessionId?await repo.getCanonicalWorkout(live.activeSessionId):null;
+   return {live,session};
+ },[]);
+ const [input,setInput]=useState('');const [exerciseName,setExerciseName]=useState('');const [equipment,setEquipment]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+ const chatRef=useRef<HTMLDivElement|null>(null);
+ const [clockMs,setClockMs]=useState(()=>Date.now());
+ useEffect(()=>{const timer=window.setInterval(()=>setClockMs(Date.now()),1000);return()=>window.clearInterval(timer);},[]);
+ const live=state.data?.live??emptyLiveState();
+ const session=state.data?.session??null;
+ const activeExercise=useMemo(()=>session?.exercises.find(e=>e.id===live.activeExerciseId)??session?.exercises.at(-1)??null,[session,live.activeExerciseId]);
+ const metrics=session?canonicalWorkoutMetrics(session):null;
+ const latestSetAt=session?.exercises.flatMap(e=>e.sets).map(s=>s.performedAt).filter((v):v is string=>Boolean(v)).sort().at(-1)??null;
+ const restSeconds=latestSetAt&&session?.status==='active'?Math.max(0,Math.floor((clockMs-new Date(latestSetAt).getTime())/1000)):null;
+ useEffect(()=>{const node=chatRef.current;if(node)node.scrollTop=node.scrollHeight;},[live.messages.length,live.pendingProposal?.proposalId]);
+ async function persistLive(next:LiveState){ await repo.saveLiveState({...next,updatedAt:nowIso()}); refresh(); }
+ function pushMessages(base:LiveState,...rows:LiveMessage[]):LiveState{return {...base,messages:[...base.messages,...rows].slice(-500),updatedAt:nowIso()};}
+ async function startWorkout(){
+  if(busy)return;setBusy(true);setError('');
+  try{
+   const created=await repo.createCanonicalWorkout({legacySourceId:null,localDate:currentDate,timezone,title:'אימון פעיל',phase:'unknown',status:'active',startedAt:nowIso(),completedAt:null,exercises:[],notes:'',provenance:prov});
+   await persistLive(pushMessages({...live,activeSessionId:created.id,activeExerciseId:null,pendingProposal:null,undoSnapshot:null},message('assistant','אימון חדש נפתח. בחרו תרגיל או כתבו דיווח סט — שום דבר לא נשמר בלי אישור.')));
+   setAnnounce('אימון פעיל נפתח');
+  }catch(e){setError(e instanceof Error?e.message:'פתיחת אימון נכשלה');}finally{setBusy(false);}
+ }
+ async function addExercise(){
+  if(!session||!exerciseName.trim()||busy)return;setBusy(true);setError('');
+  try{
+   const current=cloneSession(session);
+   const exercise:CanonicalExercise={id:uid(),ordinal:current.exercises.length+1,displayNameHe:exerciseName.trim(),displayNameEn:null,aliases:[],movementPattern:null,muscleTags:[],variant:null,equipment:equipment.trim(),equipmentConfirmed:Boolean(equipment.trim()),loadBasis:/יד/.test(equipment)?'per_hand':'unknown',loadUnit:'kg',sets:[],provenance:prov};
+   current.exercises=[...current.exercises,exercise];
+   const nextLive=pushMessages({...live,activeExerciseId:exercise.id,pendingProposal:null},message('assistant',`נבחר תרגיל: ${exercise.displayNameHe}${equipment?` · ${equipment}`:''}. אפשר לדווח משקל וחזרות.`));
+   await repo.saveCanonicalWorkoutAndLiveState(current,session.revision,nextLive);
+   setExerciseName('');setEquipment('');refresh();
+  }catch(e){setError(e instanceof Error?e.message:'הוספת תרגיל נכשלה');}finally{setBusy(false);}
+ }
+ async function send(){
+  const text=input.trim();if(!text||busy||!session)return;
+  if(live.pendingProposal){setError('יש הצעה ממתינה. אשרו או בטלו אותה לפני דיווח נוסף.');return;}
+  setBusy(true);setError('');
+  const userMsg=message('user',text);
+  try{
+   const parsed=parseLiveInput(text,loadContext(activeExercise));
+   let next=pushMessages(live,userMsg);
+   if(parsed.kind==='unsupported'){
+    next=pushMessages(next,message('assistant','לא זיהיתי מספיק נתונים. דוגמה: “20 קילו בכל יד 8 חזרות”, “עוד 7”, או “20 ל-6 ואז דרופ 15 ל-4”.'));
+    await persistLive(next);setInput('');return;
+   }
+   if(parsed.kind==='query_session'){
+    const m=canonicalWorkoutMetrics(session);
+    next=pushMessages(next,message('assistant',`נפח רשום: ${fmt(m.countedVolumeKg,1)} ק״ג×חזרות; חזרות שלמות: ${fmt(m.fullVolumeKg,1)}. ${m.complete?'הנתונים מלאים.':'יש ערכים חסרים/חלקיים — זה לא נפח מלא.'}`));
+    await persistLive(next);setInput('');return;
+   }
+   if((parsed.kind==='set'||parsed.kind==='drop')&&!activeExercise){
+    next=pushMessages(next,message('assistant','קודם בחרו/צרו תרגיל כדי לא לנחש ציוד או בסיס משקל.'));
+    await persistLive(next);return;
+   }
+   if(parsed.kind==='undo'&&!live.undoSnapshot){
+    next=pushMessages(next,message('assistant','אין פעולה אחרונה שאפשר לבטל.'));
+    await persistLive(next);setInput('');return;
+   }
+   const proposal=proposalFor(session,parsed);
+   if(!proposal)throw Error('הדיווח לא נתמך כרגע');
+   next={...next,pendingProposal:proposal};
+   next=pushMessages(next,message('assistant',`הצעה לאישור: ${proposal.summaryHe}`,proposal.proposalId));
+   await persistLive(next);setInput('');
+  }catch(e){setError(e instanceof Error?e.message:'עיבוד הדיווח נכשל');}finally{setBusy(false);}
+ }
+ async function cancelProposal(){
+  if(!live.pendingProposal||busy)return;
+  await persistLive(pushMessages({...live,pendingProposal:null},message('assistant','ההצעה בוטלה; לא נשמר שום סט.')));
+ }
+ function applyProposal(current:CanonicalWorkoutSession, proposal:LiveProposal):{session:CanonicalWorkoutSession;receipt:string}{
+  const parsed=proposal.payload.parsed as LiveParseResult;
+  const next=cloneSession(current);
+  if(proposal.intent==='finish_session'){
+   next.status='completed';next.completedAt=nowIso();return {session:next,receipt:'האימון סומן כהושלם'};
+  }
+  if(proposal.intent==='undo_last'){
+   if(!live.undoSnapshot)throw Error('אין תמונת מצב לביטול');
+   return {session:canonicalWorkoutSessionSchema.parse(live.undoSnapshot),receipt:'בוטלה הפעולה האחרונה'};
+  }
+  if(proposal.intent==='select_exercise'&&parsed.kind==='select_exercise'){
+   const exercise:CanonicalExercise={id:uid(),ordinal:next.exercises.length+1,displayNameHe:parsed.exerciseName,displayNameEn:null,aliases:[],movementPattern:null,muscleTags:[],variant:null,equipment:parsed.equipment??'',equipmentConfirmed:Boolean(parsed.equipment),loadBasis:/יד/.test(parsed.equipment??'')?'per_hand':'unknown',loadUnit:'kg',sets:[],provenance:prov};
+   next.exercises=[...next.exercises,exercise];
+   return {session:next,receipt:`נבחר תרגיל: ${exercise.displayNameHe}`};
+  }
+  const exercise=next.exercises.find(e=>e.id===live.activeExerciseId)??next.exercises.at(-1);
+  if(!exercise)throw Error('לא נבחר תרגיל');
+  if(proposal.intent==='correct_set'){
+   const set=exercise.sets.at(-1);const segment=set?.segments[0];
+   if(!set||!segment)throw Error('אין סט לתיקון');
+   if(parsed.kind==='correction'){segment.fullReps=parsed.reps;segment.rawReportedReps=String(parsed.reps);segment.repStatus='exact';}
+   return {session:next,receipt:`הסט האחרון תוקן ל-${parsed.kind==='correction'?parsed.reps:''} חזרות`};
+  }
+  if(parsed.kind==='set'){
+   const set:CanonicalSet={id:uid(),ordinal:exercise.sets.length+1,kind:'working',performedAt:nowIso(),groupFailure:null,groupRir:null,restAfterSeconds:null,status:'complete',segments:[makeSegment(parsed,parsed.raw)],notes:'',provenance:prov};
+   exercise.sets=[...exercise.sets,set];
+   return {session:next,receipt:`נרשם סט ${set.ordinal}: ${describeParsed(parsed)}`};
+  }
+  if(parsed.kind==='drop'){
+   const segments:CanonicalSegment[]=parsed.segments.map((part,index)=>({
+    id:uid(),role:index===0?'primary':'drop',loadValue:part.loadValue,loadUnit:parsed.loadUnit,loadBasis:parsed.loadBasis,sidesPerformed:parsed.sidesPerformed,barMassKg:null,barMassUnknown:false,basisDisputed:false,
+    fullReps:part.fullReps,countedFractionalReps:null,rawReportedReps:part.fullReps===null?null:String(part.fullReps),repStatus:part.fullReps===null?'unknown':'exact',partialRepsCount:null,partialRepFraction:null,
+    unquantifiedPartialReps:false,failure:parsed.failure&&index===parsed.segments.length-1,rir:index===parsed.segments.length-1?parsed.rir:null,notes:'',provenance:{...prov,raw:parsed.raw,confidence:parsed.inheritedLoad?'confirmed_context':'explicit'}
+   }));
+   const set:CanonicalSet={id:uid(),ordinal:exercise.sets.length+1,kind:'drop',performedAt:nowIso(),groupFailure:null,groupRir:null,restAfterSeconds:null,status:segments.some(s=>s.fullReps===null)?'incomplete':'complete',segments,notes:'',provenance:prov};
+   exercise.sets=[...exercise.sets,set];
+   return {session:next,receipt:`נרשמה קבוצת דרופ ${set.ordinal}`};
+  }
+  throw Error('הצעה לא נתמכת');
+ }
+ async function confirmProposal(){
+  const proposal=live.pendingProposal;if(!proposal||!session||busy)return;
+  if(proposal.expectedRevision!==session.revision){setError('ההצעה ישנה. בטלו וצרו הצעה חדשה.');return;}
+  setBusy(true);setError('');
+  try{
+   const before=cloneSession(session);
+   const {session:changed,receipt}=applyProposal(session,proposal);
+   let nextLive:LiveState={...live,pendingProposal:null,undoSnapshot:before,updatedAt:nowIso()};
+   if(proposal.intent==='undo_last')nextLive={...nextLive,undoSnapshot:null};
+   if(proposal.intent==='finish_session')nextLive={...nextLive,activeSessionId:null,activeExerciseId:null};
+   if(proposal.intent==='select_exercise')nextLive={...nextLive,activeExerciseId:changed.exercises.at(-1)?.id??null};
+   nextLive=pushMessages(nextLive,message('assistant',receipt,proposal.proposalId,receipt));
+   await repo.saveCanonicalWorkoutAndLiveState(changed,proposal.expectedRevision,nextLive);
+   setAnnounce(receipt);refresh();
+  }catch(e){setError(e instanceof Error?e.message:'שמירת ההצעה נכשלה');}finally{setBusy(false);}
+ }
+ async function attachImage(file:File|undefined){
+  if(!file)return;
+  const next=pushMessages(live,message('user',`צורפה תמונה מקומית: ${file.name}`),message('assistant','ניתוח תמונה כבוי כי אין ספק מאומת/מורשה. התמונה לא נשלחה ולא נשמרה בענן; אפשר לבחור ציוד ידנית ולהמשיך בטקסט.'));
+  await persistLive(next);
+ }
+ if(state.loading)return <main className="boot"><p>טוען NIVNE Live…</p></main>;
+ return <div className="stack-lg live-page"><PageHeader kicker="02 / NIVNE LIVE" title="לייב אימון" subtitle="רישום שיחתי מקומי: הצעה, אישור, קבלת שמירה. אין AI מוסמך ואין כתיבה אוטומטית."/>
+ <div className="button-row"><Link className="secondary-button" to="/training">אימונים</Link><Link className="secondary-button" to="/history">היסטוריה</Link></div>
+ {state.error?<p className="notice danger" role="alert">{state.error}</p>:null}{error?<p className="notice danger" role="alert">{error}</p>:null}
+ {!session?<Card className="training-hero"><p className="route-kicker">LOCAL-FIRST / OFFLINE</p><h2>אין אימון פעיל</h2><p>התחילו אימון מקומי. תמונות ונתונים לא יישלחו לספק; ניתוח תמונה מוצג ככבוי עד לאישור ואימות ספק.</p><button className="primary-button" type="button" disabled={busy} onClick={()=>void startWorkout()}>התחל אימון</button></Card>:<>
+ <Card className="live-context"><div className="split"><div><p className="route-kicker">ACTIVE SESSION</p><h2>{session.title}</h2><p className="card-muted">{session.localDate} · רוויזיה {session.revision} · {session.status}</p></div><div className="live-metrics"><strong><bdi>{fmt(metrics?.countedVolumeKg,1)}</bdi></strong><small>ק״ג×חזרות נרשמו{metrics?.complete?'':' · חלקי'}</small></div></div>
+ {restSeconds!==null?<p className="pill" aria-live="off">מנוחה מאז הסט האחרון: <bdi>{Math.floor(restSeconds/60)}:{String(restSeconds%60).padStart(2,'0')}</bdi></p>:null}
+ {activeExercise?<p className="pill">תרגיל פעיל: {activeExercise.displayNameHe}{activeExercise.equipment?` · ${activeExercise.equipment}`:''}</p>:<p className="notice warn">לא נבחר תרגיל.</p>}</Card>
+ <Card><h2>תרגיל חדש</h2><div className="form-grid compact-form"><label className="field"><span>שם תרגיל</span><input className="input" value={exerciseName} onChange={e=>setExerciseName(e.target.value)} placeholder="למשל פולי עליון"/></label><label className="field"><span>ציוד/תצורה</span><input className="input" value={equipment} onChange={e=>setEquipment(e.target.value)} placeholder="מכונה / דאמבלים / כבל"/></label><button className="secondary-button" type="button" disabled={busy||!exerciseName.trim()} onClick={()=>void addExercise()}>בחר תרגיל</button></div></Card>
+ <Card className="live-chat"><h2>שיחה</h2><div className="chat-log" aria-live="polite" ref={chatRef}>{live.messages.length?live.messages.map(m=><div className={`chat-row ${m.role}`} key={m.id}><div className="chat-bubble"><small>{m.role==='user'?'אתם':m.role==='assistant'?'NIVNE':'מערכת'}{m.receipt?' · קבלת שמירה':''}</small><p>{m.text}</p></div></div>):<p className="card-muted">אין הודעות עדיין.</p>}</div>
+ {live.pendingProposal?<div className="proposal-card"><small>ממתין לאישור · רוויזיה צפויה {live.pendingProposal.expectedRevision}</small><h3>{live.pendingProposal.summaryHe}</h3><div className="button-row"><button className="primary-button" type="button" disabled={busy} onClick={()=>void confirmProposal()}>אשר ושמור</button><button className="secondary-button" type="button" disabled={busy} onClick={()=>void cancelProposal()}>ביטול</button></div></div>:null}
+ <form className="live-composer" onSubmit={e=>{e.preventDefault();void send();}}><label className="sr-only" htmlFor="live-input">דיווח אימון</label><input id="live-input" className="input" value={input} disabled={busy} onChange={e=>setInput(e.target.value)} placeholder="20 קילו בכל יד 8 חזרות / עוד 7 / סיימתי"/><label className="icon-button" aria-label="צירוף תמונה מקומית"><input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{void attachImage(e.target.files?.[0]);e.target.value='';}}/><span aria-hidden="true">▣</span></label><button className="primary-button" type="submit" disabled={busy||!input.trim()||live.pendingProposal!==null}>שלח</button></form>
+ <p className="card-muted">ניתוח תמונה וספק AI: כבוי. הפרסר המקומי עובד ללא אינטרנט; דיווחים מלווים בסיס משקל ומקור, ונשמרים רק אחרי אישור.</p></Card>
+ </>}
+ </div>;
+}

@@ -314,36 +314,14 @@ export const historyArchiveSchema = z.object({
  sessions:z.array(archiveSessionSchema).max(3000)
 }).loose().superRefine((archive,ctx)=>{
  const ids=new Set<string>();
- const dates=new Set<string>();
  const add=(id:string)=>{if(ids.has(id))ctx.addIssue({code:'custom',message:'duplicate archive ID'});ids.add(id);};
- for(const s of archive.sessions){add(s.id);if(dates.has(s.localDate))ctx.addIssue({code:'custom',message:'duplicate archive date'});dates.add(s.localDate);
+ for(const s of archive.sessions){add(s.id);
  for(const e of s.exercises){add(e.id);for(const t of e.sets){add(t.id);for(const p of t.segments)add(p.id);}}}
 });
 export type HistoryArchive=z.infer<typeof historyArchiveSchema>;
 export type ArchiveSession=z.infer<typeof archiveSessionSchema>;
 export type ArchiveSegment=z.infer<typeof archiveSegmentSchema>;
 export const personalSetupSchema=z.object({format:z.literal('nivne-personal-setup'),schemaVersion:z.literal(1),identity:localIdentitySchema,archive:historyArchiveSchema});
-
-export const exportBundleSchema = z.object({
-  format: z.literal('form-export'),
-  schemaVersion: z.literal(1),
-  exportedAt: isoDateTimeSchema,
-  profile: profileSchema.nullable(),
-  goal: goalSchema.nullable(),
-  nutritionPlans: z.array(nutritionPlanSchema),
-  foodVersions: z.array(foodVersionSchema),
-  foodEntries: z.array(foodEntrySchema),
-  diaryDays: z.array(diaryDaySchema),
-  measurements: z.array(measurementSchema),
-  dailyCheckins: z.array(dailyCheckinSchema),
-  mealTemplates: z.array(mealTemplateSchema),
-  recipes: z.array(recipeSchema),
-  coachReviews: z.array(coachReviewSchema),
-  workouts: workoutsSchema.optional(),
-  historyArchive: historyArchiveSchema.nullable().optional(),
-  localIdentity: localIdentitySchema.nullable().optional()
-});
-export type ExportBundle = z.infer<typeof exportBundleSchema>;
 
 export const legacyFoodSchema = z.object({
   id: z.string().optional(),
@@ -409,3 +387,164 @@ export type EntityMap = {
   recipes: Recipe[];
   coachReviews: CoachReview[];
 };
+
+// Canonical training model v1. This model preserves source uncertainty explicitly and
+// intentionally does not reuse the simplified legacy workout schema.
+export const canonicalLoadBasisSchema = z.enum([
+  'machine_stack', 'per_side', 'per_hand', 'external_load', 'total_plate_load',
+  'barbell_plates_per_side', 'unknown_cable_basis', 'bodyweight', 'unknown'
+]);
+export type CanonicalLoadBasis = z.infer<typeof canonicalLoadBasisSchema>;
+export const repStatusSchema = z.enum(['exact', 'approximate', 'unknown']);
+export const segmentRoleSchema = z.enum(['warmup', 'primary', 'drop', 'backoff', 'superset_a', 'superset_b']);
+export const provenanceSchema = z.object({
+  source: z.enum(['live', 'manual', 'legacy-native', 'history-archive', 'import', 'test']),
+  sourceId: z.string().max(200).nullable().default(null),
+  raw: z.string().max(4000).nullable().default(null),
+  confidence: z.enum(['explicit', 'confirmed_context', 'inferred_candidate', 'unknown']).default('explicit')
+});
+export type Provenance = z.infer<typeof provenanceSchema>;
+export const canonicalSegmentSchema = z.object({
+  id: uuidSchema,
+  role: segmentRoleSchema,
+  loadValue: z.number().min(0).max(5000).nullable(),
+  loadUnit: z.enum(['kg', 'lb', 'bodyweight']),
+  loadBasis: canonicalLoadBasisSchema,
+  sidesPerformed: z.union([z.literal(1), z.literal(2)]).nullable(),
+  barMassKg: z.number().min(0).max(200).nullable().default(null),
+  barMassUnknown: z.boolean().default(false),
+  basisDisputed: z.boolean().default(false),
+  fullReps: z.number().int().min(0).max(300).nullable(),
+  countedFractionalReps: z.number().min(0).max(10).nullable().default(null),
+  rawReportedReps: z.string().max(200).nullable().default(null),
+  repStatus: repStatusSchema,
+  partialRepsCount: z.number().int().min(0).max(100).nullable().default(null),
+  partialRepFraction: z.number().positive().max(1).nullable().default(null),
+  unquantifiedPartialReps: z.boolean().default(false),
+  failure: z.boolean().nullable().default(null),
+  rir: z.number().int().min(0).max(10).nullable().default(null),
+  notes: z.string().max(1000).default(''),
+  provenance: provenanceSchema
+}).superRefine((segment, ctx) => {
+  if (segment.loadBasis === 'bodyweight' && segment.loadUnit !== 'bodyweight') ctx.addIssue({ code: 'custom', message: 'bodyweight basis requires bodyweight unit' });
+  if (segment.repStatus === 'unknown' && segment.fullReps !== null) ctx.addIssue({ code: 'custom', message: 'unknown rep status cannot have exact full reps' });
+  if ((segment.countedFractionalReps ?? 0) > 0 && segment.fullReps === null) ctx.addIssue({ code: 'custom', message: 'fractional reps require known full reps' });
+});
+export type CanonicalSegment = z.infer<typeof canonicalSegmentSchema>;
+export const canonicalSetSchema = z.object({
+  id: uuidSchema,
+  ordinal: z.number().int().positive().max(500),
+  kind: z.enum(['warmup', 'working', 'drop', 'backoff', 'superset']),
+  performedAt: isoDateTimeSchema.nullable().default(null),
+  groupFailure: z.boolean().nullable().default(null),
+  groupRir: z.number().int().min(0).max(10).nullable().default(null),
+  restAfterSeconds: z.number().int().min(0).max(7200).nullable().default(null),
+  status: z.enum(['complete', 'incomplete', 'cancelled']).default('complete'),
+  segments: z.array(canonicalSegmentSchema).min(1).max(20),
+  notes: z.string().max(1000).default(''),
+  provenance: provenanceSchema
+}).superRefine((set, ctx) => {
+  if (set.groupFailure !== null && set.segments.some((segment) => segment.failure !== null)) ctx.addIssue({ code: 'custom', message: 'failure cannot be both group-level and segment-level' });
+  if (set.groupRir !== null && set.segments.some((segment) => segment.rir !== null)) ctx.addIssue({ code: 'custom', message: 'RIR cannot be both group-level and segment-level' });
+});
+export type CanonicalSet = z.infer<typeof canonicalSetSchema>;
+export const canonicalExerciseSchema = z.object({
+  id: uuidSchema,
+  ordinal: z.number().int().positive().max(200),
+  displayNameHe: z.string().trim().min(1).max(200),
+  displayNameEn: z.string().trim().max(200).nullable().default(null),
+  aliases: z.array(z.string().trim().min(1).max(160)).default([]),
+  movementPattern: z.string().max(100).nullable().default(null),
+  muscleTags: z.array(z.string().max(80)).default([]),
+  variant: z.string().max(200).nullable().default(null),
+  equipment: z.string().trim().max(200).default(''),
+  equipmentConfirmed: z.boolean().default(false),
+  loadBasis: canonicalLoadBasisSchema,
+  loadUnit: z.enum(['kg', 'lb', 'bodyweight']),
+  sets: z.array(canonicalSetSchema).min(0).max(200),
+  provenance: provenanceSchema
+});
+export type CanonicalExercise = z.infer<typeof canonicalExerciseSchema>;
+export const canonicalWorkoutSessionSchema = z.object({
+  schemaVersion: z.literal(1),
+  id: uuidSchema,
+  legacySourceId: z.string().max(200).nullable().default(null),
+  localDate: isoDateSchema,
+  timezone: z.string().min(1).max(100),
+  title: z.string().trim().min(1).max(200),
+  phase: z.enum(['neutral', 'pre-cut', 'cut', 'maintenance', 'other', 'unknown']),
+  status: z.enum(['draft', 'active', 'completed', 'abandoned']),
+  revision: z.number().int().nonnegative(),
+  startedAt: isoDateTimeSchema.nullable().default(null),
+  completedAt: isoDateTimeSchema.nullable().default(null),
+  createdAt: isoDateTimeSchema,
+  updatedAt: isoDateTimeSchema,
+  exercises: z.array(canonicalExerciseSchema).max(100).default([]),
+  notes: z.string().max(5000).default(''),
+  provenance: provenanceSchema
+});
+export type CanonicalWorkoutSession = z.infer<typeof canonicalWorkoutSessionSchema>;
+export const canonicalWorkoutStoreSchema = z.object({
+  format: z.literal('nivne-canonical-workouts'),
+  schemaVersion: z.literal(1),
+  sessions: z.array(canonicalWorkoutSessionSchema).max(3000)
+});
+export type CanonicalWorkoutStore = z.infer<typeof canonicalWorkoutStoreSchema>;
+
+export const liveMessageSchema = z.object({
+  id: uuidSchema,
+  role: z.enum(['user', 'assistant', 'system']),
+  text: z.string().max(4000),
+  createdAt: isoDateTimeSchema,
+  proposalId: uuidSchema.nullable().default(null),
+  receipt: z.string().max(300).nullable().default(null)
+});
+export type LiveMessage = z.infer<typeof liveMessageSchema>;
+export const liveProposalSchema = z.object({
+  schemaVersion: z.literal(1),
+  proposalId: uuidSchema,
+  requestId: uuidSchema,
+  sessionId: uuidSchema,
+  expectedRevision: z.number().int().nonnegative(),
+  intent: z.enum(['select_exercise','log_set','log_drop_group','correct_set','undo_last','query_session','finish_session','clarify','unsupported']),
+  summaryHe: z.string().max(1000),
+  clarificationHe: z.string().max(1000).nullable().default(null),
+  payload: z.record(z.string(), z.unknown()),
+  createdAt: isoDateTimeSchema,
+  status: z.enum(['pending', 'confirmed', 'cancelled', 'stale'])
+});
+export type LiveProposal = z.infer<typeof liveProposalSchema>;
+export const liveStateSchema = z.object({
+  format: z.literal('nivne-live-state'),
+  schemaVersion: z.literal(1),
+  activeSessionId: uuidSchema.nullable(),
+  activeExerciseId: uuidSchema.nullable(),
+  messages: z.array(liveMessageSchema).max(1000).default([]),
+  pendingProposal: liveProposalSchema.nullable().default(null),
+  undoSnapshot: z.unknown().nullable().default(null),
+  updatedAt: isoDateTimeSchema
+});
+export type LiveState = z.infer<typeof liveStateSchema>;
+
+export const exportBundleSchema = z.object({
+  format: z.literal('form-export'),
+  schemaVersion: z.literal(1),
+  exportedAt: isoDateTimeSchema,
+  profile: profileSchema.nullable(),
+  goal: goalSchema.nullable(),
+  nutritionPlans: z.array(nutritionPlanSchema),
+  foodVersions: z.array(foodVersionSchema),
+  foodEntries: z.array(foodEntrySchema),
+  diaryDays: z.array(diaryDaySchema),
+  measurements: z.array(measurementSchema),
+  dailyCheckins: z.array(dailyCheckinSchema),
+  mealTemplates: z.array(mealTemplateSchema),
+  recipes: z.array(recipeSchema),
+  coachReviews: z.array(coachReviewSchema),
+  workouts: workoutsSchema.optional(),
+  historyArchive: historyArchiveSchema.nullable().optional(),
+  localIdentity: localIdentitySchema.nullable().optional(),
+  canonicalWorkouts: canonicalWorkoutStoreSchema.optional(),
+  liveState: liveStateSchema.nullable().optional()
+});
+export type ExportBundle = z.infer<typeof exportBundleSchema>;

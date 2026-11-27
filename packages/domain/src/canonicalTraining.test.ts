@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest';
+import { canonicalFromLegacyWorkout, canonicalWorkoutMetrics, parseLiveInput, quantifySegment, stableUuid } from './canonicalTraining';
+import type { CanonicalSegment, WorkoutSession } from '@form/contracts';
+
+function segment(patch: Partial<CanonicalSegment>): CanonicalSegment {
+  return {
+    id: stableUuid('test'), role: 'primary', loadValue: null, loadUnit: 'kg', loadBasis: 'external_load', sidesPerformed: 1,
+    barMassKg: null, barMassUnknown: false, basisDisputed: false, fullReps: null, countedFractionalReps: null, rawReportedReps: null,
+    repStatus: 'unknown', partialRepsCount: null, partialRepFraction: null, unquantifiedPartialReps: false,
+    failure: false, rir: null, notes: '', provenance: { source: 'test', sourceId: null, raw: null, confidence: 'explicit' }, ...patch
+  };
+}
+
+describe('canonical nominal volume', () => {
+  it('normalizes per-hand pounds without rounding intermediates', () => {
+    const q = quantifySegment(segment({ loadValue: 20, loadUnit: 'lb', loadBasis: 'per_hand', sidesPerformed: 2, fullReps: 8, repStatus: 'exact' }));
+    expect(q.knownLoadKg).toBeCloseTo(20 * 0.45359237 * 2, 10);
+    expect(q.countedVolumeKg).toBeCloseTo(20 * 0.45359237 * 2 * 8, 8);
+    expect(q.status).toBe('exact');
+  });
+  it('separates six full reps plus four half reps from eight full reps', () => {
+    const q = quantifySegment(segment({ loadValue: 10, fullReps: 6, countedFractionalReps: 2, partialRepsCount: 4, partialRepFraction: 0.5, repStatus: 'exact' }));
+    expect(q.countedRepEquivalent).toBe(8);
+    expect(q.fullVolumeKg).toBe(60);
+    expect(q.countedVolumeKg).toBe(80);
+  });
+  it('never treats unknown load or reps as zero exact work', () => {
+    expect(quantifySegment(segment({ loadValue: null, fullReps: 8, repStatus: 'exact' })).status).toBe('known-subtotal');
+    expect(quantifySegment(segment({ loadValue: 20, fullReps: null })).status).toBe('known-subtotal');
+    expect(quantifySegment(segment({ loadValue: null })).status).toBe('unavailable');
+  });
+  it('rejects unknown cable basis and disputed basis from comparable load', () => {
+    expect(quantifySegment(segment({ loadValue: 60, loadUnit: 'lb', loadBasis: 'unknown_cable_basis', fullReps: 9, repStatus: 'exact' })).knownLoadKg).toBeNull();
+    expect(quantifySegment(segment({ loadValue: 60, loadBasis: 'machine_stack', basisDisputed: true, fullReps: 9, repStatus: 'exact' })).status).toBe('ambiguous');
+  });
+});
+
+
+
+it('separates approximate volume from exact counted volume',()=>{
+ const q=quantifySegment(segment({loadValue:15,fullReps:8,repStatus:'approximate'}));
+ expect(q.countedVolumeKg).toBeNull();
+ expect(q.estimatedVolumeKg).toBe(120);
+ expect(q.status).toBe('estimated');
+});
+
+describe('legacy conversion', () => {
+  it('converts legacy half-rep shorthand into full plus counted fractional reps', () => {
+    const legacy: WorkoutSession = {
+      id: '11111111-1111-4111-8111-111111111111', localDate: '2026-01-01', title: 'test', phase: 'other', notes: '',
+      exercises: [{ name: 'לחיצה', equipment: 'דאמבלים', unit: 'kg', multiplier: 2, sets: [{ kind: 'working', segments: [{ load: 40, reps: 7.5 }] }] }]
+    };
+    const converted = canonicalFromLegacyWorkout(legacy);
+    const s = converted.exercises[0]!.sets[0]!.segments[0]!;
+    expect(s.fullReps).toBe(7);
+    expect(s.countedFractionalReps).toBe(0.5);
+    expect(s.loadBasis).toBe('per_hand');
+    expect(s.sidesPerformed).toBe(2);
+    expect(canonicalWorkoutMetrics(converted).countedVolumeKg).toBe(600);
+  });
+});
+
+describe('deterministic live parser', () => {
+  it('parses explicit Hebrew per-hand kg reports', () => {
+    const r = parseLiveInput('20 קילו בכל יד 8 חזרות');
+    expect(r).toMatchObject({ kind: 'set', loadValue: 20, loadUnit: 'kg', loadBasis: 'per_hand', sidesPerformed: 2, fullReps: 8, inheritedLoad: false });
+  });
+  it('parses compact multiplication syntax', () => {
+    expect(parseLiveInput('20×8')).toMatchObject({ kind: 'set', loadValue: 20, fullReps: 8 });
+  });
+  it('inherits load only for explicit contextual shorthand', () => {
+    const r = parseLiveInput('עוד 7', { loadValue: 20, loadUnit: 'kg', loadBasis: 'per_hand', sidesPerformed: 2 });
+    expect(r).toMatchObject({ kind: 'set', loadValue: 20, fullReps: 7, inheritedLoad: true, loadBasis: 'per_hand' });
+    expect(parseLiveInput('עוד 7').kind).toBe('unsupported');
+  });
+  it('parses full plus half repetitions without turning them into full reps', () => {
+    const r = parseLiveInput('20 קילו 6 מלאות ועוד 4 חצאים');
+    expect(r).toMatchObject({ kind: 'set', fullReps: 6, partialRepsCount: 4, partialRepFraction: 0.5, countedFractionalReps: 2 });
+  });
+  it('parses drop groups and failure at final segment', () => {
+    const r = parseLiveInput('20 ל-6 ואז דרופ 15 ל-4 הגעתי לכשל בסוף');
+    expect(r.kind).toBe('drop');
+    if (r.kind === 'drop') {
+      expect(r.segments).toEqual([{ loadValue: 20, fullReps: 6 }, { loadValue: 15, fullReps: 4 }]);
+      expect(r.failure).toBe(true);
+    }
+  });
+  it('parses corrections and finish without inventing data', () => {
+    expect(parseLiveInput('רגע בסט הקודם היה 7 לא 8')).toEqual({ kind: 'correction', reps: 7, target: 'last' });
+    expect(parseLiveInput('סיימתי')).toEqual({ kind: 'finish' });
+    expect(parseLiveInput('דרופ 15 עד כשל').kind).toBe('unsupported');
+  });
+});
+
+
+describe('live parser commands',()=>{
+ it('parses conversational exercise selection without committing it',()=>{
+  expect(parseLiveInput('תרגיל פולי עליון במכונה')).toEqual({kind:'select_exercise',exerciseName:'פולי עליון',equipment:'מכונה'});
+ });
+ it('captures RIR without treating it as repetitions',()=>{
+  const parsed=parseLiveInput('20 קילו בכל יד 8 חזרות RIR 2');
+  expect(parsed).toMatchObject({kind:'set',loadValue:20,fullReps:8,rir:2});
+ });
+});
+
+
+it('preserves legacy group-level failure/RIR without fabricating segment-level values',()=>{
+ const legacy: WorkoutSession = {
+  id:'11111111-1111-4111-8111-111111111112',localDate:'2026-01-01',title:'test',phase:'other',notes:'',
+  exercises:[{name:'לחיצה',equipment:'מכונה',unit:'kg',multiplier:1,sets:[{kind:'working',segments:[{load:80,reps:8}],failure:true,rir:null}]}]
+ };
+ const converted=canonicalFromLegacyWorkout(legacy);
+ const set=converted.exercises[0]!.sets[0]!;
+ expect(set.groupFailure).toBe(true);
+ expect(set.segments[0]!.failure).toBeNull();
+});
+
+
+it('rejects mixed group-level and segment-level failure granularity',async()=>{
+ const legacy: WorkoutSession = {id:'11111111-1111-4111-8111-111111111113',localDate:'2026-01-01',title:'test',phase:'other',notes:'',exercises:[{name:'x',equipment:'x',unit:'kg',multiplier:1,sets:[{kind:'working',segments:[{load:1,reps:1}],failure:true}]}]};
+ const converted=canonicalFromLegacyWorkout(legacy);
+ const mixed={...converted,exercises:[{...converted.exercises[0]!,sets:[{...converted.exercises[0]!.sets[0]!,segments:[{...converted.exercises[0]!.sets[0]!.segments[0]!,failure:true}]}]}]};
+ const {canonicalWorkoutSessionSchema}=await import('@form/contracts');
+ expect(canonicalWorkoutSessionSchema.safeParse(mixed).success).toBe(false);
+});
