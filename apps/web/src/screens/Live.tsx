@@ -7,6 +7,7 @@ import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, PageHeader } from '../components/common';
 import { fmt } from '../utils';
+import { authFetch } from '../lib/auth-client';
 
 const nowIso = () => new Date().toISOString();
 const uid = () => crypto.randomUUID();
@@ -37,7 +38,7 @@ function makeSegment(parsed: Extract<LiveParseResult,{kind:'set'}>, raw: string)
 function describeParsed(parsed: LiveParseResult): string {
   if (parsed.kind === 'set') return `${parsed.loadValue ?? '—'} ${parsed.loadUnit} × ${parsed.fullReps}${parsed.inheritedLoad ? ' · משקל מוקשר מהסט הקודם' : ''}${parsed.failure ? ' · כשל' : ''}`;
   if (parsed.kind === 'drop') return parsed.segments.map((s,i)=>`${i+1}. ${s.loadValue ?? '—'} × ${s.fullReps ?? 'לא ידוע'}`).join(' · ');
-  if (parsed.kind === 'correction') return `תיקון הסט האחרון ל-${parsed.reps} חזרות`;
+  if (parsed.kind === 'correction') return `תיקון ${parsed.targetSetOrdinal ? `סט ${parsed.targetSetOrdinal}` : 'הסט האחרון'} ל-${parsed.reps} חזרות`;
   if (parsed.kind === 'select_exercise') return `בחירת תרגיל: ${parsed.exerciseName}${parsed.equipment ? ` · ${parsed.equipment}` : ''}`;
   if (parsed.kind === 'finish') return 'סיום האימון ושמירת סטטוס Completed';
   if (parsed.kind === 'undo') return 'שחזור מצב האימון לפני הפעולה האחרונה';
@@ -113,7 +114,20 @@ export function LiveScreen(){
     next=pushMessages(next,message('assistant',lines?`שיאים מאומתים מהנתונים הגולמיים:\n${lines}`:'אין עדיין שיא מאומת — נדרשים משקל, חזרות ובסיס מדויקים.'));
     await persistLive(next);setInput('');return;
    }
-   const parsed=parseLiveInput(text,loadContext(activeExercise));
+   let parsed=parseLiveInput(text,loadContext(activeExercise));
+   if(parsed.kind==='unsupported'&&window.confirm('הפרסר המקומי לא זיהה את הדיווח. לשלוח רק את הטקסט והקשר התרגיל המינימלי לספק MiniMax לנרמול ללא שמירה?')){
+    try{
+     const response=await authFetch('/api/minimax-live',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({consent:true,mode:'text',task:'normalize_workout_text',text,context:{revision:session.revision,exercise:activeExercise?{id:activeExercise.id,name:activeExercise.displayNameHe,equipment:activeExercise.equipment,loadBasis:activeExercise.loadBasis,loadUnit:activeExercise.loadUnit}:null}})});
+     const payload=await response.json() as {choices?:Array<{message?:{content?:unknown}}>};
+     const content=payload.choices?.[0]?.message?.content;
+     const match=typeof content==='string'?content.match(/\{[\s\S]*\}/):null;
+     const extracted=match?JSON.parse(match[0]) as {normalizedText?:unknown}:null;
+     if(response.ok&&typeof extracted?.normalizedText==='string'&&extracted.normalizedText.trim()){
+      const providerNormalized=parseLiveInput(extracted.normalizedText.trim(),loadContext(activeExercise));
+      if(providerNormalized.kind!=='unsupported')parsed=providerNormalized;
+     }
+    }catch{/* retain truthful local unsupported fallback */}
+   }
    if(parsed.kind==='unsupported'){
     next=pushMessages(next,message('assistant','לא זיהיתי מספיק נתונים. דוגמה: “20 קילו בכל יד 8 חזרות”, “עוד 7”, או “20 ל-6 ואז דרופ 15 ל-4”.'));
     await persistLive(next);setInput('');return;
@@ -169,10 +183,11 @@ export function LiveScreen(){
   const exercise=next.exercises.find(e=>e.id===live.activeExerciseId)??next.exercises.at(-1);
   if(!exercise)throw Error('לא נבחר תרגיל');
   if(proposal.intent==='correct_set'){
-   const set=exercise.sets.at(-1);const segment=set?.segments[0];
+   const targetOrdinal=parsed?.kind==='correction'?parsed.targetSetOrdinal:null;
+   const set=targetOrdinal===null?exercise.sets.at(-1):exercise.sets.find(row=>row.ordinal===targetOrdinal);const segment=set?.segments[0];
    if(!set||!segment)throw Error('אין סט לתיקון');
    if(parsed?.kind==='correction'){segment.fullReps=parsed.reps;segment.rawReportedReps=String(parsed.reps);segment.repStatus='exact';}
-   return {session:next,receipt:`הסט האחרון תוקן ל-${parsed?.kind==='correction'?parsed.reps:''} חזרות`};
+   return {session:next,receipt:`${targetOrdinal===null?'הסט האחרון':`סט ${targetOrdinal}`} תוקן ל-${parsed?.kind==='correction'?parsed.reps:''} חזרות`};
   }
   if(parsed?.kind==='set'){
    const set:CanonicalSet={id:uid(),ordinal:parsed.targetSetOrdinal??exercise.sets.length+1,kind:'working',performedAt:nowIso(),groupFailure:null,groupRir:null,restAfterSeconds:null,status:parsed.fullReps===null?'incomplete':'complete',segments:[makeSegment(parsed,parsed.raw)],notes:'',provenance:prov};
@@ -221,12 +236,9 @@ export function LiveScreen(){
     context.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
     return canvas.toDataURL('image/jpeg',0.85);
    }catch{
-    return readFileDataUrl(file);
+    throw Error('לא ניתן לפענח ולהסיר מטא־נתונים מהתמונה בבטחה');
    }
   }
- function readFileDataUrl(file:File):Promise<string>{
-  return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(Error('קריאת התמונה נכשלה'));reader.onload=()=>{if(typeof reader.result==='string')resolve(reader.result);else reject(Error('קריאת התמונה נכשלה'));};reader.readAsDataURL(file);});
- }
  function parseVisionCandidate(content:string):{name:string;equipment:string;raw:string}|null{
   const match=content.match(/\{[\s\S]*\}/);if(!match)return null;
   try{
@@ -245,8 +257,9 @@ export function LiveScreen(){
   if(!consent){const denied=pushMessages(live,message('user',`צורפה תמונה מקומית: ${file.name}`),message('assistant','לא ניתנה הסכמה לשליחה לספק. התמונה לא נשלחה ולא נשמרה.'));await persistLive(denied);return;}
   setBusy(true);setError('');
   try{
+   setVisionCandidate(null);
    const dataUrl=await sanitizeImageForProvider(file);
-   const response=await fetch('/api/minimax-live',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({consent:true,mode:'vision',task:'exercise_candidate',text:'Return JSON only: {"exerciseCandidates":[{"name":"...","equipment":"...","confidence":0-1}],"uncertainty":"..."}. Identify visible equipment/exercise candidates only; never infer performed repetitions or load.',imageDataUrl:dataUrl,context:{privacy:'single-owner',purpose:'manual-verification-only'}})});
+   const response=await authFetch('/api/minimax-live',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({consent:true,mode:'vision',task:'exercise_candidate',text:'Return JSON only: {"exerciseCandidates":[{"name":"...","equipment":"...","confidence":0-1}],"uncertainty":"..."}. Identify visible equipment/exercise candidates only; never infer performed repetitions or load.',imageDataUrl:dataUrl,context:{privacy:'single-owner',purpose:'manual-verification-only'}})});
    const payload=await response.json() as {error?:string;choices?:Array<{message?:{content?:unknown}}>};
    if(!response.ok)throw Error(payload.error==='provider_not_configured'?'ספק MiniMax אינו מוגדר בשרת — התמונה לא נותחה.':`ניתוח הספק נכשל (${payload.error??response.status})`);
    const content=payload.choices?.[0]?.message?.content;

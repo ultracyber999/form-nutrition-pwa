@@ -20,7 +20,7 @@
       "status": "PASS",
       "details": {
         "status": 503,
-        "calls": 1
+        "calls": 2
       }
     },
     {
@@ -30,6 +30,20 @@
         "status": 200,
         "model": "MiniMax-M3.1-Flash",
         "maxTokens": 700
+      }
+    },
+    {
+      "name": "minimaxSubstringModelNameDoesNotSatisfyExactEntitlement",
+      "status": "PASS",
+      "details": {
+        "status": 503
+      }
+    },
+    {
+      "name": "minimaxMalformedProviderContentRejected",
+      "status": "PASS",
+      "details": {
+        "status": 502
       }
     },
     {
@@ -84,7 +98,7 @@
       "status": "PASS",
       "details": {
         "status": 200,
-        "pullUrl": "https://supabase.test/rest/v1/nivne_entities?select=entity_type%2Centity_id%2Cversion%2Cschema_version%2Cpayload%2Cupdated_at%2Cdeleted_at&owner_id=eq.owner-user-id&updated_at=gt.2026-01-01T00%3A00%3A00.000Z&order=updated_at.asc&limit=500"
+        "pullUrl": "https://supabase.test/rest/v1/nivne_entities?select=entity_type%2Centity_id%2Cversion%2Cschema_version%2Cpayload%2Cupdated_at%2Cdeleted_at%2Cchange_sequence&owner_id=eq.owner-user-id&change_sequence=gt.0&order=change_sequence.asc&limit=500"
       }
     },
     {
@@ -93,6 +107,13 @@
       "details": {
         "status": 200,
         "authorization": true
+      }
+    },
+    {
+      "name": "usdaUnauthenticatedRequestRejectedBeforeUpstream",
+      "status": "PASS",
+      "details": {
+        "status": 401
       }
     },
     {

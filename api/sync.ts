@@ -26,9 +26,9 @@ export default async function handler(request:Request):Promise<Response>{
   if(typeof user.id!=='string'||!user.id)return json({error:'authentication_required'},401);
   if(url.searchParams.get('op')==='pull'){
    if(request.method!=='GET')return json({error:'method_not_allowed'},405);
-   const cursor=url.searchParams.get('cursor')??'1970-01-01T00:00:00.000Z';
-   if(!/^\d{4}-\d{2}-\d{2}T/.test(cursor))return json({error:'invalid_cursor'},400);
-   const query=new URLSearchParams({select:'entity_type,entity_id,version,schema_version,payload,updated_at,deleted_at',owner_id:`eq.${user.id}`,updated_at:`gt.${cursor}`,order:'updated_at.asc',limit:'500'});
+   const cursor=url.searchParams.get('cursor')??'0';
+   if(!/^\d+$/.test(cursor))return json({error:'invalid_cursor'},400);
+   const query=new URLSearchParams({select:'entity_type,entity_id,version,schema_version,payload,updated_at,deleted_at,change_sequence',owner_id:`eq.${user.id}`,change_sequence:`gt.${cursor}`,order:'change_sequence.asc',limit:'500'});
    const upstream=await fetch(`${base}/rest/v1/nivne_entities?${query}`,{headers,signal:controller.signal});
    return new Response(await upstream.text(),{status:upstream.status,headers:{'content-type':'application/json','cache-control':'no-store'}});
   }

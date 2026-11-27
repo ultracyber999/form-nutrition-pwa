@@ -71,7 +71,8 @@ export type ImportPreview = {
 };
 
 async function inTransaction<T>(db: FormDatabase, tables: Table[], work: () => Promise<T>): Promise<T> {
-  return db.transaction('rw', tables, work);
+  const scoped=[...new Set([...tables,db.meta,db.outbox])];
+  return db.transaction('rw', scoped, work);
 }
 
 
@@ -122,9 +123,15 @@ export class FormRepository {
     });
   }
 
-  private async queueOutbox(operation: Omit<OutboxOperation, 'mutationId' | 'createdAt' | 'sentAt'>): Promise<void> {
+  private async queueOutbox(operation: Omit<OutboxOperation, 'mutationId' | 'createdAt' | 'sentAt' | 'localSequence'>): Promise<void> {
+    const key='nivne-sync-local-sequence-v1';
+    const row=await this.db.meta.get(key);
+    const current=typeof row?.value==='number'&&Number.isSafeInteger(row.value)&&row.value>=0?row.value:0;
+    const localSequence=current+1;
+    await this.db.meta.put({key,value:localSequence});
     await this.db.outbox.add({
       mutationId: newUuid(),
+      localSequence,
       createdAt: this.now(),
       sentAt: null,
       ...operation
@@ -903,6 +910,7 @@ export class FormRepository {
       const store = await this.readCanonicalStore();
       if (store.sessions.some((row) => row.id === session.id)) throw new RepositoryError('duplicate-workout-id', 'workout id already exists');
       await this.db.meta.put({ key:'nivne-canonical-workouts-v1', value:{ ...store, sessions:[...store.sessions, session] } });
+      await this.queueOutbox({ entityType:'canonicalWorkout', entityId:session.id, operation:'create', baseVersion:0, schemaVersion:1, payloadJson:JSON.stringify(session) });
     });
     return session;
   }
@@ -920,6 +928,7 @@ export class FormRepository {
       const sessions = store.sessions.slice();
       sessions[index] = next;
       await this.db.meta.put({ key:'nivne-canonical-workouts-v1', value:{ ...store, sessions } });
+      await this.queueOutbox({ entityType:'canonicalWorkout', entityId:next.id, operation:'update', baseVersion:existing.revision, schemaVersion:1, payloadJson:JSON.stringify(next) });
       return next;
     });
   }

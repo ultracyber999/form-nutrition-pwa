@@ -227,7 +227,7 @@ export type LiveParseResult =
   | { kind: 'undo' }
   | { kind: 'query_session' }
   | { kind: 'select_exercise'; exerciseName: string; equipment: string | null }
-  | { kind: 'correction'; reps: number; target: 'last' }
+  | { kind: 'correction'; reps: number; target: 'last'; targetSetOrdinal: number | null }
   | { kind: 'set'; loadValue: number | null; loadApproximate: boolean; loadUnit: 'kg' | 'lb'; unitExplicit: boolean; loadBasis: CanonicalSegment['loadBasis']; sidesPerformed: 1 | 2 | null; fullReps: number | null; repStatus: 'exact' | 'approximate' | 'unknown'; countedFractionalReps: number | null; partialRepsCount: number | null; partialRepFraction: number | null; failure: boolean; rir: number | null; targetSetOrdinal: number | null; inheritedLoad: boolean; raw: string }
   | { kind: 'drop'; segments: Array<{ loadValue: number | null; fullReps: number | null; unitExplicit: boolean; repStatus: 'exact' | 'approximate' | 'unknown' }>; loadApproximate: boolean; failure: boolean; rir: number | null; loadUnit: 'kg' | 'lb'; unitExplicit: boolean; loadBasis: CanonicalSegment['loadBasis']; sidesPerformed: 1 | 2 | null; targetSetOrdinal: number | null; inheritedLoad: boolean; raw: string }
   | { kind: 'unsupported'; reason: string };
@@ -241,7 +241,7 @@ function capture(match: RegExpMatchArray | null, index: number): string {
 }
 const kgToken='(?:קילו(?:גרם)?|ק״ג|ק"ג|קג|kgs?)';
 const lbToken='(?:lbs?|pounds?|פאונד)';
-function unitMatches(text:string,token:string):RegExpMatchArray[]{return [...text.matchAll(new RegExp(`(?:^|\\s)${token}(?=\\s|$)`,'gi'))];}
+function unitMatches(text:string,token:string):RegExpMatchArray[]{return [...text.matchAll(new RegExp(`(?:^|(?<=[0-9\\s]))${token}(?=\\s|$)`,'gi'))];}
 function explicitUnit(text:string):{unit:'kg'|'lb'|null;conflict:boolean}{
  const kg=unitMatches(text,kgToken).length>0,lb=unitMatches(text,lbToken).length>0;
  return {unit:kg?'kg':lb?'lb':null,conflict:kg&&lb};
@@ -251,7 +251,7 @@ function basisAndSides(text:string,inherited?:LiveContext):{basis:CanonicalSegme
  if(/כל\s*צד|בכל\s*צד|per\s*side|each\s*side/i.test(text))return{basis:'per_side',sides:2};
  return{basis:inherited?.loadBasis??'external_load',sides:inherited?.sidesPerformed??null};
 }
-function parseRir(text:string):number|null{const match=text.match(/(?:\bRIR\b|ריר|שמורות)\s*(\d+)/i);return match?Math.max(0,Math.min(10,Number(capture(match,1)))):null;}
+function parseRir(text:string):number|null{const match=text.match(/(?:\bRIR\b|ריר|שמורות)\s*(\d+)/i);return match?Number(capture(match,1)):null;}
 function consumeModifiers(input:string){
  let text=input;
  const target=text.match(/^(?:סט|set)\s*(\d+)\s*[:.-]?\s*/i);
@@ -357,9 +357,11 @@ export function parseLiveInput(input:string,context:LiveContext={}):LiveParseRes
  if(/כמה נפח|session volume|מה הנפח/i.test(original))return{kind:'query_session'};
  const exerciseSelect=original.match(/^(?:תרגיל|עובדים על|עובד על|exercise)\s*:?\s*([^,;]+?)(?:\s+(?:(?:עם|on|with)\s+|ב)([^,;]+))?$/i);
  if(exerciseSelect&&!/חזרות|קילו|kg|lbs?/i.test(original))return{kind:'select_exercise',exerciseName:capture(exerciseSelect,1).trim(),equipment:exerciseSelect[2]?.trim()??null};
- const correction=original.match(/(?:היה|was)\s*(\d+)\s*(?:לא|not)\s*(\d+)/i);
- if(correction)return{kind:'correction',reps:Number(capture(correction,1)),target:'last'};
+ const correction=original.match(/(?:(?:תיקון|correct)?\s*(?:סט|set)\s*(\d+)\s*)?(?:היה|was)\s*(\d+)\s*(?:לא|not)\s*(\d+)/i);
+ if(correction)return{kind:'correction',reps:Number(capture(correction,2)),target:'last',targetSetOrdinal:correction[1]?Number(correction[1]):null};
  const mods=consumeModifiers(original);
+ if(mods.rir!==null&&(mods.rir>10||mods.rir<0))return unsupported('rir_out_of_range_requires_clarification');
+ if(mods.rir!==null&&mods.rir>0&&mods.failure)return unsupported('contradictory_rir_and_failure');
  const core=mods.text;
  const more=core.match(/^(?:עוד|another)\s*(\d+)(?:\s*חזרות|\s*reps?)?$/i);
  if(more){

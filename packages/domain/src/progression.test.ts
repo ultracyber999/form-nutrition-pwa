@@ -1,7 +1,7 @@
 import {describe,expect,it} from 'vitest';
 import {progressionAdvice,type ProgressionSessionEvidence} from './progression';
 function session(date:string,reps:number[],rir=2):ProgressionSessionEvidence{return {date,exerciseIdentity:'bench|machine',identityConfirmed:true,comparable:true,sets:reps.map(fullReps=>({loadKg:80,fullReps,rir}))};}
-const base={repRangeMin:6,repRangeMax:8,smallestIncrementKg:2.5,targetRir:1,phase:'neutral' as const,exerciseIdentity:'bench|machine',currentLoadKg:80};
+const base={repRangeMin:6,repRangeMax:8,smallestIncrementKg:2.5,targetRir:1,phase:'neutral' as const,exerciseIdentity:'bench|machine',recoveryEvidenceSufficient:true,currentLoadKg:80};
 describe('deterministic progression advice',()=>{
  it('proposes the smallest increment only after two comparable sessions at upper boundary with sufficient RIR',()=>{
   const r=progressionAdvice({...base,sessions:[session('2026-01-08',[8,8]),session('2026-01-01',[8,9])]});
@@ -35,4 +35,11 @@ describe('deterministic progression advice',()=>{
   const b=progressionAdvice({...base,sessions:sessions.slice().reverse()});
   expect(a).toEqual(b);expect(sessions).toEqual(copy);
  });
+});
+
+it('A07 rejects NaN loads, missing recovery evidence, unknown phase and same-day conflicts',()=>{
+ expect(progressionAdvice({...base,currentLoadKg:Number.NaN,sessions:[session('2026-01-08',[8]),session('2026-01-01',[8])]}).decision).toBe('insufficient-evidence');
+ expect(progressionAdvice({...base,recoveryEvidenceSufficient:false,sessions:[session('2026-01-08',[8]),session('2026-01-01',[8])]}).reasons).toContain('insufficient_independent_recovery_evidence');
+ expect(progressionAdvice({...base,phase:'unknown',sessions:[session('2026-01-08',[8]),session('2026-01-01',[8])]}).decision).toBe('hold');
+ expect(progressionAdvice({...base,sessions:[session('2026-01-08',[8]),session('2026-01-08',[8])]}).reasons).toContain('conflicting_same_day_evidence_requires_manual_resolution');
 });

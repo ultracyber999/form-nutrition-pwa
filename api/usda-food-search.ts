@@ -1,4 +1,5 @@
 /* Server-side USDA FoodData Central search proxy. API key remains server-only; candidates require explicit owner confirmation before persistence. */
+import { requireVerifiedOwner } from './ownerAuth';
 export const config={runtime:'edge'};
 const TIMEOUT_MS=8000,WINDOW_MS=60000,MAX_REQUESTS=20;
 const hits=new Map<string,number[]>();
@@ -13,10 +14,12 @@ export default async function handler(request:Request):Promise<Response>{
  if(request.method!=='POST')return json({error:'method_not_allowed'},405);
  let body:{query?:unknown;consent?:unknown};
  try{
-  const raw=await request.text();if(raw.length>2000)return json({error:'bounded_query_exceeded'},413);body=JSON.parse(raw) as {query?:unknown;consent?:unknown};
+  const raw=await request.text();if(raw.length>2000)return json({error:'bounded_query_exceeded'},413);body=JSON.parse(raw) as {query?:unknown;consent?:unknown};if(!body||typeof body!=='object'||Array.isArray(body))return json({error:'json_object_required'},400);
  }catch{return json({error:'malformed_json'},400);}
  if(body.consent!==true)return json({error:'explicit_consent_required'},403);
  if(typeof body.query!=='string'||!body.query.trim()||body.query.length>160)return json({error:'bounded_query_required'},400);
+ const auth=await requireVerifiedOwner(request);
+ if(!auth.ok)return json({error:auth.error},auth.status);
  const key=process.env.USDA_FDC_API_KEY;
  if(!key)return json({error:'usda_not_configured'},503);
  const ip=request.headers.get('x-forwarded-for')??'unknown';if(limited(ip))return json({error:'rate_limited'},429);

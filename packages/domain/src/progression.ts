@@ -21,6 +21,7 @@ export type ProgressionAdviceInput = {
   phase: 'neutral' | 'pre-cut' | 'cut' | 'maintenance' | 'other' | 'unknown';
   exerciseIdentity: string;
   requiredComparableSessions?: number;
+  recoveryEvidenceSufficient?: boolean;
   currentLoadKg: number;
   sessions: ProgressionSessionEvidence[];
 };
@@ -36,21 +37,18 @@ export type ProgressionAdvice = {
 export function progressionAdvice(input: ProgressionAdviceInput): ProgressionAdvice {
   const required = input.requiredComparableSessions ?? 2;
   const finite=[input.repRangeMin,input.repRangeMax,input.smallestIncrementKg,input.targetRir,input.currentLoadKg].every(Number.isFinite);
-  if (!finite || input.repRangeMin < 1 || input.repRangeMax < input.repRangeMin || input.smallestIncrementKg <= 0 || input.targetRir < 0 || input.currentLoadKg <= 0 || !Number.isInteger(required) || required < 1 || input.exerciseIdentity.trim().length === 0) {
+  if (!finite || input.repRangeMin < 1 || input.repRangeMax < input.repRangeMin || input.smallestIncrementKg <= 0 || input.targetRir < 0 || input.targetRir > 10 || input.currentLoadKg <= 0 || !Number.isInteger(required) || required < 1 || input.exerciseIdentity.trim().length === 0) {
     return { decision:'insufficient-evidence', proposedLoadKg:null, evidenceDates:[], reasons:['invalid_progression_configuration'], confidence:'low' };
   }
   const sessions = input.sessions
     .filter((session) => session.comparable && session.identityConfirmed && session.exerciseIdentity === input.exerciseIdentity && session.sets.length > 0)
     .sort((a,b) => b.date.localeCompare(a.date));
+  if (sessions.some((session) => !/^\d{4}-\d{2}-\d{2}$/.test(session.date) || Number.isNaN(Date.parse(`${session.date}T00:00:00Z`)))) {
+    return { decision:'insufficient-evidence', proposedLoadKg:null, evidenceDates:[], reasons:['invalid_evidence_date'], confidence:'low' };
+  }
   const uniqueDates = new Set(sessions.map((session) => session.date));
   if (uniqueDates.size !== sessions.length) {
-    const firstSeen = new Set<string>();
-    for (let index = sessions.length - 1; index >= 0; index -= 1) {
-      const session = sessions[index];
-      if (!session) continue;
-      if (firstSeen.has(session.date)) sessions.splice(index, 1);
-      firstSeen.add(session.date);
-    }
+    return { decision:'insufficient-evidence', proposedLoadKg:null, evidenceDates:sessions.map((session) => session.date).sort(), reasons:['conflicting_same_day_evidence_requires_manual_resolution'], confidence:'low' };
   }
   sessions.splice(required);
   const evidenceDates = sessions.map((session) => session.date).sort();
@@ -58,6 +56,9 @@ export function progressionAdvice(input: ProgressionAdviceInput): ProgressionAdv
     return { decision:'insufficient-evidence', proposedLoadKg:null, evidenceDates, reasons:['insufficient_distinct_comparable_confirmed_sessions'], confidence:'low' };
   }
   const allSets = sessions.flatMap((session) => session.sets);
+  if (allSets.some((set) => !Number.isFinite(set.loadKg) || set.loadKg <= 0 || (set.fullReps !== null && (!Number.isInteger(set.fullReps) || set.fullReps < 0 || set.fullReps > 300)) || (set.rir !== null && set.rir !== undefined && (!Number.isFinite(set.rir) || set.rir < 0 || set.rir > 10)))) {
+    return { decision:'insufficient-evidence', proposedLoadKg:null, evidenceDates, reasons:['invalid_per_set_evidence_values'], confidence:'low' };
+  }
   if (allSets.some((set) => set.painOrRecoveryConcern)) {
     return { decision:'blocked', proposedLoadKg:null, evidenceDates, reasons:['pain_or_recovery_concern'], confidence:'high' };
   }
@@ -69,6 +70,12 @@ export function progressionAdvice(input: ProgressionAdviceInput): ProgressionAdv
   }
   if (allSets.some((set) => Math.abs(set.loadKg - input.currentLoadKg) > 0.000001)) {
     return { decision:'insufficient-evidence', proposedLoadKg:null, evidenceDates, reasons:['not_same_load_or_not_directly_comparable'], confidence:'low' };
+  }
+  if (input.phase === 'unknown' || input.phase === 'other') {
+    return { decision:'hold', proposedLoadKg:input.currentLoadKg, evidenceDates, reasons:['unknown_phase_conservative_hold'], confidence:'low' };
+  }
+  if (input.recoveryEvidenceSufficient !== true) {
+    return { decision:'insufficient-evidence', proposedLoadKg:null, evidenceDates, reasons:['insufficient_independent_recovery_evidence'], confidence:'low' };
   }
   if (input.phase === 'cut') {
     return { decision:'hold', proposedLoadKg:input.currentLoadKg, evidenceDates, reasons:['cut_phase_prioritizes_consistent_performance_not_pr_pressure'], confidence:'medium' };

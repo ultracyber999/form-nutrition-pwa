@@ -103,6 +103,14 @@ try {
   });
   check('correctionVersionsLastSetWithoutDuplication', data.reps === 6 && data.sets === 2, data);
 
+
+
+  await page.locator('#live-input').fill('20 קילו 8 חזרות RIR 99');
+  await page.getByRole('button', { name: 'שלח' }).click();
+  await page.waitForTimeout(350);
+  body = await page.locator('body').innerText();
+  check('outOfRangeRirRejectedBeforeProposal', body.includes('לא זיהיתי מספיק נתונים') && !body.includes('ממתין לאישור'), {});
+
   await sendAndConfirm('בטל את הסט האחרון');
   data = await page.evaluate(async () => {
     const live = await window.formTest.repo.getLiveState();
@@ -110,6 +118,15 @@ try {
     return { reps: session.exercises[0].sets[1].segments[0].fullReps, sets: session.exercises[0].sets.length, undoCleared: live.undoSnapshot === null };
   });
   check('singleLevelUndoRestoresBeforeCorrection', data.reps === 7 && data.sets === 2 && data.undoCleared, data);
+
+  await sendAndConfirm('תיקון סט 1 היה 5 לא 8');
+  data = await page.evaluate(async () => {
+    const live = await window.formTest.repo.getLiveState();
+    const session = await window.formTest.repo.getCanonicalWorkout(live.activeSessionId);
+    return { first: session.exercises[0].sets[0].segments[0].fullReps, second: session.exercises[0].sets[1].segments[0].fullReps };
+  });
+  check('explicitCorrectionTargetsStableSetOrdinal', data.first === 5 && data.second === 7, data);
+  await sendAndConfirm('תיקון סט 1 היה 8 לא 5');
 
   await sendAndConfirm('20 קילו 6 מלאות ועוד 4 חצאים');
   data = await page.evaluate(async () => {
@@ -257,14 +274,14 @@ try {
   await page.getByRole('button', { name: '+ הוספת אוכל' }).click();
   await page.getByRole('button', { name: 'תווית' }).click();
   await page.route('**/api/minimax-live', async (route) => {
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ message: { content: '{"name":"Synthetic Label Product","nutrientsPer100g":{"kcal":210,"proteinG":11,"carbG":18,"fatG":7,"fiberG":null},"uncertainty":"fiber unreadable"}' } }] }) });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ message: { content: '{"name":"Synthetic Label Product","basis":"per_100g","servingGrams":null,"nutrients":{"kcal":210,"proteinG":11,"carbG":18,"fatG":7,"fiberG":null},"ambiguousColumns":false,"uncertainty":"fiber unreadable"}' } }] }) });
   });
   page.once('dialog', (dialog) => void dialog.accept());
   fs.writeFileSync(imagePath, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
   await page.locator('section.dialog input[type="file"]').setInputFiles(imagePath);
   await page.waitForTimeout(800);
   body = await page.locator('body').innerText();
-  const labelVisible = body.includes('Synthetic Label Product') && body.includes('fiber unreadable');
+  const labelVisible = (await page.locator('.preview-box input').first().inputValue()) === 'Synthetic Label Product' && body.includes('fiber unreadable');
   await page.getByRole('button', { name: 'אישור ושמירה' }).click();
   await page.waitForTimeout(700);
   data = await page.evaluate(async () => {

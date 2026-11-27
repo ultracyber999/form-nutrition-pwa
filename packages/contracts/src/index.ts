@@ -550,7 +550,7 @@ export const liveParsedDropSchema=z.object({
  segments:z.array(z.object({loadValue:z.number().min(0).max(5000).nullable(),fullReps:z.number().int().min(0).max(300).nullable(),unitExplicit:z.boolean(),repStatus:liveRepStatusSchema}).strict()).min(2).max(20),
  loadApproximate:z.boolean(),failure:z.boolean(),rir:z.number().int().min(0).max(10).nullable(),loadUnit:z.enum(['kg','lb']),unitExplicit:z.boolean(),loadBasis:liveLoadBasisSchema,sidesPerformed:z.union([z.literal(1),z.literal(2),z.null()]),targetSetOrdinal:z.number().int().positive().max(100).nullable(),inheritedLoad:z.boolean(),raw:z.string().max(2000)
 }).strict();
-export const liveParsedCorrectionSchema=z.object({kind:z.literal('correction'),reps:z.number().int().min(0).max(300),target:z.literal('last')}).strict();
+export const liveParsedCorrectionSchema=z.object({kind:z.literal('correction'),reps:z.number().int().min(0).max(300),target:z.literal('last'),targetSetOrdinal:z.number().int().positive().max(100).nullable().default(null)}).strict();
 export const liveParsedSelectExerciseSchema=z.object({kind:z.literal('select_exercise'),exerciseName:z.string().trim().min(1).max(160),equipment:z.string().trim().max(120).nullable()}).strict();
 const emptyPayloadSchema=z.object({}).strict();
 const liveProposalBase={

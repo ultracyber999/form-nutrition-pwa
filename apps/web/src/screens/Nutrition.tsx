@@ -8,6 +8,7 @@ import { parseFoodQuery } from '../dailyFocus';
 import { useAsync } from '../useAsync';
 import { Card, DateNavigator, EmptyState, MacroBar, PageHeader } from '../components/common';
 import { fmt, mealLabels, nullableNumber, nutrientText } from '../utils';
+import { authFetch } from '../lib/auth-client';
 
 type Mode = 'search' | 'manual' | 'templates' | 'recipes' | 'custom-food' | 'barcode' | 'label';
 
@@ -179,7 +180,7 @@ function QuickAddDialog({ foods, priorityFoods = [], initialFoodId = null, templ
   const [barcode, setBarcode] = useState('');
   const [lookupConsent, setLookupConsent] = useState(false);
   const [remoteCandidate, setRemoteCandidate] = useState<{name:string;brand:string|null;gtin:string|null;servingGrams:number|null;nutrientsPer100g:{kcal:number|null;proteinG:number|null;carbG:number|null;fatG:number|null;fiberG:number|null};provenance:{license:string;sourceId:string}}|null>(null);
-  const [labelCandidate, setLabelCandidate] = useState<{name:string;nutrients:{kcal:number|null;proteinG:number|null;carbG:number|null;fatG:number|null;fiberG:number|null};uncertainty:string}|null>(null);
+  const [labelCandidate, setLabelCandidate] = useState<{name:string;nutrients:{kcal:number|null;proteinG:number|null;carbG:number|null;fatG:number|null;fiberG:number|null};uncertainty:string;basis:string}|null>(null);
   const [portion, setPortion] = useState('100');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -263,20 +264,27 @@ function QuickAddDialog({ foods, priorityFoods = [], initialFoodId = null, templ
       const context = canvas.getContext('2d'); if (!context) throw new Error('no-canvas');
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
       return canvas.toDataURL('image/jpeg', 0.85);
-    } catch { return readFileDataUrl(file); }
+    } catch { throw new Error('לא ניתן לפענח ולהסיר מטא־נתונים מהתמונה בבטחה'); }
   }
-  function readFileDataUrl(file: File): Promise<string> {
-    return new Promise((resolve, reject) => { const reader = new FileReader(); reader.onerror = () => reject(new Error('קריאת התמונה נכשלה')); reader.onload = () => { if (typeof reader.result === 'string') resolve(reader.result); else reject(new Error('קריאת התמונה נכשלה')); }; reader.readAsDataURL(file); });
-  }
-  function parseLabelCandidate(content: string): {name:string;nutrients:{kcal:number|null;proteinG:number|null;carbG:number|null;fatG:number|null;fiberG:number|null};uncertainty:string}|null {
+  function parseLabelCandidate(content: string): {name:string;nutrients:{kcal:number|null;proteinG:number|null;carbG:number|null;fatG:number|null;fiberG:number|null};uncertainty:string;basis:string}|null {
     const match = content.match(/\{[\s\S]*\}/); if (!match) return null;
     try {
       const raw = JSON.parse(match[0]) as Record<string, unknown>;
-      const source = (raw.nutrientsPer100g ?? raw) as Record<string, unknown>;
+      if (raw.ambiguousColumns === true || raw.multipleColumns === true) return null;
+      const source = (raw.nutrients ?? raw.nutrientsPer100g) as Record<string, unknown> | undefined;
+      if (!source || typeof source !== 'object' || Array.isArray(source)) return null;
+      const basis = typeof raw.basis === 'string' ? raw.basis : typeof raw.columnBasis === 'string' ? raw.columnBasis : '';
+      if (!['per_100g','per_100ml','per_serving'].includes(basis)) return null;
+      const servingGrams = typeof raw.servingGrams === 'number' && Number.isFinite(raw.servingGrams) && raw.servingGrams > 0 && raw.servingGrams <= 5000 ? raw.servingGrams : null;
+      if (basis === 'per_serving' && servingGrams === null) return null;
       const numberOrNullLocal = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 5000 ? value : null;
-      const nutrients = { kcal: numberOrNullLocal(source.kcal), proteinG: numberOrNullLocal(source.proteinG), carbG: numberOrNullLocal(source.carbG), fatG: numberOrNullLocal(source.fatG), fiberG: numberOrNullLocal(source.fiberG) };
+      const scale = basis === 'per_serving' ? 100 / (servingGrams ?? 100) : 1;
+      const scaled = (value: unknown) => { const parsed = numberOrNullLocal(value); return parsed === null ? null : Math.round(parsed * scale * 1000) / 1000; };
+      const kcalDirect = scaled(source.kcal);
+      const kcalFromKj = kcalDirect === null && numberOrNullLocal(source.kj) !== null ? Math.round(((numberOrNullLocal(source.kj) ?? 0) / 4.184) * scale * 10) / 10 : null;
+      const nutrients = { kcal: kcalDirect ?? kcalFromKj, proteinG: scaled(source.proteinG), carbG: scaled(source.carbG), fatG: scaled(source.fatG), fiberG: scaled(source.fiberG) };
       if (nutrients.kcal === null) return null;
-      return { name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0,160) : 'מוצר מתווית — לא מאומת', nutrients, uncertainty: typeof raw.uncertainty === 'string' ? raw.uncertainty.slice(0,400) : 'לא צוינה אי־ודאות' };
+      return { name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0,160) : 'מוצר מתווית — לא מאומת', nutrients, uncertainty: typeof raw.uncertainty === 'string' ? raw.uncertainty.slice(0,400) : 'לא צוינה אי־ודאות', basis };
     } catch { return null; }
   }
 
@@ -340,8 +348,9 @@ function QuickAddDialog({ foods, priorityFoods = [], initialFoodId = null, templ
             <label className="field"><span>תמונת תווית תזונה</span><input className="input" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event)=>{const file=event.target.files?.[0];event.target.value='';if(!file)return;void execute(async()=>{
               if(file.size>3_000_000)throw new Error('התמונה גדולה מדי. מותר עד 3MB.');
               if(!window.confirm('לשלוח את תמונת התווית לספק MiniMax המאומת לחילוץ ערכים? נדרש אישור ידני לפני שמירה.')){setLabelCandidate(null);return;}
+              setLabelCandidate(null);
               const imageDataUrl=await sanitizeImageForProvider(file);
-              const response=await fetch('/api/minimax-live',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({consent:true,mode:'vision',task:'nutrition_label',text:'Return strict JSON only: {"name":"visible product or empty","nutrientsPer100g":{"kcal":number|null,"proteinG":number|null,"carbG":number|null,"fatG":number|null,"fiberG":number|null},"uncertainty":"..."}. Use null for unreadable values. Never invent values or infer a meal.',imageDataUrl,context:{privacy:'single-owner',purpose:'manual-verification-only'}})});
+              const response=await authFetch('/api/minimax-live',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({consent:true,mode:'vision',task:'nutrition_label',text:'Return strict JSON only: {"name":"visible product or empty","basis":"per_100g|per_100ml|per_serving","servingGrams":number|null,"nutrients":{"kcal":number|null,"kj":number|null,"proteinG":number|null,"carbG":number|null,"fatG":number|null,"fiberG":number|null},"ambiguousColumns":boolean,"uncertainty":"..."}. Use null for unreadable values. Never invent values or infer a meal. Mark ambiguousColumns true for multiple/unclear columns.',imageDataUrl,context:{privacy:'single-owner',purpose:'manual-verification-only'}})});
               const payload=await response.json() as {error?:string;choices?:Array<{message?:{content?:unknown}}>};
               if(!response.ok)throw new Error(payload.error==='provider_not_configured'?'ספק MiniMax אינו מוגדר בשרת — התווית לא נותחה.':`ניתוח הספק נכשל (${payload.error??response.status})`);
               const content=payload.choices?.[0]?.message?.content;
@@ -350,8 +359,8 @@ function QuickAddDialog({ foods, priorityFoods = [], initialFoodId = null, templ
               if(!candidate)throw new Error('הספק לא החזיר ערכים מובנים שניתן לאמת');
               setLabelCandidate(candidate);
             },'התווית נותחה — נדרש אישור לפני שמירה',false);}}/></label>
-            {labelCandidate?<div className="preview-box"><strong>{labelCandidate.name}</strong><span><bdi className="num">{fmt(labelCandidate.nutrients.kcal)}</bdi> קל׳ · חלבון <bdi className="num">{fmt(labelCandidate.nutrients.proteinG,1)}</bdi> ג׳ · פחמימות <bdi className="num">{fmt(labelCandidate.nutrients.carbG,1)}</bdi> ג׳ · שומן <bdi className="num">{fmt(labelCandidate.nutrients.fatG,1)}</bdi> ג׳</span><small>ערכים לפי 100 ג׳ אם הם זוהו כך בתמונה. אי־ודאות: {labelCandidate.uncertainty}. אין שמירה אוטומטית.</small><button className="primary-button" type="button" disabled={saving} onClick={()=>void execute(async()=>{
-              await repo.saveCustomFood({name:labelCandidate.name,preparationState:'packaged',basis:'per-100g',nutrients:labelCandidate.nutrients,source:{id:crypto.randomUUID(),provider:'minimax-vision',license:'user-provided label image',attribution:'Owner-confirmed provider extraction',externalId:null}});
+            {labelCandidate?<div className="preview-box"><label className="field"><span>שם מוצר לעריכה</span><input className="input" value={labelCandidate.name} onChange={(event)=>setLabelCandidate({...labelCandidate,name:event.target.value})} /></label><div className="grid grid-2">{(['kcal','proteinG','carbG','fatG','fiberG'] as const).map((key)=><label className="field" key={key}><span>{key==='kcal'?'קלוריות':key==='proteinG'?'חלבון ג׳':key==='carbG'?'פחמימות ג׳':key==='fatG'?'שומן ג׳':'סיבים ג׳'} ל־100 ג׳/מ״ל</span><input className="input" inputMode="decimal" value={labelCandidate.nutrients[key]===null?'':String(labelCandidate.nutrients[key])} onChange={(event)=>setLabelCandidate({...labelCandidate,nutrients:{...labelCandidate.nutrients,[key]:nullableNumber(event.target.value)}})} /></label>)}</div><small>כל שדה ניתן לעריכה לפני שמירה. ערכים מומרים ל־100 ג׳/מ״ל רק כאשר בסיס העמודה והמנה מפורשים. בסיס מזוהה: {labelCandidate.basis}. אי־ודאות: {labelCandidate.uncertainty}. אין שמירה אוטומטית.</small><button className="primary-button" type="button" disabled={saving||!labelCandidate.name.trim()||labelCandidate.nutrients.kcal===null||Object.values(labelCandidate.nutrients).some((value)=>value!==null&&(value<0||!Number.isFinite(value)))} onClick={()=>void execute(async()=>{
+              await repo.saveCustomFood({name:labelCandidate.name.trim(),preparationState:'packaged',basis:'per-100g',nutrients:labelCandidate.nutrients,source:{id:crypto.randomUUID(),provider:'minimax-vision',license:'user-provided label image',attribution:'Owner-confirmed provider extraction',externalId:null}});
             },'המוצר מתווית נשמר כמזון מותאם לאחר אישור')}>אישור ושמירה</button></div>:null}
             <p className="card-muted">תמונת התווית נשלחת לספק רק אחרי אישור בפועל. ערכים לא קריאים נשארים null ואינם מומצאים.</p>
           </div>
@@ -361,7 +370,7 @@ function QuickAddDialog({ foods, priorityFoods = [], initialFoodId = null, templ
             <label className="field"><span>ברקוד GTIN/EAN/UPC</span><input autoFocus className="input" inputMode="numeric" value={barcode} onChange={(event)=>{setBarcode(event.target.value.replace(/\D/g,''));setRemoteCandidate(null);}} placeholder="7290000000000" /></label>
             <label className="check-row"><input type="checkbox" checked={lookupConsent} onChange={(event)=>setLookupConsent(event.target.checked)} />אני מאשר/ת שליחת הברקוד בלבד לשרת היישום לצורך חיפוש Open Food Facts</label>
             <button className="secondary-button" type="button" disabled={!lookupConsent||barcode.length<8||saving} onClick={()=>void execute(async()=>{
-              const response=await fetch(`/api/food-lookup?gtin=${encodeURIComponent(barcode)}`);
+              const response=await fetch(`/api/food-lookup?gtin=${encodeURIComponent(barcode)}&consent=true`);
               const body=await response.json() as {status?:string;candidate?:typeof remoteCandidate;error?:string};
               if(!response.ok||!body.candidate)throw new Error(body.error==='invalid_gtin'?'ברקוד לא תקין — כולל ספרת ביקורת':'לא נמצא מוצא מאומת לברקוד');
               setRemoteCandidate(body.candidate);

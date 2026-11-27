@@ -1,10 +1,14 @@
 /* Server-side food lookup proxy. Keeps third-party food network access off the client and preserves provenance. */
 export const config={runtime:'edge'};
+const WINDOW_MS=60000,MAX_REQUESTS=30;const hits=new Map<string,number[]>();
+function limited(key:string){const now=Date.now();const rows=(hits.get(key)??[]).filter(t=>now-t<WINDOW_MS);if(rows.length>=MAX_REQUESTS)return true;rows.push(now);hits.set(key,rows);return false;}
 function json(value:unknown,status=200){return new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json','cache-control':'no-store'}});}
 function validGtin(value:string){if(!/^\d+$/.test(value)||![8,12,13,14].includes(value.length)||!/[1-9]/.test(value))return false;const digits:number[]=[];for(let index=0;index<value.length;index+=1)digits.push(value.charCodeAt(index)-48);const check=digits.at(-1)??-1;const sum=digits.slice(0,-1).reverse().reduce((acc,digit,index)=>acc+digit*(index%2===0?3:1),0);return (sum+check)%10===0;}
 export default async function handler(request:Request):Promise<Response>{
  if(request.method!=='GET')return json({error:'method_not_allowed'},405);
  const url=new URL(request.url);const gtin=url.searchParams.get('gtin')??'';
+ if(url.searchParams.get('consent')!=='true')return json({error:'explicit_consent_required'},403);
+ if(limited(request.headers.get('x-forwarded-for')??'unknown'))return json({error:'rate_limited'},429);
  if(!validGtin(gtin))return json({error:'invalid_gtin'},400);
  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),8000);
  try{

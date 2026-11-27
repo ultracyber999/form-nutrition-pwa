@@ -16,6 +16,7 @@ import type {
 
 export type OutboxOperation = {
   mutationId: string;
+  localSequence: number;
   entityType: string;
   entityId: string;
   operation: 'create' | 'update' | 'delete';

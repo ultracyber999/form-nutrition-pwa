@@ -130,7 +130,7 @@ describe('deterministic live parser', () => {
     expect(parseLiveInput('20 קילו ל-6 ואז דרופ 15 קילו ל-4 7')).toMatchObject({kind:'unsupported',reason:'unassigned_number_in_drop_report'});
   });
   it('parses corrections and finish without inventing data', () => {
-    expect(parseLiveInput('רגע בסט הקודם היה 7 לא 8')).toEqual({ kind: 'correction', reps: 7, target: 'last' });
+    expect(parseLiveInput('רגע בסט הקודם היה 7 לא 8')).toEqual({ kind: 'correction', reps: 7, target: 'last', targetSetOrdinal: null });
     expect(parseLiveInput('סיימתי')).toEqual({ kind: 'finish' });
     expect(parseLiveInput('דרופ 15 עד כשל').kind).toBe('unsupported');
   });
@@ -166,4 +166,12 @@ it('rejects mixed group-level and segment-level failure granularity',async()=>{
  const mixed={...converted,exercises:[{...converted.exercises[0]!,sets:[{...converted.exercises[0]!.sets[0]!,segments:[{...converted.exercises[0]!.sets[0]!.segments[0]!,failure:true}]}]}]};
  const {canonicalWorkoutSessionSchema}=await import('@form/contracts');
  expect(canonicalWorkoutSessionSchema.safeParse(mixed).success).toBe(false);
+});
+
+it('A06 correction keeps explicit target and invalid contradictions are rejected',()=>{
+ const correction=parseLiveInput('תיקון סט 1 היה 7 לא 8');
+ expect(correction).toMatchObject({kind:'correction',reps:7,targetSetOrdinal:1});
+ expect(parseLiveInput('20 קילו 8 חזרות RIR 99').kind).toBe('unsupported');
+ expect(parseLiveInput('20 קילו 8 חזרות RIR 2 עד כשל').kind).toBe('unsupported');
+ expect(parseLiveInput('40kg x 8',{loadValue:20,loadUnit:'lb',loadBasis:'per_hand'})).toMatchObject({kind:'set',loadUnit:'kg',loadValue:40,fullReps:8});
 });

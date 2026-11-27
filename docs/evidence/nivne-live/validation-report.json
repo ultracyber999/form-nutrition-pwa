@@ -19,7 +19,7 @@
     "explicitSetCommittedOnceAfterConfirmation": {
       "revision": 2,
       "segment": {
-        "id": "3cdadf21-ae43-4561-8a07-98570eaff70e",
+        "id": "5328ef56-7e87-4655-8a55-ccde775af47f",
         "role": "primary",
         "loadValue": 20,
         "loadApproximate": false,
@@ -51,7 +51,7 @@
     "inheritedLoadLabeledAndConfirmed": {
       "revision": 3,
       "segment": {
-        "id": "0baa6296-2b82-4fad-bf61-1ad41a20e66e",
+        "id": "20dc6191-0f4b-4620-b9c2-f64156efbc28",
         "role": "primary",
         "loadValue": 20,
         "loadApproximate": false,
@@ -85,15 +85,23 @@
       "sets": 2,
       "status": "PASS"
     },
+    "outOfRangeRirRejectedBeforeProposal": {
+      "status": "PASS"
+    },
     "singleLevelUndoRestoresBeforeCorrection": {
       "reps": 7,
       "sets": 2,
       "undoCleared": true,
       "status": "PASS"
     },
+    "explicitCorrectionTargetsStableSetOrdinal": {
+      "first": 5,
+      "second": 7,
+      "status": "PASS"
+    },
     "partialRepsKeepFullAndCountedSemantics": {
       "segment": {
-        "id": "832591eb-f87b-4909-9b94-ad2cc82bb783",
+        "id": "c47ff1ee-6094-42bb-930b-f98a653937cf",
         "role": "primary",
         "loadValue": 20,
         "loadApproximate": false,
@@ -152,7 +160,7 @@
     },
     "interruptionRecoveryPersistsLocalContext": {
       "active": true,
-      "messages": 29,
+      "messages": 37,
       "sets": 5,
       "status": "PASS"
     },
@@ -212,8 +220,8 @@
     "fuel-barcode-candidate": "docs/evidence/nivne-live/fuel-barcode-candidate.png"
   },
   "summary": {
-    "total": 21,
-    "passed": 21,
+    "total": 23,
+    "passed": 23,
     "failed": 0
   }
 }

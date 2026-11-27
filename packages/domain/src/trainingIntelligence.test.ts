@@ -28,3 +28,11 @@ describe('sleep performance descriptive correlation',()=>{
   expect(result.caution).toContain('does not prove');
  });
 });
+
+it('A07 withholds comparison when multiple exercises pseudo-replicate only two independent dates',()=>{
+ const sessions=['2026-01-01','2026-01-08'].flatMap(date=>['squat','hinge','vertical_pull'].map(pattern=>session(date,pattern,8)));
+ const checkins=[{id:'22222222-2222-4222-8222-222222222222',localDate:'2026-01-08',steps:null,waterMl:null,sleepMinutes:300,trainingStatus:'strength' as const,hunger1to5:null,energy1to5:null,notes:null,createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:00Z',version:1}];
+ const result=sleepPerformanceCorrelation(checkins,sessions,{minPairs:2});
+ expect(result.status).toBe('insufficient-data');
+ expect(result.independentSessionCount).toBeLessThan(5);
+});

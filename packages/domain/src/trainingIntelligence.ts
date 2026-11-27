@@ -70,9 +70,12 @@ export function sleepPerformanceCorrelation(checkins:DailyCheckin[],sessions:Can
  }
  const minPairs=input.minPairs??5,adequate=input.adequateSleepMinutes??420;
  const caution='Descriptive correlation only; sleep does not prove recovery or causation.';
+ const byCurrentDate=new Map<string,typeof pairs>();
+ for(const pair of pairs)byCurrentDate.set(pair.currentDate,[...(byCurrentDate.get(pair.currentDate)??[]),pair]);
+ const datePairs=[...byCurrentDate.entries()].map(([currentDate,rows])=>({sleepMinutes:rows[0]?.sleepMinutes??0,repDelta:rows.reduce((sum,row)=>sum+row.repDelta,0)/rows.length,currentDate,previousDates:[...new Set(rows.map(row=>row.previousDate))]}));
  const independentSessionCount=new Set(pairs.flatMap(pair=>[pair.currentDate,pair.previousDate])).size;
- if(pairs.length<minPairs)return {status:'insufficient-data',pairCount:pairs.length,independentSessionCount,lowSleepObservationCount:0,adequateSleepObservationCount:0,lowSleepMeanRepDelta:null,adequateSleepMeanRepDelta:null,caution};
- const low=pairs.filter(p=>p.sleepMinutes<adequate),high=pairs.filter(p=>p.sleepMinutes>=adequate);
- const mean=(rows:typeof pairs)=>rows.length?rows.reduce((sum,row)=>sum+row.repDelta,0)/rows.length:null;
- return {status:'descriptive-correlation',pairCount:pairs.length,independentSessionCount,lowSleepObservationCount:low.length,adequateSleepObservationCount:high.length,lowSleepMeanRepDelta:mean(low),adequateSleepMeanRepDelta:mean(high),caution};
+ const low=datePairs.filter(p=>p.sleepMinutes<adequate),high=datePairs.filter(p=>p.sleepMinutes>=adequate);
+ if(datePairs.length<minPairs||independentSessionCount<Math.max(5,minPairs)||low.length<2||high.length<2)return {status:'insufficient-data',pairCount:datePairs.length,independentSessionCount,lowSleepObservationCount:low.length,adequateSleepObservationCount:high.length,lowSleepMeanRepDelta:null,adequateSleepMeanRepDelta:null,caution};
+ const mean=(rows:typeof datePairs)=>rows.length?rows.reduce((sum,row)=>sum+row.repDelta,0)/rows.length:null;
+ return {status:'descriptive-correlation',pairCount:datePairs.length,independentSessionCount,lowSleepObservationCount:low.length,adequateSleepObservationCount:high.length,lowSleepMeanRepDelta:mean(low),adequateSleepMeanRepDelta:mean(high),caution};
 }

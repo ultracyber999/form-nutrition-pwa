@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Goal, Profile } from '@form/contracts';
 import { deriveCarbTargetG, todayInTimeZone, validatePlanTargets } from '@form/domain';
@@ -6,6 +6,7 @@ import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, PageHeader } from '../components/common';
 import { csvEscape, downloadText, fmt, nullableNumber } from '../utils';
+import { authConfig, sendMagicLink, session, signOut } from '../lib/auth-client';
 
 export function SettingsScreen() {
   const { repo, refresh, theme, setTheme, setAnnounce, timezone } = useForm();
@@ -133,9 +134,10 @@ export function SettingsScreen() {
           <button className="primary-button" type="button" onClick={() => void createPlan()}>יצירת גרסה חדשה</button>
         </Card>
         <div className="stack">
+          <CloudAccountCard />
           <Card>
             <h2>פרטיות ומראה</h2>
-            <p className="card-muted">מצב מקומי בלבד: הנתונים נשמרים בדפדפן זה ועלולים להימחק אם הדפדפן מפנה אחסון. אין סנכרון ענן, חשבון, ברקוד, ספק חיצוני או הרשאות בריאות בגרסה זו.</p>
+            <p className="card-muted">ברירת המחדל היא מקומית בלבד. חיבור ענן אופציונלי דורש אישור מפורש, אימות בעלים ותצורת שרת; ללא התחברות נשמרת פונקציונליות מקומית מלאה.</p>
             <div className="button-row"><button className="secondary-button" type="button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>מעבר ל{theme === 'dark' ? 'בהיר' : 'כהה'}</button><button className="secondary-button" type="button" onClick={() => void exportJson()}>ייצוא JSON מלא</button><button className="secondary-button" type="button" onClick={() => exportCsv()}>CSV מפורט+מסכם</button></div>
             <p className="card-muted">PWA: ההתקנה זמינה לאחר טעינה ראשונה ב־HTTPS/localhost דרך תפריט הדפדפן או “הוסף למסך הבית”. מצב לא מקוון נבדק בגרסת build בלבד.</p>
           </Card>
@@ -158,6 +160,25 @@ export function SettingsScreen() {
       </div>
     </div>
   );
+}
+
+function CloudAccountCard(){
+  const [email,setEmail]=useState('');
+  const [status,setStatus]=useState('בודק מצב התחברות…');
+  const [signedIn,setSignedIn]=useState(false);
+  useEffect(()=>{void (async()=>{
+    const row=await session();
+    if(row?.accessToken){setSignedIn(true);setStatus(`מחובר כבעלים מאומת בשרת${row.email?`: ${row.email}`:''}`);return;}
+    const config=await authConfig();
+    setStatus(config.enabled?'לא מחובר. שליחת קישור היא אופציונלית; נתונים לא יסונכרנו בלי התחברות.':'תצורת ענן אינה זמינה בשרת זה; מצב מקומי מלא נשמר.');
+  })()},[]);
+  return <Card>
+    <h2>חשבון בעלים וענן</h2>
+    <p className="card-muted">{status}</p>
+    {signedIn?<div className="button-row"><button className="secondary-button" type="button" onClick={()=>{signOut();setSignedIn(false);setStatus('ההתחברות המקומית נוקתה; לא נמחקו נתוני אימון או תזונה.')}}>ניתוק חשבון</button></div>:
+    <div className="form-grid"><label className="field"><span>דוא״ל בעלים</span><input className="input" inputMode="email" autoComplete="email" value={email} onChange={(event)=>setEmail(event.target.value)} /></label><button className="secondary-button" type="button" disabled={!email} onClick={()=>void sendMagicLink(email).then(result=>setStatus(result.message))}>שליחת קישור התחברות</button></div>}
+    <p className="card-muted">סנכרון מוצפן-בעלות ושחזור ענן עדיין דורשים השלמה ובדיקת RLS חיה; אין כאן התחברות מדומה.</p>
+  </Card>;
 }
 
 function ProfileGoalEditor({ profile, goal, onSaved }: { profile: Profile; goal: Goal; onSaved: () => void }) {
