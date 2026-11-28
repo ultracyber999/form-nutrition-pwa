@@ -119,12 +119,10 @@ export function LiveScreen(){
    if(parsed.kind==='unsupported'&&window.confirm('הפרסר המקומי לא זיהה את הדיווח. לשלוח רק את הטקסט והקשר התרגיל המינימלי לספק MiniMax לנרמול ללא שמירה?')){
     try{
      const response=await authFetch('/api/minimax-live',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({consent:true,mode:'text',task:'normalize_workout_text',text,context:{revision:session.revision,exercise:activeExercise?{id:activeExercise.id,name:activeExercise.displayNameHe,equipment:activeExercise.equipment,loadBasis:activeExercise.loadBasis,loadUnit:activeExercise.loadUnit}:null}})});
-     const payload=await response.json() as {choices?:Array<{message?:{content?:unknown}}>};
-     const content=payload.choices?.[0]?.message?.content;
-     const match=typeof content==='string'?content.match(/\{[\s\S]*\}/):null;
-     const extracted=match?JSON.parse(match[0]) as {normalizedText?:unknown}:null;
-     if(response.ok&&typeof extracted?.normalizedText==='string'&&extracted.normalizedText.trim()){
-      const providerNormalized=parseLiveInput(extracted.normalizedText.trim(),loadContext(activeExercise));
+     const payload=await response.json() as {result?:{normalizedText?:unknown}};
+     const normalized=payload.result?.normalizedText;
+     if(response.ok&&typeof normalized==='string'&&normalized.trim()){
+      const providerNormalized=parseLiveInput(normalized.trim(),loadContext(activeExercise));
       if(providerNormalized.kind!=='unsupported')parsed=providerNormalized;
      }
     }catch{/* retain truthful local unsupported fallback */}
@@ -229,16 +227,12 @@ export function LiveScreen(){
   }catch(e){setError(e instanceof Error?e.message:'שמירת ההצעה נכשלה');refresh();}finally{setBusy(false);}
  }
 
- function parseVisionCandidate(content:string):{name:string;equipment:string;raw:string}|null{
-  const match=content.match(/\{[\s\S]*\}/);if(!match)return null;
-  try{
-   const value=JSON.parse(match[0]) as {exerciseCandidates?:unknown;exercise?:unknown;equipment?:unknown;uncertainty?:unknown};
-   const first=Array.isArray(value.exerciseCandidates)?value.exerciseCandidates[0] as {name?:unknown;equipment?:unknown}|undefined:undefined;
-   const name=typeof first?.name==='string'?first.name:typeof value.exercise==='string'?value.exercise:'';
-   const equipment=typeof first?.equipment==='string'?first.equipment:typeof value.equipment==='string'?value.equipment:'';
-   if(!name.trim())return null;
-   return {name:name.trim().slice(0,160),equipment:equipment.trim().slice(0,120),raw:content.slice(0,1000)};
-  }catch{return null;}
+ function parseVisionCandidate(value:{exerciseCandidates?:unknown}|undefined):{name:string;equipment:string}|null{
+  const first=Array.isArray(value?.exerciseCandidates)?value?.exerciseCandidates[0] as {name?:unknown;equipment?:unknown}|undefined:undefined;
+  const name=typeof first?.name==='string'?first.name:'';
+  const equipment=typeof first?.equipment==='string'?first.equipment:'';
+  if(!name.trim())return null;
+  return {name:name.trim().slice(0,160),equipment:equipment.trim().slice(0,120)};
  }
  async function attachImage(file:File|undefined){
   if(!file||busy)return;
@@ -250,11 +244,9 @@ export function LiveScreen(){
    setVisionCandidate(null);
    const dataUrl=await sanitizeImageForProvider(file);
    const response=await authFetch('/api/minimax-live',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({consent:true,mode:'vision',task:'exercise_candidate',text:'Return JSON only: {"exerciseCandidates":[{"name":"...","equipment":"...","confidence":0-1}],"uncertainty":"..."}. Identify visible equipment/exercise candidates only; never infer performed repetitions or load.',imageDataUrl:dataUrl,context:{privacy:'single-owner',purpose:'manual-verification-only'}})});
-   const payload=await response.json() as {error?:string;choices?:Array<{message?:{content?:unknown}}>};
+   const payload=await response.json() as {error?:string;result?:{exerciseCandidates?:unknown}};
    if(!response.ok)throw Error(payload.error==='provider_not_configured'?'ספק MiniMax אינו מוגדר בשרת — התמונה לא נותחה.':`ניתוח הספק נכשל (${payload.error??response.status})`);
-   const content=payload.choices?.[0]?.message?.content;
-   const text=typeof content==='string'?content:Array.isArray(content)?content.map(part=>typeof part==='object'&&part!==null&&'text' in part?(typeof (part as {text?:unknown}).text==='string'?String((part as {text?:unknown}).text):''):'').join('\n'):'';
-   const candidate=parseVisionCandidate(text);
+   const candidate=parseVisionCandidate(payload.result);
    setVisionCandidate(candidate?{name:candidate.name,equipment:candidate.equipment}:null);
    const next=pushMessages(live,message('user',`צורפה תמונה לאימות ידני: ${file.name}`),message('assistant',candidate?`זיהוי ספק לא מאומת: ${candidate.name}${candidate.equipment?` · ${candidate.equipment}`:''}. נדרש אישור ידני לפני בחירת התרגיל; לא זוהו חזרות או משקל.`:'הספק לא החזיר מועמד מובנה שניתן לאמת. לא נשמר דבר.'));
    await persistLive(next);

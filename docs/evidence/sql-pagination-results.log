@@ -1,0 +1,58 @@
+SET
+ batch_0_applied 
+-----------------
+             100
+(1 row)
+
+ batch_1_applied 
+-----------------
+             100
+(1 row)
+
+ batch_2_applied 
+-----------------
+             100
+(1 row)
+
+ batch_3_applied 
+-----------------
+             100
+(1 row)
+
+ batch_4_applied 
+-----------------
+             100
+(1 row)
+
+ batch_5_applied 
+-----------------
+             100
+(1 row)
+
+ total_rows | min_seq | max_seq 
+------------+---------+---------
+        600 |       9 |     608
+(1 row)
+
+ sequence_gaps 
+---------------
+             0
+(1 row)
+
+ entity_id | version | change_sequence 
+-----------+---------+-----------------
+ page-0599 |       1 |             608
+ page-0598 |       1 |             607
+ page-0597 |       1 |             606
+(3 rows)
+
+ entity_type | entity_id | action  | remote_version | base_version | local_mutation_id 
+-------------+-----------+---------+----------------+--------------+-------------------
+ foodEntry   | page-0000 | applied |              2 |            1 | delete-page-0
+(1 row)
+
+ entity_id | version | tombstone 
+-----------+---------+-----------
+ page-0000 |       2 | t
+(1 row)
+

@@ -26,15 +26,15 @@ export async function session():Promise<StoredSession|null>{
  if(row.expiresAt>Date.now()+30_000){
   if(!row.userId){
    const config=await authConfig();
-   if(config.enabled&&config.supabaseUrl&&config.anonKey){
-    try{const response=await fetch(`${config.supabaseUrl}/auth/v1/user`,{headers:{apikey:config.anonKey,authorization:`Bearer ${row.accessToken}`}});if(response.ok){const user=await response.json() as {id?:string;email?:string};if(user.id){const next={...row,userId:user.id,email:user.email??row.email};storeSession(next);return next;}}}catch{return null;}
+   if(config.enabled){
+    try{const response=await fetch(`/api/supabase-auth?path=user`,{headers:{authorization:`Bearer ${row.accessToken}`}});if(response.ok){const user=await response.json() as {id?:string;email?:string};if(user.id){const next={...row,userId:user.id,email:user.email??row.email};storeSession(next);return next;}}}catch{return null;}
    }
   }
   return row;
  }
- const config=await authConfig();if(!config.enabled||!config.supabaseUrl||!config.anonKey||!row.refreshToken)return row.accessToken?row:null;
+ const config=await authConfig();if(!config.enabled||!row.refreshToken)return row.accessToken?row:null;
  try{
-  const response=await fetch(`${config.supabaseUrl}/auth/v1/token?grant_type=refresh_token`,{method:'POST',headers:{apikey:config.anonKey,'content-type':'application/json'},body:JSON.stringify({refresh_token:row.refreshToken})});
+  const response=await fetch(`/api/supabase-auth?path=token`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({refresh_token:row.refreshToken})});
   if(!response.ok)return null;
   const payload=await response.json() as {access_token?:string;refresh_token?:string;expires_in?:number;user?:{id?:string;email?:string}};
   if(!payload.access_token)return null;
@@ -47,17 +47,21 @@ export async function authorizationHeader():Promise<Record<string,string>>{
 }
 export async function sendMagicLink(email:string):Promise<{ok:boolean;message:string}>{
  const config=await authConfig();
- if(!config.enabled||!config.supabaseUrl||!config.anonKey)return{ok:false,message:'התחברות ענן אינה מוגדרת בשרת; המצב המקומי נשאר פעיל'};
+ if(!config.enabled)return{ok:false,message:'התחברות ענן אינה מוגדרת בשרת; המצב המקומי נשאר פעיל'};
  const emailValid=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
  if(!emailValid)return{ok:false,message:'כתובת דוא״ל אינה תקינה'};
  try{
   const redirect=encodeURIComponent(window.location.origin+window.location.pathname);
-  const response=await fetch(`${config.supabaseUrl}/auth/v1/magiclink?redirect_to=${redirect}`,{method:'POST',headers:{apikey:config.anonKey,'content-type':'application/json'},body:JSON.stringify({email})});
+  const response=await fetch(`/api/supabase-auth?path=magiclink&redirect_to=${redirect}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email})});
   return response.ok?{ok:true,message:'נשלח קישור התחברות לדוא״ל אם החשבון קיים'}:{ok:false,message:'שליחת קישור ההתחברות נכשלה'};
  }catch{return{ok:false,message:'שליחת קישור ההתחברות נכשלה'};}
 }
-export function signOut(){
- storeSession(null);
+export async function signOut():Promise<void>{
+ const row=readStored();
+ try{
+  if(row?.accessToken)await fetch('/api/supabase-auth?path=logout',{method:'POST',headers:{authorization:`Bearer ${row.accessToken}`,'content-type':'application/json'},body:'{}'});
+ }catch{/* local session is still cleared below; revocation failure is not hidden from sync because the token is removed */}
+ finally{storeSession(null);}
 }
 export async function authFetch(input:string,init:RequestInit={}){
  const auth=await authorizationHeader();

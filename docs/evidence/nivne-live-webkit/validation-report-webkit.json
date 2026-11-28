@@ -19,7 +19,7 @@
     "explicitSetCommittedOnceAfterConfirmation": {
       "revision": 2,
       "segment": {
-        "id": "d86ee6af-2fc9-45fd-bc2e-ba283865ff89",
+        "id": "ba18b972-3599-4c75-ba04-bfb9c41e33da",
         "role": "primary",
         "loadValue": 20,
         "loadApproximate": false,
@@ -51,7 +51,7 @@
     "inheritedLoadLabeledAndConfirmed": {
       "revision": 3,
       "segment": {
-        "id": "82c62aeb-8c4f-4ca9-b14e-3f3bdae9d36d",
+        "id": "eba3fcd3-4f22-4231-b7ed-6e2ec0257015",
         "role": "primary",
         "loadValue": 20,
         "loadApproximate": false,
@@ -101,7 +101,7 @@
     },
     "partialRepsKeepFullAndCountedSemantics": {
       "segment": {
-        "id": "2865ce62-0250-4c63-8d79-4a1e72bbc866",
+        "id": "2dc86b0c-bc8d-4a16-a464-46125039a20b",
         "role": "primary",
         "loadValue": 20,
         "loadApproximate": false,
@@ -204,12 +204,12 @@
       "mealDraftVisible": true,
       "data": [
         {
-          "quantity": 180,
-          "kcal": 297
-        },
-        {
           "quantity": 90,
           "kcal": 148.5
+        },
+        {
+          "quantity": 180,
+          "kcal": 297
         }
       ],
       "status": "PASS"

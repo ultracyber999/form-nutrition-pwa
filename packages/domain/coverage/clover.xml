@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<coverage generated="1795747458928" clover="3.2.0">
-  <project timestamp="1795747458928" name="All files">
+<coverage generated="1795905736489" clover="3.2.0">
+  <project timestamp="1795905736489" name="All files">
     <metrics statements="1190" coveredstatements="1090" conditionals="903" coveredconditionals="776" methods="119" coveredmethods="114" elements="2212" coveredelements="1980" complexity="0" loc="1190" ncloc="1190" packages="1" files="16" classes="16"/>
     <file name="analytics.ts" path="/home/ubuntu/repos/form/packages/domain/src/analytics.ts">
       <metrics statements="74" coveredstatements="74" conditionals="55" coveredconditionals="52" methods="9" coveredmethods="9"/>

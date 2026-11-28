@@ -1,0 +1,177 @@
+You are now connected to database "nivne" as user "tester".
+set app.user_id='11111111-1111-4111-8111-111111111111';
+SET
+select 'b01_insert_initial' as phase;
+       phase        
+--------------------
+ b01_insert_initial
+(1 row)
+
+select * from public.nivne_apply_sync_operations('[{"entityType":"foodEntry","entityId":"b01b-entry","baseVersion":0,"schemaVersion":1,"operation":"create","payload":{"id":"b01b-entry","v":1},"mutationId":"b01b-m1"}]'::jsonb);
+ entity_type | entity_id  | action  | remote_version | base_version | local_mutation_id 
+-------------+------------+---------+----------------+--------------+-------------------
+ foodEntry   | b01b-entry | applied |              1 |            0 | b01b-m1
+(1 row)
+
+select entity_id,version,change_sequence,deleted_at is null as active from public.nivne_entities where entity_id='b01b-entry';
+ entity_id  | version | change_sequence | active 
+------------+---------+-----------------+--------
+ b01b-entry |       1 |               2 | t
+(1 row)
+
+select 'b01_client_pulls_through_insert_cursor' as phase;
+                 phase                  
+----------------------------------------
+ b01_client_pulls_through_insert_cursor
+(1 row)
+
+select change_sequence as pulled_insert_cursor from public.nivne_entities where entity_id='b01b-entry';
+ pulled_insert_cursor 
+----------------------
+                    2
+(1 row)
+
+select 'b01_update_exact_base_advances_sequence' as phase;
+                  phase                  
+-----------------------------------------
+ b01_update_exact_base_advances_sequence
+(1 row)
+
+select * from public.nivne_apply_sync_operations('[{"entityType":"foodEntry","entityId":"b01b-entry","baseVersion":1,"schemaVersion":1,"operation":"update","payload":{"id":"b01b-entry","v":2},"mutationId":"b01b-m2"}]'::jsonb);
+ entity_type | entity_id  | action  | remote_version | base_version | local_mutation_id 
+-------------+------------+---------+----------------+--------------+-------------------
+ foodEntry   | b01b-entry | applied |              2 |            1 | b01b-m2
+(1 row)
+
+select version,change_sequence from public.nivne_entities where entity_id='b01b-entry';
+ version | change_sequence 
+---------+-----------------
+       2 |               3
+(1 row)
+
+select 'b01_client_beyond_insert_cursor_sees_update' as phase;
+                    phase                    
+---------------------------------------------
+ b01_client_beyond_insert_cursor_sees_update
+(1 row)
+
+select count(*) as rows_after_insert_cursor from public.nivne_entities where owner_id=auth.uid() and change_sequence > (select change_sequence-1 from public.nivne_entities where entity_id='b01b-entry') and entity_id='b01b-entry';
+ rows_after_insert_cursor 
+--------------------------
+                        1
+(1 row)
+
+select 'b01_delete_advances_sequence_and_preserves_tombstone' as phase;
+                        phase                         
+------------------------------------------------------
+ b01_delete_advances_sequence_and_preserves_tombstone
+(1 row)
+
+select * from public.nivne_apply_sync_operations('[{"entityType":"foodEntry","entityId":"b01b-entry","baseVersion":2,"schemaVersion":1,"operation":"delete","payload":{"id":"b01b-entry","v":2},"deletedAt":"2026-11-29T00:00:00Z","mutationId":"b01b-m3"}]'::jsonb);
+ entity_type | entity_id  | action  | remote_version | base_version | local_mutation_id 
+-------------+------------+---------+----------------+--------------+-------------------
+ foodEntry   | b01b-entry | applied |              3 |            2 | b01b-m3
+(1 row)
+
+select version,change_sequence,deleted_at is not null as tombstone from public.nivne_entities where entity_id='b01b-entry';
+ version | change_sequence | tombstone 
+---------+-----------------+-----------
+       3 |               4 | t
+(1 row)
+
+select 'b01_restore_advances_sequence_again' as phase;
+                phase                
+-------------------------------------
+ b01_restore_advances_sequence_again
+(1 row)
+
+select * from public.nivne_apply_sync_operations('[{"entityType":"foodEntry","entityId":"b01b-entry","baseVersion":3,"schemaVersion":1,"operation":"update","payload":{"id":"b01b-entry","v":3},"mutationId":"b01b-m4"}]'::jsonb);
+ entity_type | entity_id  | action  | remote_version | base_version | local_mutation_id 
+-------------+------------+---------+----------------+--------------+-------------------
+ foodEntry   | b01b-entry | applied |              4 |            3 | b01b-m4
+(1 row)
+
+select version,change_sequence,deleted_at is null as restored_active from public.nivne_entities where entity_id='b01b-entry';
+ version | change_sequence | restored_active 
+---------+-----------------+-----------------
+       4 |               5 | t
+(1 row)
+
+select 'b01_sequence_strictly_increased_each_logical_change' as phase;
+                        phase                        
+-----------------------------------------------------
+ b01_sequence_strictly_increased_each_logical_change
+(1 row)
+
+select count(*) as logical_rows,max(change_sequence)-min(change_sequence)>=3 as sequence_advanced from public.nivne_entities where entity_id='b01b-entry';
+ logical_rows | sequence_advanced 
+--------------+-------------------
+            1 | f
+(1 row)
+
+select 'b01_rollback_leaves_no_partial_row_or_receipt' as phase;
+                     phase                     
+-----------------------------------------------
+ b01_rollback_leaves_no_partial_row_or_receipt
+(1 row)
+
+begin;
+BEGIN
+select * from public.nivne_apply_sync_operations('[{"entityType":"foodEntry","entityId":"b01b-rollback","baseVersion":0,"schemaVersion":1,"operation":"create","payload":{"id":"b01b-rollback"},"mutationId":"b01b-rb"}]'::jsonb);
+ entity_type |   entity_id   | action  | remote_version | base_version | local_mutation_id 
+-------------+---------------+---------+----------------+--------------+-------------------
+ foodEntry   | b01b-rollback | applied |              1 |            0 | b01b-rb
+(1 row)
+
+rollback;
+ROLLBACK
+select count(*) as rollback_rows from public.nivne_entities where entity_id='b01b-rollback';
+ rollback_rows 
+---------------
+             0
+(1 row)
+
+select count(*) as rollback_receipts from public.nivne_sync_receipts where mutation_id='b01b-rb';
+ rollback_receipts 
+-------------------
+                 0
+(1 row)
+
+select 'b01_duplicate_cursors' as phase;
+         phase         
+-----------------------
+ b01_duplicate_cursors
+(1 row)
+
+select count(*) as duplicate_owner_sequences from (select owner_id,change_sequence from public.nivne_entities group by owner_id,change_sequence having count(*)>1) duplicates;
+ duplicate_owner_sequences 
+---------------------------
+                         0
+(1 row)
+
+select 'b08_fixed_quota_policy' as phase;
+         phase          
+------------------------
+ b08_fixed_quota_policy
+(1 row)
+
+select public.nivne_consume_task_quota('minimax') as minimax_quota_used;
+ minimax_quota_used 
+--------------------
+                  1
+(1 row)
+
+select public.nivne_consume_task_quota('attacker-controlled') as rejected_arbitrary_task;
+ERROR:  quota_task_not_allowed
+CONTEXT:  PL/pgSQL function nivne_consume_task_quota(text) line 8 at RAISE
+select 'b08_caller_controlled_legacy_quota_function_removed' as phase;
+                        phase                        
+-----------------------------------------------------
+ b08_caller_controlled_legacy_quota_function_removed
+(1 row)
+
+select public.nivne_consume_api_quota('attacker',999999);
+ERROR:  function public.nivne_consume_api_quota(unknown, integer) does not exist
+LINE 1: select public.nivne_consume_api_quota('attacker',999999);
+               ^
+HINT:  No function matches the given name and argument types. You might need to add explicit type casts.

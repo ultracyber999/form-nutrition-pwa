@@ -1,4 +1,3 @@
-function zLooseObject(){return {safeParse:(value:unknown)=>({success:Boolean(value&&typeof value==='object'&&!Array.isArray(value)&&(value as {id?:unknown}).id),data:value})};}
 import { FoodSearchIndex } from './food-search';
 import type {
   CoachReview,
@@ -23,7 +22,7 @@ import type {
   WorkoutTemplate,
   WorkoutTemplateExercise
 } from '@form/contracts';
-import { historyArchiveSchema, localIdentitySchema, workoutsSchema, workoutSessionSchema, workoutTemplateSchema, exportBundleSchema, foodEntrySchema, measurementSchema, dailyCheckinSchema, nutritionPlanSchema, profileSchema, goalSchema, foodVersionSchema, mealTemplateSchema, recipeSchema, coachReviewSchema, canonicalWorkoutStoreSchema, canonicalWorkoutSessionSchema, liveStateSchema } from '@form/contracts';
+import { historyArchiveSchema, localIdentitySchema, workoutsSchema, workoutSessionSchema, workoutTemplateSchema, exportBundleSchema, foodEntrySchema, measurementSchema, dailyCheckinSchema, diaryDaySchema, nutritionPlanSchema, profileSchema, goalSchema, foodVersionSchema, mealTemplateSchema, recipeSchema, coachReviewSchema, canonicalWorkoutStoreSchema, canonicalWorkoutSessionSchema, liveStateSchema } from '@form/contracts';
 import { calculateConsumed, compareDates, deriveCarbTargetG, todayInTimeZone, validatePlanTargets, canonicalFromLegacyWorkout, canonicalFromArchiveSession, legacyFromCanonicalWorkout } from '@form/domain';
 import { builtinFoods } from '@form/test-data';
 import type { Table } from 'dexie';
@@ -75,6 +74,11 @@ export type ImportPreview = {
 async function inTransaction<T>(db: FormDatabase, tables: Table[], work: () => Promise<T>): Promise<T> {
   const scoped=[...new Set([...tables,db.meta,db.outbox])];
   return db.transaction('rw', scoped, work);
+}
+
+async function sha256Text(text:string):Promise<string>{
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+ return [...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,'0')).join('');
 }
 
 
@@ -134,12 +138,14 @@ export class FormRepository {
     const current=typeof row?.value==='number'&&Number.isSafeInteger(row.value)&&row.value>=0?row.value:0;
     const localSequence=current+1;
     await this.db.meta.put({key,value:localSequence});
+    const serverRevision=await this.serverRevision(operation.entityType,operation.entityId);
     await this.db.outbox.add({
       mutationId: newUuid(),
       localSequence,
       createdAt: this.now(),
       sentAt: null,
-      ...operation
+      ...operation,
+      baseVersion: serverRevision
     });
   }
 
@@ -237,44 +243,62 @@ export class FormRepository {
 
   async activateCatalogPackage(jsonl:string,packageId:string):Promise<{activated:number;quarantined:number;rollbackKey:string}> {
     if(!/^[\w.-]{1,80}$/.test(packageId))throw new RepositoryError('invalid-catalog-package','Catalog package id is invalid');
+    if(jsonl.length>100_000_000)throw new RepositoryError('catalog-package-too-large','Catalog package exceeds the bounded import size');
     const rows=jsonl.split(/\n/).filter(Boolean).map((line,index)=>{
       try{return {index,row:JSON.parse(line) as unknown,error:null as string|null};}catch{return {index,row:null,error:'malformed_json'};}
     });
-    const valid:FoodVersion[]=[];const quarantine:Array<Record<string,unknown>>=[];const seen=new Set<string>();
+    if(rows.length>100_000)throw new RepositoryError('catalog-package-too-large','Catalog package exceeds 100000 rows');
+    const valid:FoodVersion[]=[];const quarantine:Array<Record<string,unknown>>=[];const seen=new Set<string>();const seenIds=new Set<string>();
     for(const item of rows){
       const parsed=foodVersionSchema.safeParse(item.row);
       if(!parsed.success){quarantine.push({index:item.index,error:item.error??'schema_invalid'});continue;}
       const food=parsed.data;
       const duplicateKey=[food.source.provider,food.source.externalId??'',food.name.toLocaleLowerCase('he-IL'),food.brand??''].join('|');
-      if(seen.has(duplicateKey))quarantine.push({index:item.index,id:food.id,error:'duplicate_in_package'});
-      else{seen.add(duplicateKey);valid.push(food);}
+      if(seenIds.has(food.id))quarantine.push({index:item.index,id:food.id,error:'duplicate_id_in_package'});
+      else if(seen.has(duplicateKey))quarantine.push({index:item.index,id:food.id,error:'duplicate_in_package'});
+      else{seen.add(duplicateKey);seenIds.add(food.id);valid.push(food);}
     }
     if(valid.length===0)throw new RepositoryError('empty-catalog-package','Catalog package contains no valid food rows');
     const provider=valid[0]?.source.provider;
     if(!provider||valid.some((row)=>row.source.provider!==provider))throw new RepositoryError('mixed-provider-package','Catalog package must contain one provider per activation');
+    if(!['synthetic','usda-fdc','builtin-generic'].includes(provider))throw new RepositoryError('provider-not-catalog-managed','User-created, vision-derived or immutable legacy provider rows cannot be replaced by catalog activation');
     const rollbackKey=`catalog-rollback-${provider}-v1`;
-    await inTransaction(this.db,[this.db.foodVersions,this.db.meta],async()=>{
+    const packageHash=await sha256Text(jsonl);
+    await inTransaction(this.db,[this.db.foodVersions,this.db.foodEntries,this.db.meta],async()=>{
       const existing=(await this.db.foodVersions.toArray()).filter((row)=>row.source.provider===provider);
-      await this.db.meta.put({key:rollbackKey,value:{packageId,createdAt:this.now(),rows:existing}});
-      for(const row of existing)await this.db.foodVersions.delete(row.id);
+      const existingParsed=existing.map((row)=>foodVersionSchema.parse(row));
+      await this.db.meta.put({key:rollbackKey,value:{packageId,packageHash,createdAt:this.now(),rows:existingParsed}});
+      const referenced=new Set((await this.db.foodEntries.toArray()).map((row)=>row.foodVersionId).filter((id):id is string=>typeof id==='string'));
+      for(const row of existing)if(!referenced.has(row.id))await this.db.foodVersions.delete(row.id);
       await this.db.foodVersions.bulkAdd(valid);
-      await this.db.meta.put({key:`catalog-active-${provider}`,value:{packageId,activatedAt:this.now(),rowCount:valid.length,quarantined:quarantine.length}});
+      const nullNutrientCount=valid.reduce((sum,row)=>sum+Object.values(row.nutrients).filter((value)=>value===null).length,0);
+      await this.db.meta.put({key:`catalog-active-${provider}`,value:{packageId,packageHash,activatedAt:this.now(),rowCount:valid.length,quarantined:quarantine.length,nullNutrientCount,sourceVersions:[...new Set(valid.map((row)=>row.sourceVersion??null))].slice(0,20),status:'active'}});
+      await this.db.meta.put({key:`catalog-quarantine-${provider}-${packageId}`,value:{packageId,createdAt:this.now(),rows:quarantine.slice(0,1000),total:quarantine.length}});
     });
     this.foodSearchIndex=null;this.allFoodsCache=null;
     return {activated:valid.length,quarantined:quarantine.length,rollbackKey};
   }
 
   async rollbackCatalogPackage(provider:string):Promise<{restored:number}> {
-    const rollback=(await this.db.meta.get(`catalog-rollback-${provider}-v1`))?.value as {rows?:unknown}|undefined;
-    const rows=Array.isArray(rollback?.rows)?rollback.rows.map((row)=>foodVersionSchema.parse(row)):[];
+    let restored=0;
     await inTransaction(this.db,[this.db.foodVersions,this.db.meta],async()=>{
+      const rollback=(await this.db.meta.get(`catalog-rollback-${provider}-v1`))?.value as {packageId?:unknown;createdAt?:unknown;rows?:unknown}|undefined;
+      if(!rollback||typeof rollback.packageId!=='string'||typeof rollback.createdAt!=='string'||!Array.isArray(rollback.rows))throw new RepositoryError('catalog-rollback-snapshot-missing','A valid catalog rollback snapshot is required; provider rows were not deleted');
+      const parsedRows:FoodVersion[]=[];
+      for(const row of rollback.rows){
+        const parsed=foodVersionSchema.safeParse(row);
+        if(!parsed.success)throw new RepositoryError('catalog-rollback-snapshot-corrupt','Catalog rollback snapshot is corrupt; provider rows were not deleted');
+        parsedRows.push(parsed.data);
+      }
+      const active=(await this.db.meta.get(`catalog-active-${provider}`))?.value as Record<string,unknown>|undefined;
       const current=(await this.db.foodVersions.toArray()).filter((row)=>row.source.provider===provider);
       for(const row of current)await this.db.foodVersions.delete(row.id);
-      if(rows.length)await this.db.foodVersions.bulkAdd(rows);
-      await this.db.meta.delete(`catalog-active-${provider}`);
+      if(parsedRows.length)await this.db.foodVersions.bulkAdd(parsedRows);
+      restored=parsedRows.length;
+      await this.db.meta.put({key:`catalog-active-${provider}`,value:{...(active??{}),status:'rolled-back',rolledBackAt:this.now(),restoredRows:restored,rollbackPackageId:rollback.packageId}});
     });
     this.foodSearchIndex=null;this.allFoodsCache=null;
-    return {restored:rows.length};
+    return {restored};
   }
 
   async saveCustomFood(input: {
@@ -1217,26 +1241,68 @@ export class FormRepository {
   }
 
 
+  async ensureSyncAccountBinding(accountId: string): Promise<{accountId:string;generation:string}> {
+    if(!/^[0-9a-fA-F-]{36}$/.test(accountId))throw new RepositoryError('invalid-account','Sync account identity is invalid');
+    return inTransaction(this.db,[this.db.meta],async()=>{
+      const accountKey='nivne-sync-owner-account-v1',generationKey='nivne-sync-owner-generation-v1';
+      const existing=await this.db.meta.get(accountKey);
+      if(existing&&existing.value!==accountId)throw new RepositoryError('account-switch-requires-explicit-reset','Local data is bound to a different sync account; no data was mixed');
+      if(!existing)await this.db.meta.put({key:accountKey,value:accountId});
+      const generationRow=await this.db.meta.get(generationKey);
+      if(typeof generationRow?.value==='string'&&generationRow.value.length>=8)return{accountId,generation:generationRow.value};
+      const generation=newUuid();
+      await this.db.meta.put({key:generationKey,value:generation});
+      return{accountId,generation};
+    });
+  }
+
+  private async assertSyncAccountBinding(binding:{accountId:string;generation:string}|undefined,accountId:string):Promise<void>{
+    if(!binding)return;
+    const account=(await this.db.meta.get('nivne-sync-owner-account-v1'))?.value;
+    const generation=(await this.db.meta.get('nivne-sync-owner-generation-v1'))?.value;
+    if(account!==binding.accountId||account!==accountId)throw new RepositoryError('account-switch-requires-explicit-reset','Local data is bound to a different sync account; no data was mixed');
+    if(generation!==binding.generation)throw new RepositoryError('sync-generation-changed','Sync account generation changed during synchronization; acknowledgement was discarded');
+  }
+
+  private async serverRevision(entityType:string,entityId:string):Promise<number>{
+    const row=await this.db.meta.get(`nivne-sync-server-version-${entityType}:${entityId}`);
+    return typeof row?.value==='number'&&Number.isSafeInteger(row.value)&&row.value>0?row.value:0;
+  }
+
   async getSyncCursor(accountId: string): Promise<string> {
     const row=await this.db.meta.get(`nivne-sync-pull-cursor-${accountId}`);
     return typeof row?.value==='string'&&/^\d+$/.test(row.value)?row.value:'0';
   }
 
   async resetSyncAccountIsolation(): Promise<void> {
-    await inTransaction(this.db,[this.db.meta],async()=>{
+    const tables=[...allEntityTables.map((name)=>this.db.table(name)),this.db.outbox,this.db.meta];
+    await inTransaction(this.db,tables,async()=>{
+      let rows=await this.db.outbox.count();
+      for(const table of allEntityTables.map((name)=>this.db.table(name)))rows+=await table.count();
+      const canonical=await this.db.meta.get('nivne-canonical-workouts-v1');
+      const live=await this.db.meta.get('nivne-live-state-v1');
+      if(rows>0||canonical||live)throw new RepositoryError('reset-requires-empty-local-data','Sync account binding cannot be reset while local data or pending operations exist');
       const keys=(await this.db.meta.toArray()).map((row)=>row.key).filter((key)=>key.startsWith('nivne-sync-'));
       for(const key of keys)await this.db.meta.delete(key);
     });
   }
 
-  async listPendingSyncOperations(): Promise<OutboxOperation[]> {
+  async listPendingSyncOperations(binding?:{accountId:string;generation:string}): Promise<OutboxOperation[]> {
+    if(binding)await this.assertSyncAccountBinding(binding,binding.accountId);
     return (await this.db.outbox.orderBy('localSequence').toArray()).filter((row) => row.sentAt === null).sort((a, b) => a.localSequence - b.localSequence);
   }
 
-  async markSyncOperationSent(mutationId: string): Promise<void> {
-    await inTransaction(this.db, [this.db.outbox], async () => {
+  async markSyncOperationSent(mutationId: string, binding:{accountId:string;generation:string}, acknowledgement:{action:string;remoteVersion:number|null}): Promise<void> {
+    if(!['applied','no-op','duplicate'].includes(acknowledgement.action))throw new RepositoryError('invalid-sync-acknowledgement','Only applied, duplicate or no-op receipts may acknowledge a mutation');
+    if(!Number.isSafeInteger(acknowledgement.remoteVersion)||(acknowledgement.remoteVersion??0)<1)throw new RepositoryError('invalid-sync-acknowledgement','Synchronization receipt did not include a positive server revision');
+    await inTransaction(this.db, [this.db.outbox,this.db.meta], async () => {
+      await this.assertSyncAccountBinding(binding,binding.accountId);
       const row = await this.db.outbox.get(mutationId);
-      if (row) await this.db.outbox.put({ ...row, sentAt: this.now() });
+      if(!row||row.sentAt!==null)throw new RepositoryError('sync-acknowledgement-mismatch','Synchronization receipt does not match a pending local mutation');
+      await this.db.outbox.put({ ...row, sentAt: this.now() });
+      await this.db.meta.put({key:`nivne-sync-server-version-${row.entityType}:${row.entityId}`,value:acknowledgement.remoteVersion});
+      const next=(await this.db.outbox.toArray()).filter((item)=>item.sentAt===null&&item.entityType===row.entityType&&item.entityId===row.entityId).sort((a,b)=>a.localSequence-b.localSequence)[0];
+      if(next)await this.db.outbox.put({...next,baseVersion:acknowledgement.remoteVersion??next.baseVersion});
     });
   }
 
@@ -1245,15 +1311,106 @@ export class FormRepository {
     return Array.isArray(rows)?rows.filter((row):row is Record<string,unknown>=>Boolean(row&&typeof row==='object'&&!Array.isArray(row)&&(row as {resolvedAt?:unknown}).resolvedAt===undefined)):[];
   }
 
+  private validatePulledRows(rows: Array<{entity_type:string;entity_id:string;version:number;schema_version:number;payload:unknown;deleted_at:string|null;change_sequence:number}>): Array<{entity_type:string;entity_id:string;version:number;schema_version:number;payload:unknown;deleted_at:string|null;change_sequence:number}> {
+    const allowed=new Set(['profile','goal','nutritionPlan','foodVersion','foodEntry','diaryDay','measurement','dailyCheckin','mealTemplate','workoutTemplate','recipe','coachReview','canonicalWorkout','liveState']);
+    const invalid=rows.some((row)=>
+      typeof row?.entity_type!=='string'||!allowed.has(row.entity_type)||
+      typeof row.entity_id!=='string'||row.entity_id.length<1||row.entity_id.length>120||
+      !Number.isSafeInteger(row.version)||row.version<1||
+      row.schema_version!==1||
+      !Number.isSafeInteger(row.change_sequence)||row.change_sequence<0||
+      (row.deleted_at!==null&&(typeof row.deleted_at!=='string'||Number.isNaN(Date.parse(row.deleted_at))))||
+      row.payload===undefined
+    );
+    if(invalid)throw new RepositoryError('invalid-sync-page','Pulled sync rows are malformed');
+    return [...rows].sort((a,b)=>a.change_sequence-b.change_sequence);
+  }
+
+  private async applyPulledRowsInTransaction(rows: Array<{entity_type:string;entity_id:string;version:number;schema_version:number;payload:unknown;deleted_at:string|null;change_sequence:number}>, accountId:string, options:{advanceCursor:boolean;binding?:{accountId:string;generation:string}|undefined}): Promise<{applied:number;conflicts:number;cursor:string}> {
+    const ordered=this.validatePulledRows(rows);
+    const accountKey='nivne-sync-owner-account-v1',generationKey='nivne-sync-owner-generation-v1';
+    const existingAccount=await this.db.meta.get(accountKey);
+    if(existingAccount&&existingAccount.value!==accountId)throw new RepositoryError('account-switch-requires-explicit-reset','Pulled data belongs to a different account; local data was not mixed');
+    if(!existingAccount)await this.db.meta.put({key:accountKey,value:accountId});
+    const generationRow=await this.db.meta.get(generationKey);
+    if(options.binding){
+      if(options.binding.accountId!==accountId||generationRow?.value!==options.binding.generation)throw new RepositoryError('sync-generation-changed','Sync account generation changed during pull; page was not applied');
+    }else if(typeof generationRow?.value!=='string')await this.db.meta.put({key:generationKey,value:newUuid()});
+    let applied=0,conflicts=0;
+    const schemas:Record<string,{safeParse:(value:unknown)=>{success:boolean;data?:unknown}}>={
+      profile:profileSchema,goal:goalSchema,nutritionPlan:nutritionPlanSchema,foodVersion:foodVersionSchema,foodEntry:foodEntrySchema,diaryDay:diaryDaySchema,measurement:measurementSchema,dailyCheckin:dailyCheckinSchema,mealTemplate:mealTemplateSchema,workoutTemplate:workoutTemplateSchema,recipe:recipeSchema,coachReview:coachReviewSchema
+    };
+    const tableNames:Record<string,string>={profile:'profiles',goal:'goals',nutritionPlan:'nutritionPlans',foodVersion:'foodVersions',foodEntry:'foodEntries',diaryDay:'diaryDays',measurement:'measurements',dailyCheckin:'dailyCheckins',mealTemplate:'mealTemplates',workoutTemplate:'workoutTemplates',recipe:'recipes',coachReview:'coachReviews'};
+    const pending=await this.db.outbox.toArray();
+    const pendingKeys=new Set(pending.filter((row)=>row.sentAt===null).map((row)=>`${row.entityType}:${row.entityId}`));
+    const conflictRows=(await this.db.meta.get('nivne-sync-local-conflicts-v1'))?.value;
+    const conflictList=(Array.isArray(conflictRows)?conflictRows:[]) as Array<Record<string,unknown>>;
+    for(const row of ordered){
+      const key=`${row.entity_type}:${row.entity_id}`;
+      if(pendingKeys.has(key)){
+        conflicts+=1;
+        if(!conflictList.some((item)=>typeof item==='object'&&item!==null&&(item as {key?:unknown}).key===key&&(item as {remoteVersion?:unknown}).remoteVersion===row.version))conflictList.push({key,entityType:row.entity_type,entityId:row.entity_id,remoteVersion:row.version,remotePayload:row.payload,deletedAt:row.deleted_at,changeSequence:row.change_sequence,createdAt:this.now()});
+        continue;
+      }
+      if(row.deleted_at!==null){
+        if(row.entity_type==='canonicalWorkout'){
+          const store=await this.readCanonicalStore();
+          await this.db.meta.put({key:'nivne-canonical-workouts-v1',value:{...store,sessions:store.sessions.filter((session)=>session.id!==row.entity_id)}});
+        }else if(row.entity_type==='liveState'){
+          await this.db.meta.delete('nivne-live-state-v1');
+        }else{
+          const tableName=tableNames[row.entity_type];if(tableName)await this.db.table(tableName).delete(row.entity_id);
+        }
+        applied+=1;continue;
+      }
+      if(row.entity_type==='canonicalWorkout'){
+        const parsed=canonicalWorkoutSessionSchema.safeParse(row.payload);if(!parsed.success)throw new RepositoryError('invalid-pulled-entity',`Invalid canonicalWorkout ${row.entity_id}`);
+        if(parsed.data.id!==row.entity_id)throw new RepositoryError('invalid-pulled-entity','Canonical workout envelope id does not match payload id');
+        const store=await this.readCanonicalStore();
+        const index=store.sessions.findIndex((session)=>session.id===parsed.data.id);
+        const existing=index>=0?store.sessions[index]:undefined;
+        if(existing&&existing.revision>parsed.data.revision)continue;
+        const sessions=[...store.sessions];if(index>=0)sessions[index]=parsed.data;else sessions.push(parsed.data);
+        await this.db.meta.put({key:'nivne-canonical-workouts-v1',value:canonicalWorkoutStoreSchema.parse({...store,sessions})});applied+=1;continue;
+      }
+      if(row.entity_type==='liveState'){
+        const parsed=liveStateSchema.safeParse(row.payload);if(!parsed.success)throw new RepositoryError('invalid-pulled-entity','Invalid liveState');
+        await this.db.meta.put({key:'nivne-live-state-v1',value:parsed.data});applied+=1;continue;
+      }
+      const schema=schemas[row.entity_type],tableName=tableNames[row.entity_type];
+      if(!schema||!tableName)throw new RepositoryError('unsupported-pulled-entity',`Unsupported entity type ${row.entity_type}`);
+      const parsed=schema.safeParse(row.payload);if(!parsed.success||!parsed.data)throw new RepositoryError('invalid-pulled-entity',`Invalid ${row.entity_type} ${row.entity_id}`);
+      if((parsed.data as {id?:unknown}).id!==undefined&&(parsed.data as {id?:unknown}).id!==row.entity_id)throw new RepositoryError('invalid-pulled-entity',`${row.entity_type} envelope id does not match payload id`);
+      await this.db.table(tableName).put(parsed.data as never);applied+=1;
+    }
+    await this.db.meta.put({key:'nivne-sync-local-conflicts-v1',value:conflictList});
+    let cursor='';
+    if(options.advanceCursor&&ordered.length){
+      const cursorKey=`nivne-sync-pull-cursor-${accountId}`;
+      const existingCursorRaw=(await this.db.meta.get(cursorKey))?.value;
+      const existingCursor=typeof existingCursorRaw==='string'&&/^\d+$/.test(existingCursorRaw)?Number(existingCursorRaw):0;
+      const pageCursor=Math.max(...ordered.map((row)=>row.change_sequence));
+      const nextCursor=Math.max(existingCursor,pageCursor);
+      await this.db.meta.put({key:cursorKey,value:String(nextCursor)});
+      cursor=String(nextCursor);
+    }
+    return {applied,conflicts,cursor};
+  }
+
   async resolveSyncConflict(key:string,resolution:'local'|'remote',accountId:string):Promise<void>{
-    const rows=((await this.db.meta.get('nivne-sync-local-conflicts-v1'))?.value??[]) as Array<Record<string,unknown>>;
-    const conflict=rows.find((row)=>row.key===key&&row.resolvedAt===undefined);
-    if(!conflict)throw new RepositoryError('conflict-not-found','Synchronization conflict not found or already resolved');
-    const entityType=String(conflict.entityType),entityId=String(conflict.entityId),remoteVersion=Number(conflict.remoteVersion);
-    if(!entityType||!entityId||!Number.isSafeInteger(remoteVersion))throw new RepositoryError('invalid-conflict','Stored synchronization conflict is malformed');
+    if(!/^[0-9a-fA-F-]{36}$/.test(accountId))throw new RepositoryError('invalid-account','Sync account identity is invalid');
+    const readConflict=async()=>{
+      const rows=((await this.db.meta.get('nivne-sync-local-conflicts-v1'))?.value??[]) as Array<Record<string,unknown>>;
+      const conflict=rows.find((row)=>row.key===key&&row.resolvedAt===undefined);
+      if(!conflict)throw new RepositoryError('conflict-not-found','Synchronization conflict not found or already resolved');
+      const entityType=String(conflict.entityType),entityId=String(conflict.entityId),remoteVersion=Number(conflict.remoteVersion);
+      if(!entityType||!entityId||key!==`${entityType}:${entityId}`||!Number.isSafeInteger(remoteVersion)||remoteVersion<0)throw new RepositoryError('invalid-conflict','Stored synchronization conflict is malformed');
+      return{rows,conflict,entityType,entityId,remoteVersion};
+    };
     if(resolution==='local'){
       await inTransaction(this.db,[this.db.outbox,this.db.meta],async()=>{
-        const pending=(await this.db.outbox.toArray()).filter((row)=>row.sentAt===null&&row.entityType===entityType&&row.entityId===entityId).sort((a,b)=>b.localSequence-a.localSequence);
+        const {rows,entityType,entityId,remoteVersion}=await readConflict();
+        const pending=(await this.db.outbox.toArray()).filter((row)=>row.sentAt===null&&row.entityType===entityType&&row.entityId===entityId).sort((a,b)=>a.localSequence-b.localSequence);
         const latest=pending[0];
         if(!latest)throw new RepositoryError('local-operation-missing','No pending local operation remains for the selected conflict');
         await this.db.outbox.put({...latest,baseVersion:remoteVersion});
@@ -1261,74 +1418,26 @@ export class FormRepository {
       });
       return;
     }
-    await inTransaction(this.db,[this.db.outbox],async()=>{
-      for(const row of (await this.db.outbox.toArray()).filter((row)=>row.sentAt===null&&row.entityType===entityType&&row.entityId===entityId))await this.db.outbox.delete(row.mutationId);
-    });
-    await this.applyPulledEntities([{entity_type:entityType,entity_id:entityId,version:remoteVersion,schema_version:1,payload:conflict.remotePayload,deleted_at:typeof conflict.deletedAt==='string'?conflict.deletedAt:null,change_sequence:typeof conflict.changeSequence==='number'?conflict.changeSequence:0}],accountId);
-    const current=((await this.db.meta.get('nivne-sync-local-conflicts-v1'))?.value??[]) as Array<Record<string,unknown>>;
-    await this.db.meta.put({key:'nivne-sync-local-conflicts-v1',value:current.map((row)=>row.key===key?{...row,resolvedAt:this.now(),resolution:'remote-accepted'}:row)});
-  }
-
-  async applyPulledEntities(rows: Array<{entity_type:string;entity_id:string;version:number;schema_version:number;payload:unknown;deleted_at:string|null;change_sequence:number}>, accountId: string): Promise<{applied:number;conflicts:number;cursor:string}> {
-    if(!/^[0-9a-fA-F-]{36}$/.test(accountId))throw new RepositoryError('invalid-account','Sync account identity is invalid');
-    if(rows.some((row)=>!Number.isSafeInteger(row.change_sequence)||row.change_sequence<0||row.schema_version!==1))throw new RepositoryError('invalid-sync-page','Pulled sync rows are malformed');
-    const ordered=[...rows].sort((a,b)=>a.change_sequence-b.change_sequence);
     const tables=allEntityTables.map((name)=>this.db.table(name));
-    let applied=0,conflicts=0;
-    await inTransaction(this.db,[...tables,this.db.meta,this.db.outbox],async()=>{
-      const accountKey='nivne-sync-owner-account-v1';
-      const existingAccount=await this.db.meta.get(accountKey);
-      if(existingAccount&&existingAccount.value!==accountId)throw new RepositoryError('account-switch-requires-explicit-reset','Pulled data belongs to a different account; local data was not mixed');
-      await this.db.meta.put({key:accountKey,value:accountId});
-      const schemas:Record<string,{safeParse:(value:unknown)=>{success:boolean;data?:unknown}}>={
-        profile:profileSchema,goal:goalSchema,nutritionPlan:nutritionPlanSchema,foodVersion:foodVersionSchema,foodEntry:foodEntrySchema,diaryDay:zLooseObject(),measurement:measurementSchema,dailyCheckin:dailyCheckinSchema,mealTemplate:mealTemplateSchema,workoutTemplate:workoutTemplateSchema,recipe:recipeSchema,coachReview:coachReviewSchema
-      };
-      const tableNames:Record<string,string>={profile:'profiles',goal:'goals',nutritionPlan:'nutritionPlans',foodVersion:'foodVersions',foodEntry:'foodEntries',diaryDay:'diaryDays',measurement:'measurements',dailyCheckin:'dailyCheckins',mealTemplate:'mealTemplates',workoutTemplate:'workoutTemplates',recipe:'recipes',coachReview:'coachReviews'};
-      const pending=await this.db.outbox.toArray();
-      const pendingKeys=new Set(pending.filter((row)=>row.sentAt===null).map((row)=>`${row.entityType}:${row.entityId}`));
-      const conflictRows=(await this.db.meta.get('nivne-sync-local-conflicts-v1'))?.value;
-      const conflictList=(Array.isArray(conflictRows)?conflictRows:[]) as Array<Record<string,unknown>>;
-      for(const row of ordered){
-        const key=`${row.entity_type}:${row.entity_id}`;
-        if(pendingKeys.has(key)){
-          conflicts+=1;
-          if(!conflictList.some((item)=>typeof item==='object'&&item!==null&&(item as {key?:unknown}).key===key&&(item as {remoteVersion?:unknown}).remoteVersion===row.version))conflictList.push({key,entityType:row.entity_type,entityId:row.entity_id,remoteVersion:row.version,remotePayload:row.payload,deletedAt:row.deleted_at,changeSequence:row.change_sequence,createdAt:this.now()});
-          continue;
-        }
-        if(row.deleted_at!==null){
-          if(row.entity_type==='canonicalWorkout'){
-            const store=await this.readCanonicalStore();
-            await this.db.meta.put({key:'nivne-canonical-workouts-v1',value:{...store,sessions:store.sessions.filter((session)=>session.id!==row.entity_id)}});
-          }else if(row.entity_type==='liveState'){
-            await this.db.meta.delete('nivne-live-state-v1');
-          }else{
-            const tableName=tableNames[row.entity_type];if(tableName)await this.db.table(tableName).delete(row.entity_id);
-          }
-          applied+=1;continue;
-        }
-        if(row.entity_type==='canonicalWorkout'){
-          const parsed=canonicalWorkoutSessionSchema.safeParse(row.payload);if(!parsed.success)throw new RepositoryError('invalid-pulled-entity',`Invalid canonicalWorkout ${row.entity_id}`);
-          const store=await this.readCanonicalStore();
-          const index=store.sessions.findIndex((session)=>session.id===parsed.data.id);
-          const existing=index>=0?store.sessions[index]:undefined;
-          if(existing&&existing.revision>parsed.data.revision)continue;
-          const sessions=[...store.sessions];if(index>=0)sessions[index]=parsed.data;else sessions.push(parsed.data);
-          await this.db.meta.put({key:'nivne-canonical-workouts-v1',value:canonicalWorkoutStoreSchema.parse({...store,sessions})});applied+=1;continue;
-        }
-        if(row.entity_type==='liveState'){
-          const parsed=liveStateSchema.safeParse(row.payload);if(!parsed.success)throw new RepositoryError('invalid-pulled-entity','Invalid liveState');
-          await this.db.meta.put({key:'nivne-live-state-v1',value:parsed.data});applied+=1;continue;
-        }
-        const schema=schemas[row.entity_type],tableName=tableNames[row.entity_type];
-        if(!schema||!tableName)throw new RepositoryError('unsupported-pulled-entity',`Unsupported entity type ${row.entity_type}`);
-        const parsed=schema.safeParse(row.payload);if(!parsed.success||!parsed.data)throw new RepositoryError('invalid-pulled-entity',`Invalid ${row.entity_type} ${row.entity_id}`);
-        await this.db.table(tableName).put(parsed.data as never);applied+=1;
-      }
-      await this.db.meta.put({key:'nivne-sync-local-conflicts-v1',value:conflictList});
-      if(ordered.length)await this.db.meta.put({key:`nivne-sync-pull-cursor-${accountId}`,value:String(Math.max(...ordered.map((row)=>row.change_sequence)))});
+    await inTransaction(this.db,[...tables,this.db.outbox,this.db.meta],async()=>{
+      const {rows,conflict,entityType,entityId,remoteVersion}=await readConflict();
+      for(const row of (await this.db.outbox.toArray()).filter((item)=>item.sentAt===null&&item.entityType===entityType&&item.entityId===entityId))await this.db.outbox.delete(row.mutationId);
+      await this.applyPulledRowsInTransaction([{entity_type:entityType,entity_id:entityId,version:remoteVersion,schema_version:1,payload:conflict.remotePayload,deleted_at:typeof conflict.deletedAt==='string'?conflict.deletedAt:null,change_sequence:typeof conflict.changeSequence==='number'&&Number.isSafeInteger(conflict.changeSequence)?conflict.changeSequence:0}],accountId,{advanceCursor:false});
+      await this.db.meta.put({key:'nivne-sync-local-conflicts-v1',value:rows.map((row)=>row.key===key?{...row,resolvedAt:this.now(),resolution:'remote-accepted'}:row)});
     });
     this.foodSearchIndex=null;this.allFoodsCache=null;
-    return {applied,conflicts,cursor:ordered.length?String(Math.max(...ordered.map((row)=>row.change_sequence))):''};
+  }
+
+  async applyPulledEntities(rows: Array<{entity_type:string;entity_id:string;version:number;schema_version:number;payload:unknown;deleted_at:string|null;change_sequence:number}>, accountId: string, binding?:{accountId:string;generation:string}): Promise<{applied:number;conflicts:number;cursor:string}> {
+    if(!/^[0-9a-fA-F-]{36}$/.test(accountId))throw new RepositoryError('invalid-account','Sync account identity is invalid');
+    const ordered=this.validatePulledRows(rows);
+    const tables=allEntityTables.map((name)=>this.db.table(name));
+    let result={applied:0,conflicts:0,cursor:''};
+    await inTransaction(this.db,[...tables,this.db.meta,this.db.outbox],async()=>{
+      result=await this.applyPulledRowsInTransaction(ordered,accountId,{advanceCursor:true,binding});
+    });
+    this.foodSearchIndex=null;this.allFoodsCache=null;
+    return result;
   }
 
   async clearLocalData(): Promise<void> {

@@ -88,7 +88,8 @@ export const foodVersionSchema = z.object({
   servingGrams: z.number().positive().max(5000).nullable(),
   version: z.number().int().positive(),
   createdAt: isoDateTimeSchema,
-  updatedAt: isoDateTimeSchema
+  updatedAt: isoDateTimeSchema,
+  sourceVersion: z.string().max(80).nullable().optional()
 });
 export type FoodVersion = z.infer<typeof foodVersionSchema>;
 

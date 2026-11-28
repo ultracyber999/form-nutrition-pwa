@@ -6,7 +6,7 @@ function limited(key:string){const now=Date.now();const rows=(hits.get(key)??[])
 function json(value:unknown,status=200){return new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json','cache-control':'no-store'}});}
 function validOp(op:unknown):op is {entityType:string;entityId:string;baseVersion:number;schemaVersion:number;payload:unknown;mutationId:string}{
  if(!op||typeof op!=='object')return false;const row=op as Record<string,unknown>;
- return typeof row.entityType==='string'&&row.entityType.length<=80&&typeof row.entityId==='string'&&row.entityId.length<=120&&typeof row.baseVersion==='number'&&Number.isInteger(row.baseVersion)&&row.baseVersion>=0&&typeof row.schemaVersion==='number'&&Number.isInteger(row.schemaVersion)&&row.schemaVersion>0&&typeof row.mutationId==='string'&&row.mutationId.length<=120&&row.payload!==undefined;
+ return (row.operation==='create'||row.operation==='update'||row.operation==='delete')&&typeof row.entityType==='string'&&row.entityType.length<=80&&typeof row.entityId==='string'&&row.entityId.length<=120&&typeof row.baseVersion==='number'&&Number.isInteger(row.baseVersion)&&row.baseVersion>=0&&typeof row.schemaVersion==='number'&&Number.isInteger(row.schemaVersion)&&row.schemaVersion>0&&typeof row.mutationId==='string'&&row.mutationId.length<=120&&row.payload!==undefined;
 }
 export default async function handler(request:Request):Promise<Response>{
  const url=new URL(request.url);

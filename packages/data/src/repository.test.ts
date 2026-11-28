@@ -280,6 +280,7 @@ describe('large synchronization pagination application',()=>{
 });
 
 describe('synchronization conflict resolution workflows',()=>{
+ const measurement={id:'22222222-2222-4222-8222-222222222222',type:'weight',value:90,unit:'kg',measuredAt:'2026-11-25T08:00:00.000Z',localDate:'2026-11-25',source:'manual',externalSampleId:null,preferred:true,createdAt:'2026-11-25T08:00:00.000Z',updatedAt:'2026-11-25T08:00:00.000Z',deletedAt:null,version:1};
  const account='11111111-1111-4111-8111-111111111111';
  async function makeConflict(repo:FormRepository){
   await onboarded(repo);
@@ -301,6 +302,40 @@ describe('synchronization conflict resolution workflows',()=>{
   expect((await repo.listPendingSyncOperations()).some((row)=>row.entityId===entry.id)).toBe(false);
   expect((await repo.entriesForDate('2026-11-25')).find((row)=>row.id===entry.id)?.quantity).toBe(180);
  });
+ it('remote resolution is atomic when the remote payload fails validation',async()=>{
+  const repo=repository();const {entry,key}=await makeConflict(repo);
+  const rows=((await repo.db.meta.get('nivne-sync-local-conflicts-v1'))?.value??[]) as Array<Record<string,unknown>>;
+  await repo.db.meta.put({key:'nivne-sync-local-conflicts-v1',value:rows.map((row)=>row.key===key?{...row,remotePayload:{bad:true}}:row)});
+  await expect(repo.resolveSyncConflict(key,'remote',account)).rejects.toThrow();
+  expect((await repo.listPendingSyncOperations()).some((row)=>row.entityId===entry.id)).toBe(true);
+  expect((await repo.listSyncConflicts()).some((row)=>row.key===key)).toBe(true);
+  expect((await repo.entriesForDate('2026-11-25')).find((row)=>row.id===entry.id)?.quantity).toBe(100);
+ });
+ it('conflict resolution does not advance or regress the pull watermark',async()=>{
+  const repo=repository();const {key}=await makeConflict(repo);
+  expect(await repo.getSyncCursor(account)).toBe('9');
+  await repo.resolveSyncConflict(key,'remote',account);
+  expect(await repo.getSyncCursor(account)).toBe('9');
+ });
+ it('pull cursor remains monotonic when an older page arrives after a newer page',async()=>{
+  const repo=repository();
+  const base={entity_type:'measurement',version:1,schema_version:1,payload:measurement,deleted_at:null};
+  await repo.applyPulledEntities([{...base,entity_id:measurement.id,change_sequence:20}],account);
+  const older={...measurement,id:'44444444-4444-4444-8444-444444444444'};
+  const result=await repo.applyPulledEntities([{...base,entity_id:older.id,payload:older,change_sequence:8}],account);
+  expect(result.cursor).toBe('20');
+  expect(await repo.getSyncCursor(account)).toBe('20');
+ });
+ it('rejects envelope payload id mismatch and malformed diary rows atomically',async()=>{
+  const repo=repository();
+  await expect(repo.applyPulledEntities([{entity_type:'measurement',entity_id:measurement.id,version:1,schema_version:1,payload:{...measurement,id:'55555555-5555-4555-8555-555555555555'},deleted_at:null,change_sequence:1}],account)).rejects.toThrow();
+  expect((await repo.listMeasurements())).toHaveLength(0);
+  await expect(repo.applyPulledEntities([{entity_type:'diaryDay',entity_id:'66666666-6666-4666-8666-666666666666',version:1,schema_version:1,payload:{id:'66666666-6666-4666-8666-666666666666'},deleted_at:null,change_sequence:2}],account)).rejects.toThrow();
+ });
+ it('does not allow metadata-only account reset while local data exists',async()=>{
+  const repo=repository();await onboarded(repo);
+  await expect(repo.resetSyncAccountIsolation()).rejects.toThrow();
+ });
 });
 
 describe('catalog package activation quarantine and rollback',()=>{
@@ -317,5 +352,52 @@ describe('catalog package activation quarantine and rollback',()=>{
   const rollback=await repo.rollbackCatalogPackage('synthetic');
   expect(rollback.restored).toBe(1);
   expect((await repo.listFoods()).filter((row)=>row.source.provider==='synthetic')[0]?.name).toBe(base.name);
+ });
+ it('refuses absent or corrupt rollback snapshots without deleting current provider rows',async()=>{
+  const repo=repository();
+  const row={...cookedChicken100g,id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',foodId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',source:{...cookedChicken100g.source,id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',provider:'synthetic',externalId:'one'},sourceVersion:'synthetic-v1'};
+  await repo.activateCatalogPackage(JSON.stringify(row),'pkg-protect');
+  const before=await repo.listFoods();
+  await repo.db.meta.delete('catalog-rollback-synthetic-v1');
+  await expect(repo.rollbackCatalogPackage('synthetic')).rejects.toThrow();
+  expect((await repo.listFoods()).filter((item)=>item.source.provider==='synthetic')).toHaveLength(1);
+  await repo.db.meta.put({key:'catalog-rollback-synthetic-v1',value:{packageId:'corrupt',createdAt:'x',rows:[{bad:true}]}});
+  await expect(repo.rollbackCatalogPackage('synthetic')).rejects.toThrow();
+  expect((await repo.listFoods()).filter((item)=>item.source.provider==='synthetic')).toHaveLength(1);
+  expect(before.length).toBeGreaterThan(0);
+ });
+ it('quarantines duplicate ids with different content and rejects user-provider replacement',async()=>{
+  const repo=repository();
+  const one={...cookedChicken100g,id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',foodId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',source:{...cookedChicken100g.source,id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',provider:'synthetic',externalId:'one'},name:'one'};
+  const two={...one,foodId:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',source:{...one.source,id:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',externalId:'two'},name:'two'};
+  const result=await repo.activateCatalogPackage([JSON.stringify(one),JSON.stringify(two)].join('\n'),'pkg-duplicate-id');
+  expect(result).toMatchObject({activated:1,quarantined:1});
+  const userRow={...one,id:'ffffffff-ffff-4fff-8fff-ffffffffffff',source:{...one.source,provider:'user-label'}};
+  await expect(repo.activateCatalogPackage(JSON.stringify(userRow),'pkg-user-provider')).rejects.toThrow();
+ });
+ it('concurrent same-provider activations remain transactional and leave a valid rollback snapshot',async()=>{
+  const repo=repository();
+  const make=(suffix:string,idSuffix:string)=>({...cookedChicken100g,id:`aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaa${idSuffix}`,foodId:`bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbb${idSuffix}`,source:{...cookedChicken100g.source,id:`cccccccc-cccc-4ccc-8ccc-cccccccc${idSuffix}`,provider:'synthetic' as const,externalId:suffix},name:`concurrent ${suffix}`});
+  const one=make('one','aa01'),two=make('two','bb02');
+  const results=await Promise.allSettled([
+   repo.activateCatalogPackage(JSON.stringify(one),'pkg-concurrent-one'),
+   repo.activateCatalogPackage(JSON.stringify(two),'pkg-concurrent-two')
+  ]);
+  expect(results.some((result)=>result.status==='fulfilled')).toBe(true);
+  const rows=(await repo.listFoods()).filter((row)=>row.source.provider==='synthetic');
+  expect(rows.length).toBeGreaterThanOrEqual(1);
+  const snapshot=(await repo.db.meta.get('catalog-rollback-synthetic-v1'))?.value as {rows?:unknown}|undefined;
+  expect(Array.isArray(snapshot?.rows)).toBe(true);
+ });
+ it('preserves referenced immutable food versions during catalog replacement',async()=>{
+  const repo=repository();await onboarded(repo);
+  const original={...cookedChicken100g,id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',foodId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',source:{...cookedChicken100g.source,id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',provider:'synthetic',externalId:'one'},name:'original synthetic'};
+  await repo.activateCatalogPackage(JSON.stringify(original),'pkg-original');
+  await repo.addFoodEntry({localDate:'2026-11-25',mealType:'lunch',foodVersionId:original.id,quantity:100,unit:'g'});
+  const replacement={...original,id:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',foodId:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',source:{...original.source,id:'ffffffff-ffff-4fff-8fff-ffffffffffff',externalId:'two'},name:'replacement synthetic'};
+  await repo.activateCatalogPackage(JSON.stringify(replacement),'pkg-replacement');
+  const rows=(await repo.listFoods()).filter((row)=>row.source.provider==='synthetic');
+  expect(rows.some((row)=>row.id===original.id)).toBe(true);
+  expect(rows.some((row)=>row.id===replacement.id)).toBe(true);
  });
 });

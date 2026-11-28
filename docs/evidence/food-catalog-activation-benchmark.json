@@ -1,0 +1,6 @@
+{
+  "generatedAt": "2026-11-28T22:39:26.425Z",
+  "method": "fake-indexeddb FormRepository.activateCatalogPackage with schema validation, rollback snapshot and atomic transaction; no production or personal data",
+  "rows": 100000,
+  "activationMs": 18969.53
+}

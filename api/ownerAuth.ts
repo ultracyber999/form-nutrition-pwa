@@ -2,7 +2,7 @@ export type OwnerAuthResult={ok:true;userId:string}|{ok:false;status:number;erro
 function baseHost(request:Request){return new URL(request.url).host;}
 export async function requireVerifiedOwner(request:Request):Promise<OwnerAuthResult>{
  const origin=request.headers.get('origin');
- if(origin&&new URL(origin).host!==baseHost(request))return{ok:false,status:403,error:'origin_forbidden'};
+ if(origin){try{if(new URL(origin).host!==baseHost(request))return{ok:false,status:403,error:'origin_forbidden'};}catch{return{ok:false,status:403,error:'origin_forbidden'};}}
  const authorization=request.headers.get('authorization')??'';
  if(!/^Bearer\s+\S+/.test(authorization))return{ok:false,status:401,error:'authentication_required'};
  const supabaseUrl=process.env.SUPABASE_URL,anonKey=process.env.SUPABASE_ANON_KEY,ownerId=process.env.NIVNE_OWNER_USER_ID;

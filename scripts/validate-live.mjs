@@ -205,7 +205,7 @@ try {
 
 
   await page.route('**/api/minimax-live', async (route) => {
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ message: { content: '{"exerciseCandidates":[{"name":"חתירה בכבל","equipment":"כבל","confidence":0.62}],"uncertainty":"synthetic fixture"}' } }] }) });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ mode:'vision',task:'exercise_candidate',result:{exerciseCandidates:[{name:'חתירה בכבל',equipment:'כבל',confidence:0.62}],uncertainty:'synthetic fixture'} }) });
   });
   page.once('dialog', (dialog) => void dialog.accept());
   fs.writeFileSync(imagePath, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
@@ -276,7 +276,7 @@ try {
   await page.getByRole('button', { name: '+ הוספת אוכל' }).click();
   await page.getByRole('button', { name: 'תמונת ארוחה' }).click();
   await page.route('**/api/minimax-live', async (route) => {
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ message: { content: '{"items":[{"name":"חזה עוף","quantityG":180},{"name":"חזה עוף","quantityG":90}],"uncertainty":"synthetic meal fixture"}' } }] }) });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ mode:'vision',task:'meal_image',result:{items:[{name:'חזה עוף',quantityG:180},{name:'חזה עוף',quantityG:90}],uncertainty:'synthetic meal fixture'} }) });
   });
   page.once('dialog', (dialog) => void dialog.accept());
   fs.writeFileSync(imagePath, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
@@ -309,7 +309,7 @@ try {
   await page.getByRole('button', { name: '+ הוספת אוכל' }).click();
   await page.getByRole('button', { name: 'תווית' }).click();
   await page.route('**/api/minimax-live', async (route) => {
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ message: { content: '{"name":"Synthetic Label Product","basis":"per_100g","servingGrams":null,"nutrients":{"kcal":210,"proteinG":11,"carbG":18,"fatG":7,"fiberG":null},"ambiguousColumns":false,"uncertainty":"fiber unreadable"}' } }] }) });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ mode:'vision',task:'nutrition_label',result:{name:'Synthetic Label Product',basis:'per_100g',servingGrams:null,nutrients:{kcal:210,kj:null,proteinG:11,carbG:18,fatG:7,fiberG:null},ambiguousColumns:false,uncertainty:'fiber unreadable'} }) });
   });
   page.once('dialog', (dialog) => void dialog.accept());
   fs.writeFileSync(imagePath, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));

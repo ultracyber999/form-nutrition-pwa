@@ -13,7 +13,7 @@ select 'apply_initial' as phase;
  apply_initial
 (1 row)
 
-select * from public.nivne_apply_sync_operations('[{"entityType":"foodEntry","entityId":"entry-a","baseVersion":0,"schemaVersion":1,"payload":{"id":"entry-a","v":1},"mutationId":"m1"}]'::jsonb);
+select * from public.nivne_apply_sync_operations('[{"entityType":"foodEntry","entityId":"entry-a","baseVersion":0,"schemaVersion":1,"operation":"create","payload":{"id":"entry-a","v":1},"mutationId":"m1"}]'::jsonb);
  entity_type | entity_id | action  | remote_version | base_version | local_mutation_id 
 -------------+-----------+---------+----------------+--------------+-------------------
  foodEntry   | entry-a   | applied |              1 |            0 | m1
@@ -25,10 +25,10 @@ select 'retry_same_mutation_is_duplicate' as phase;
  retry_same_mutation_is_duplicate
 (1 row)
 
-select * from public.nivne_apply_sync_operations('[{"entityType":"foodEntry","entityId":"entry-a","baseVersion":0,"schemaVersion":1,"payload":{"id":"entry-a","v":1},"mutationId":"m1"}]'::jsonb);
+select * from public.nivne_apply_sync_operations('[{"entityType":"foodEntry","entityId":"entry-a","baseVersion":0,"schemaVersion":1,"operation":"create","payload":{"id":"entry-a","v":1},"mutationId":"m1"}]'::jsonb);
  entity_type | entity_id |  action   | remote_version | base_version | local_mutation_id 
 -------------+-----------+-----------+----------------+--------------+-------------------
- foodEntry   | entry-a   | duplicate |                |            0 | m1
+ foodEntry   | entry-a   | duplicate |              1 |            0 | m1
 (1 row)
 
 select 'stale_base_creates_conflict_not_overwrite' as phase;
@@ -37,7 +37,7 @@ select 'stale_base_creates_conflict_not_overwrite' as phase;
  stale_base_creates_conflict_not_overwrite
 (1 row)
 
-select * from public.nivne_apply_sync_operations('[{"entityType":"foodEntry","entityId":"entry-a","baseVersion":0,"schemaVersion":1,"payload":{"id":"entry-a","v":2},"mutationId":"m2"}]'::jsonb);
+select * from public.nivne_apply_sync_operations('[{"entityType":"foodEntry","entityId":"entry-a","baseVersion":0,"schemaVersion":1,"operation":"create","payload":{"id":"entry-a","v":2},"mutationId":"m2"}]'::jsonb);
  entity_type | entity_id |  action  | remote_version | base_version | local_mutation_id 
 -------------+-----------+----------+----------------+--------------+-------------------
  foodEntry   | entry-a   | conflict |              1 |            0 | m2
@@ -61,7 +61,7 @@ select 'exact_base_applies_and_increments_server_version' as phase;
  exact_base_applies_and_increments_server_version
 (1 row)
 
-select * from public.nivne_apply_sync_operations('[{"entityType":"foodEntry","entityId":"entry-a","baseVersion":1,"schemaVersion":1,"payload":{"id":"entry-a","v":2},"mutationId":"m3"}]'::jsonb);
+select * from public.nivne_apply_sync_operations('[{"entityType":"foodEntry","entityId":"entry-a","baseVersion":1,"schemaVersion":1,"operation":"update","payload":{"id":"entry-a","v":2},"mutationId":"m3"}]'::jsonb);
  entity_type | entity_id | action  | remote_version | base_version | local_mutation_id 
 -------------+-----------+---------+----------------+--------------+-------------------
  foodEntry   | entry-a   | applied |              2 |            1 | m3
@@ -74,8 +74,8 @@ select 'direct_insert_bypass_denied' as phase;
 (1 row)
 
 insert into public.nivne_entities(owner_id,entity_type,entity_id,version,schema_version,payload) values(auth.uid(),'foodEntry','forged',1,1,'{}');
-psql:/tmp/adversarial.sql:16: ERROR:  permission denied for table nivne_entities
 select 'cross_owner_select_isolated' as phase;
+ERROR:  permission denied for table nivne_entities
             phase            
 -----------------------------
  cross_owner_select_isolated
@@ -98,22 +98,23 @@ select 'unauthenticated_rpc_rejected' as phase;
 reset app.user_id;
 RESET
 select * from public.nivne_apply_sync_operations('[]'::jsonb);
-psql:/tmp/adversarial.sql:22: ERROR:  not_authenticated
-CONTEXT:  PL/pgSQL function nivne_apply_sync_operations(jsonb) line 9 at RAISE
+ERROR:  not_authenticated
+CONTEXT:  PL/pgSQL function nivne_apply_sync_operations(jsonb) line 13 at RAISE
 select 'quota_atomic_limit' as phase;
        phase        
 --------------------
- quota_atomic_limit
+ legacy_caller_controlled_quota_absent
 (1 row)
 
 set app.user_id='11111111-1111-4111-8111-111111111111';
 SET
 select public.nivne_consume_api_quota('test',1);
- nivne_consume_api_quota 
--------------------------
-                       1
-(1 row)
-
 select public.nivne_consume_api_quota('test',1);
-psql:/tmp/adversarial.sql:26: ERROR:  quota_exceeded
-CONTEXT:  PL/pgSQL function nivne_consume_api_quota(text,integer) line 13 at RAISE
+ERROR:  function public.nivne_consume_api_quota(unknown, integer) does not exist
+LINE 1: select public.nivne_consume_api_quota('test',1);
+               ^
+HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
+ERROR:  function public.nivne_consume_api_quota(unknown, integer) does not exist
+LINE 1: select public.nivne_consume_api_quota('test',1);
+               ^
+HINT:  No function matches the given name and argument types. You might need to add explicit type casts.

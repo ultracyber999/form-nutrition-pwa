@@ -1,30 +1,37 @@
 {
-  "generatedAt": "2026-11-28T20:20:00Z",
-  "method": "synthetic fixture generation plus scripts/food-catalog-etl.mjs validation/normalization; no production or personal data",
+  "generatedAt": "2026-11-28T22:39:34.230322",
+  "method": "synthetic fixture generation plus scripts/food-catalog-etl.mjs manifest/license/schema validation and deterministic normalization; no production or personal data",
   "results": [
     {
       "rows": 1000,
-      "etlSeconds": 0.066,
+      "etlMs": 72,
+      "jsonlBytes": 634440,
+      "gzipBytes": 87003,
       "outputRows": 1000,
       "rejectedRows": 0,
-      "normalizedJsonlBytes": 706330,
-      "gzipBytes": 90590
+      "inputHash": "88be64b180e59e27fd906770ef166be8262a63475d3a607fdbf335574149597c",
+      "outputHash": "3cc5974b43662901329d3acaf524dc8889feb066edef6be285d595515c80b7d7"
     },
     {
       "rows": 10000,
-      "etlSeconds": 0.223,
+      "etlMs": 306,
+      "jsonlBytes": 6394440,
+      "gzipBytes": 876047,
       "outputRows": 10000,
       "rejectedRows": 0,
-      "normalizedJsonlBytes": 7123330,
-      "gzipBytes": 908820
+      "inputHash": "b1c4d9729af7b96a9fc3349fbfa3dafda8d85829589a08e0c16256afc9ebc324",
+      "outputHash": "610cd44e59bb3ff4d7c3935499210184c6167b4648be35abe86926abc49d5af7"
     },
     {
       "rows": 100000,
-      "etlSeconds": 1.789,
+      "etlMs": 2495,
+      "jsonlBytes": 64444440,
+      "gzipBytes": 8778578,
       "outputRows": 100000,
       "rejectedRows": 0,
-      "normalizedJsonlBytes": 71833330,
-      "gzipBytes": 9092236
+      "inputHash": "c62072a2515e9ab233a5165618e8aed68e60dbc445591cdcadde5f3c94698a4d",
+      "outputHash": "193842e6b88b36c0818eb6dba4faa719134fae51fbebb44a4c5c22e686854ca7"
     }
-  ]
+  ],
+  "compactOfflineDecision": "JSONL+gzip is retained as the auditable interchange package for this remediation because it preserves schema/provenance transparency; measured gzip size is about 8.8MB at 100k rows. A compact binary package remains a future optimization, not a release blocker, because warm indexed queries are sub-millisecond and atomic activation at 100k rows completed in fake IndexedDB. This is not a physical-device storage/performance measurement."
 }

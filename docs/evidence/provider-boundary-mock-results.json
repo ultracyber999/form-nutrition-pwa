@@ -93,6 +93,56 @@
       }
     },
     {
+      "name": "minimaxSignatureOnlyPngRejectedBeforeAnyUpstream",
+      "status": "PASS",
+      "details": {
+        "status": 400,
+        "calls": 0
+      }
+    },
+    {
+      "name": "minimaxPixelBombRejectedBeforeAnyUpstream",
+      "status": "PASS",
+      "details": {
+        "status": 400,
+        "calls": 0
+      }
+    },
+    {
+      "name": "minimaxUnsupportedTaskRejectedBeforeAnyUpstream",
+      "status": "PASS",
+      "details": {
+        "status": 400,
+        "calls": 0
+      }
+    },
+    {
+      "name": "minimaxMalformedNullOriginDeterministicallyForbidden",
+      "status": "PASS",
+      "details": {
+        "status": 403
+      }
+    },
+    {
+      "name": "minimaxMalformedNestedMealItemsRejected",
+      "status": "PASS",
+      "details": {
+        "status": 502
+      }
+    },
+    {
+      "name": "minimaxReturnsOnlyValidatedMealCandidates",
+      "status": "PASS",
+      "details": {
+        "status": 200,
+        "keys": [
+          "mode",
+          "task",
+          "result"
+        ]
+      }
+    },
+    {
       "name": "foodLookupRejectsBadGtinCheckDigit",
       "status": "PASS",
       "details": {
@@ -138,6 +188,30 @@
       }
     },
     {
+      "name": "supabaseAuthProxyKeepsAuthSameOriginAndForwardsBearer",
+      "status": "PASS",
+      "details": {
+        "status": 200,
+        "url": "https://supabase.test/auth/v1/user"
+      }
+    },
+    {
+      "name": "supabaseAuthProxyRejectsArbitraryPath",
+      "status": "PASS",
+      "details": {
+        "status": 400,
+        "calls": 0
+      }
+    },
+    {
+      "name": "supabaseAuthProxySupportsServerSideGlobalLogoutRevocation",
+      "status": "PASS",
+      "details": {
+        "status": 200,
+        "url": "https://supabase.test/auth/v1/logout?scope=global"
+      }
+    },
+    {
       "name": "usdaUnauthenticatedRequestRejectedBeforeUpstream",
       "status": "PASS",
       "details": {
@@ -157,6 +231,20 @@
       "details": {
         "status": 200,
         "protein": 20
+      }
+    },
+    {
+      "name": "deploymentCspUsesSameOriginProxyWithoutWildcardConnectSrc",
+      "status": "PASS",
+      "details": {
+        "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+      }
+    },
+    {
+      "name": "deploymentCameraPermissionIsSameOriginOnly",
+      "status": "PASS",
+      "details": {
+        "permissions": "camera=(self), microphone=(), geolocation=(), payment=(), usb=()"
       }
     }
   ]

@@ -1,46 +1,91 @@
 #!/usr/bin/env node
-/* Synthetic/licensing-aware catalog ETL scaffold. Does not fetch or redistribute proprietary data. */
+/* Licensing-aware catalog ETL scaffold. Does not fetch or redistribute proprietary data. */
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 
 const args=process.argv.slice(2);
 function arg(name,fallback){const index=args.indexOf(`--${name}`);return index>=0?args[index+1]:fallback;}
-const input=arg('input',null),output=arg('output','.tmp/food-catalog-normalized.jsonl'),reportPath=arg('report','.tmp/food-catalog-etl-report.json');
+const input=arg('input',null),output=arg('output','.tmp/food-catalog-normalized.jsonl'),reportPath=arg('report','.tmp/food-catalog-etl-report.json'),timestamp=arg('timestamp','1970-01-01T00:00:00.000Z'),manifestPath=arg('manifest',null);
 const allowedLicenses=new Set(['CC0-1.0','ODbL-1.0','public-domain','synthetic-fixture','owner-created']);
-function validate(row,index){
+const runtimeProviders=new Set(['builtin-generic','user-label','user-estimate','open-food-facts','usda-fdc','minimax-vision','legacy-import','synthetic']);
+const nutrientBounds={kcal:10000,proteinG:1000,carbG:1200,fatG:1000,fiberG:300};
+function validate(row){
  const errors=[];
  if(!row||typeof row!=='object'||Array.isArray(row))return['row_not_object'];
  for(const key of ['name','provider','license','nutrientsPer100g'])if(!(key in row))errors.push(`missing_${key}`);
- if(typeof row.name!=='string'||row.name.trim().length<1||row.name.length>200)errors.push('invalid_name');
- if(typeof row.provider!=='string'||row.provider.length>80)errors.push('invalid_provider');
+ if(typeof row.name!=='string'||row.name.trim().length<1||row.name.length>160)errors.push('invalid_name');
+ if(typeof row.brand!=='undefined'&&row.brand!==null&&(typeof row.brand!=='string'||row.brand.length>160))errors.push('invalid_brand');
+ if(typeof row.provider!=='string'||!runtimeProviders.has(row.provider))errors.push('provider_not_in_runtime_schema');
  if(!allowedLicenses.has(row.license))errors.push('license_not_allowlisted');
+ if(typeof row.attribution!=='undefined'&&row.attribution!==null&&typeof row.attribution!=='string')errors.push('invalid_attribution');
  if(typeof row.externalId!=='undefined'&&row.externalId!==null&&(typeof row.externalId!=='string'||row.externalId.length>160))errors.push('invalid_external_id');
+ if(typeof row.sourceVersion!=='undefined'&&row.sourceVersion!==null&&(typeof row.sourceVersion!=='string'||row.sourceVersion.length>80))errors.push('invalid_source_version');
+ if(typeof row.preparationState!=='undefined'&&!['raw','cooked','prepared','packaged','unknown'].includes(row.preparationState))errors.push('invalid_preparation_state');
  const nutrients=row.nutrientsPer100g;
  if(!nutrients||typeof nutrients!=='object'||Array.isArray(nutrients))errors.push('invalid_nutrients');
- else for(const key of ['kcal','proteinG','carbG','fatG','fiberG']){
-  const value=nutrients[key];
-  if(value!==null&&(typeof value!=='number'||!Number.isFinite(value)||value<0||value>5000))errors.push(`invalid_${key}`);
+ else{
+  for(const key of Object.keys(nutrients))if(!(key in nutrientBounds))errors.push(`unknown_nutrient_${key}`);
+  for(const [key,max] of Object.entries(nutrientBounds)){
+   const value=nutrients[key];
+   if(value!==null&&(typeof value!=='number'||!Number.isFinite(value)||value<0||value>max))errors.push(`invalid_${key}`);
+  }
  }
- if(typeof row.servingGrams!=='undefined'&&row.servingGrams!==null&&(typeof row.servingGrams!=='number'||row.servingGrams<=0||row.servingGrams>5000))errors.push('invalid_serving_grams');
- return errors.map(error=>`row_${index+1}:${error}`);
+ if(typeof row.servingGrams!=='undefined'&&row.servingGrams!==null&&(typeof row.servingGrams!=='number'||!Number.isFinite(row.servingGrams)||row.servingGrams<=0||row.servingGrams>5000))errors.push('invalid_serving_grams');
+ return errors;
 }
-export function transform(text){
- const rows=text.split(/\n/).filter(Boolean).map(JSON.parse);
- const normalized=[];const errors=[];
- rows.forEach((row,index)=>{
-  const rowErrors=validate(row,index);errors.push(...rowErrors);if(rowErrors.length)return;
-  const digest=crypto.createHash('sha256').update(`${row.provider}:${row.externalId??row.name}`).digest('hex');
-  const uuid=(offset)=>`${digest.slice(offset,offset+8)}-${digest.slice(offset+8,offset+12)}-4${digest.slice(offset+13,offset+16)}-8${digest.slice(offset+17,offset+20)}-${digest.slice(offset+20,offset+32)}`.slice(0,36);
-  const now=new Date().toISOString();
-  normalized.push({id:uuid(0),foodId:uuid(8),source:{id:uuid(16),provider:row.provider,license:row.license,attribution:`${row.provider} imported catalog`,externalId:row.externalId??null},name:row.name.trim(),brand:typeof row.brand==='string'?row.brand.slice(0,160):null,aliases:[row.name.trim(),typeof row.nameHe==='string'?row.nameHe.trim().slice(0,200):null,String(row.externalId??'')].filter(Boolean),preparationState:typeof row.preparationState==='string'?row.preparationState:'unknown',basis:'per-100g',nutrients:row.nutrientsPer100g,servingGrams:row.servingGrams??null,version:1,createdAt:now,updatedAt:now,sourceVersion:typeof row.sourceVersion==='string'?row.sourceVersion.slice(0,80):null,license:row.license,provider:row.provider,externalId:row.externalId??null});
+function uuidFromDigest(digest,offset){
+ const hex=(start,length)=>digest.slice((offset+start)%64,(offset+start)%64+length);
+ return `${hex(0,8)}-${hex(8,4)}-4${hex(13,3)}-8${hex(17,3)}-${hex(20,12)}`;
+}
+export function transform(text,options={}){
+ const packageTimestamp=typeof options.timestamp==='string'&&!Number.isNaN(Date.parse(options.timestamp))?options.timestamp:timestamp;
+ const normalized=[];const rejected=[];const seen=new Set();
+ const lines=text.split(/\n/);
+ lines.forEach((line,index)=>{
+  if(!line.trim())return;
+  let row;
+  try{row=JSON.parse(line);}catch{rejected.push({row:index+1,errors:['malformed_json']});return;}
+  const errors=validate(row);
+  const manifest=options.manifest;
+  if(errors.length===0&&manifest&&row&&typeof row==='object'){
+   if(row.provider!==manifest.provider)errors.push('manifest_provider_mismatch');
+   if(row.license!==manifest.license)errors.push('manifest_license_mismatch');
+   if(manifest.sourceVersion!==undefined&&row.sourceVersion!==manifest.sourceVersion)errors.push('manifest_source_version_mismatch');
+  }
+  const identity=row&&typeof row==='object'?`${row.provider}|${row.externalId??''}|${String(row.name??'').trim().toLocaleLowerCase('he-IL')}|${row.brand??''}`:'';
+  if(!errors.length&&seen.has(identity))errors.push('duplicate_row');
+  if(errors.some(error=>error.startsWith('manifest_')))throw new Error(`catalog manifest mismatch at row ${index+1}`);
+  if(errors.length){rejected.push({row:index+1,errors});return;}
+  seen.add(identity);
+  const digest=crypto.createHash('sha256').update(identity).digest('hex');
+  normalized.push({
+   id:uuidFromDigest(digest,0),foodId:uuidFromDigest(digest,8),source:{id:uuidFromDigest(digest,16),provider:row.provider,license:row.license,attribution:typeof row.attribution==='string'?row.attribution:`${row.provider} imported catalog`,externalId:row.externalId??null},
+   name:row.name.trim(),brand:typeof row.brand==='string'?row.brand:null,
+   aliases:[row.name.trim(),typeof row.nameHe==='string'?row.nameHe.trim().slice(0,160):null,String(row.externalId??'')].filter(value=>typeof value==='string'&&value.length>0&&value.length<=160),
+   preparationState:row.preparationState??'unknown',basis:'per-100g',nutrients:row.nutrientsPer100g,servingGrams:row.servingGrams??null,
+   version:1,createdAt:packageTimestamp,updatedAt:packageTimestamp,sourceVersion:row.sourceVersion??null
+  });
  });
- return {normalized,errors};
+ const inputHash=crypto.createHash('sha256').update(text).digest('hex');
+ const outputHash=crypto.createHash('sha256').update(normalized.map(row=>JSON.stringify(row)).join('\n')).digest('hex');
+ return {normalized,rejected,inputHash,outputHash};
+}
+function readManifest(path){
+ if(!path)return null;
+ const parsed=JSON.parse(fs.readFileSync(path,'utf8'));
+ if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)||typeof parsed.provider!=='string'||typeof parsed.license!=='string')throw new Error('catalog manifest must include provider and license');
+ return parsed;
 }
 if(import.meta.url===`file://${process.argv[1]}`){
  if(!input)throw new Error('--input JSONL is required; use scripts/generate-synthetic-food-catalog.mjs first');
- const result=transform(fs.readFileSync(input,'utf8'));
- fs.mkdirSync(output.split('/').slice(0,-1).join('/')||'.',{recursive:true});fs.writeFileSync(output,result.normalized.map(row=>JSON.stringify(row)).join('\n')+'\n');
- const report={inputRows:result.normalized.length+result.errors.length,outputRows:result.normalized.length,rejectedRows:result.errors.length,errors:result.errors.slice(0,100),licensePolicy:[...allowedLicenses],generatedAt:new Date().toISOString()};
+ const text=fs.readFileSync(input,'utf8');
+ const manifest=readManifest(manifestPath);
+ if(manifest?.inputSha256&&manifest.inputSha256!==crypto.createHash('sha256').update(text).digest('hex'))throw new Error('catalog manifest input hash mismatch');
+ if(manifest?.rowCount!==undefined&&manifest.rowCount!==text.split(/\n/).filter(Boolean).length)throw new Error('catalog manifest row count mismatch');
+ const result=transform(text,{timestamp,manifest});
+ if(result.normalized.length===0)throw new Error('catalog package contains no valid rows');
+ fs.mkdirSync(output.split('/').slice(0,-1).join('/')||'.',{recursive:true});fs.writeFileSync(output,result.normalized.map(row=>JSON.stringify(row)).join('\n')+(result.normalized.length?'\n':''));
+ const report={inputRows:text.split(/\n/).filter(Boolean).length,outputRows:result.normalized.length,rejectedRows:result.rejected.length,rejected:result.rejected.slice(0,100),inputHash:result.inputHash,outputHash:result.outputHash,licensePolicy:[...allowedLicenses],manifest:manifest?{provider:manifest.provider,license:manifest.license,sourceVersion:manifest.sourceVersion??null}:null,timestamp,generatedAt:new Date().toISOString()};
  fs.writeFileSync(reportPath,JSON.stringify(report,null,2));
  console.log(JSON.stringify({outputRows:report.outputRows,rejectedRows:report.rejectedRows,output,reportPath}));
 }

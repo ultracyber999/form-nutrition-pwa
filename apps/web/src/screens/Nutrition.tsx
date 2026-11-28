@@ -391,11 +391,9 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
               setLabelCandidate(null);
               const imageDataUrl=await sanitizeImageForProvider(file);
               const response=await authFetch('/api/minimax-live',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({consent:true,mode:'vision',task:'nutrition_label',text:'Return strict JSON only: {"name":"visible product or empty","basis":"per_100g|per_100ml|per_serving","servingGrams":number|null,"nutrients":{"kcal":number|null,"kj":number|null,"proteinG":number|null,"carbG":number|null,"fatG":number|null,"fiberG":number|null},"ambiguousColumns":boolean,"uncertainty":"..."}. Use null for unreadable values. Never invent values or infer a meal. Mark ambiguousColumns true for multiple/unclear columns.',imageDataUrl,context:{privacy:'single-owner',purpose:'manual-verification-only'}})});
-              const payload=await response.json() as {error?:string;choices?:Array<{message?:{content?:unknown}}>};
+              const payload=await response.json() as {error?:string;result?:unknown};
               if(!response.ok)throw new Error(payload.error==='provider_not_configured'?'ספק MiniMax אינו מוגדר בשרת — התווית לא נותחה.':`ניתוח הספק נכשל (${payload.error??response.status})`);
-              const content=payload.choices?.[0]?.message?.content;
-              const text=typeof content==='string'?content:'';
-              const candidate=parseLabelCandidate(text);
+              const candidate=parseLabelCandidate(JSON.stringify(payload.result??{}));
               if(!candidate)throw new Error('הספק לא החזיר ערכים מובנים שניתן לאמת');
               setLabelCandidate(candidate);
             },'התווית נותחה — נדרש אישור לפני שמירה',false);}}/></label>
@@ -413,11 +411,9 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
               setMealDraft(null);
               const imageDataUrl=await sanitizeImageForProvider(file);
               const response=await authFetch('/api/minimax-live',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({consent:true,mode:'vision',task:'meal_image',text:'Return strict JSON only: {"items":[{"name":"visible food name","quantityG":number|null}],"uncertainty":"..."}. Identify separate visible items only. Use null for uncertain quantity. Never infer hidden ingredients or exact nutrients.',imageDataUrl,context:{privacy:'single-owner',purpose:'manual-verification-only'}})});
-              const payload=await response.json() as {error?:string;choices?:Array<{message?:{content?:unknown}}>};
+              const payload=await response.json() as {error?:string;result?:{items?:unknown}};
               if(!response.ok)throw new Error(payload.error==='provider_not_configured'?'ספק MiniMax אינו מוגדר בשרת — ניתן רישום ידני או שיחתי.':'ניתוח תמונת הארוחה נכשל');
-              const content=payload.choices?.[0]?.message?.content;
-              const match=typeof content==='string'?content.match(/\{[\s\S]*\}/):null;
-              const parsed=match?JSON.parse(match[0]) as {items?:unknown}:null;
+              const parsed=payload.result??null;
               const rawItems=Array.isArray(parsed?.items)?parsed.items.slice(0,12):[];
               if(!rawItems.length)throw new Error('לא זוהו פריטי מזון מובנים; לא נשמר דבר');
               const items=rawItems.map((row)=>{

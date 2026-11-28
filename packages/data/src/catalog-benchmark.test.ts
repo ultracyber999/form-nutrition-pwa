@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { writeFileSync,mkdirSync } from 'node:fs';
+import { writeFileSync,mkdirSync,readFileSync,existsSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { describe,it,expect } from 'vitest';
 import { FormRepository } from './repository';
@@ -25,5 +25,18 @@ describe('synthetic catalog scale benchmark evidence',()=>{
   mkdirSync('../../docs/evidence',{recursive:true});
   writeFileSync('../../docs/evidence/food-catalog-search-benchmark.json',JSON.stringify({generatedAt:new Date().toISOString(),method:'fake-indexeddb FormRepository.bulkAdd plus FormRepository.searchFoods in-process inverted-token index; no production or personal data',results},null,2));
   console.log(JSON.stringify(results));
+ },120000);
+ it.runIf(process.env.RUN_CATALOG_BENCHMARK==='1')('validates atomic activation at the 100k synthetic IndexedDB scale limit',async()=>{
+  const path='../../.tmp/catalog-benchmark/catalog-100000-normalized.jsonl';
+  if(!existsSync(path))throw new Error('100k normalized synthetic catalog missing; run ETL benchmark generation first');
+  const jsonl=readFileSync(path,'utf8');
+  const repo=new FormRepository();
+  const start=performance.now();
+  const result=await repo.activateCatalogPackage(jsonl,'bench-100k-activation');
+  const activationMs=performance.now()-start;
+  expect(result.activated).toBe(100000);
+  expect(await repo.db.foodVersions.count()).toBe(100000);
+  writeFileSync('../../docs/evidence/food-catalog-activation-benchmark.json',JSON.stringify({generatedAt:new Date().toISOString(),method:'fake-indexeddb FormRepository.activateCatalogPackage with schema validation, rollback snapshot and atomic transaction; no production or personal data',rows:result.activated,activationMs:Number(activationMs.toFixed(3))},null,2));
+  await repo.db.delete();
  },120000);
 });

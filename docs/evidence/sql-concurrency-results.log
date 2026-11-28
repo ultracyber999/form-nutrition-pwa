@@ -1,0 +1,30 @@
+--- writer 1 ---
+SET
+ writer1_applied 
+-----------------
+              50
+(1 row)
+
+--- writer 2 ---
+SET
+ writer2_applied 
+-----------------
+              50
+(1 row)
+
+--- serialized verification ---
+ concurrent_rows | distinct_sequences | min_seq | max_seq 
+-----------------+--------------------+---------+---------
+             100 |                100 |     660 |     759
+(1 row)
+
+ duplicate_owner_sequences 
+---------------------------
+                         0
+(1 row)
+
+ receipt_count 
+---------------
+           100
+(1 row)
+

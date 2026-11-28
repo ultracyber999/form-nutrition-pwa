@@ -1,0 +1,125 @@
+NOTICE:  relation "nivne_change_sequence" already exists, skipping
+CREATE SEQUENCE
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+NOTICE:  column "change_sequence" of relation "nivne_entities" is not an identity column, skipping
+ALTER TABLE
+ALTER TABLE
+ setval 
+--------
+      1
+(1 row)
+
+CREATE TABLE
+ALTER TABLE
+NOTICE:  policy "nivne_quotas_owner_select" for relation "public.nivne_api_quotas" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+REVOKE
+DROP FUNCTION
+NOTICE:  function public.nivne_consume_api_quota(text,pg_catalog.int4) does not exist, skipping
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE TABLE
+CREATE TABLE
+ALTER TABLE
+DROP POLICY
+NOTICE:  policy "nivne_receipts_owner_select" for relation "public.nivne_sync_receipts" does not exist, skipping
+CREATE POLICY
+ALTER TABLE
+ALTER TABLE
+NOTICE:  policy "nivne_entities_owner_select" for relation "public.nivne_entities" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+DROP POLICY
+NOTICE:  policy "nivne_entities_owner_insert" for relation "public.nivne_entities" does not exist, skipping
+CREATE POLICY
+DROP POLICY
+NOTICE:  policy "nivne_entities_owner_update" for relation "public.nivne_entities" does not exist, skipping
+CREATE POLICY
+NOTICE:  policy "nivne_entities_owner_delete" for relation "public.nivne_entities" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+DROP POLICY
+NOTICE:  policy "nivne_conflicts_owner_select" for relation "public.nivne_sync_conflicts" does not exist, skipping
+CREATE POLICY
+DROP POLICY
+NOTICE:  policy "nivne_conflicts_owner_insert" for relation "public.nivne_sync_conflicts" does not exist, skipping
+CREATE INDEX
+NOTICE:  policy "nivne_conflicts_owner_insert" for relation "public.nivne_sync_conflicts" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE FUNCTION
+REVOKE
+REVOKE
+REVOKE
+GRANT
+GRANT
+GRANT
+GRANT
+REVOKE
+GRANT
+NOTICE:  relation "nivne_change_sequence" already exists, skipping
+CREATE SEQUENCE
+NOTICE:  relation "nivne_entities" already exists, skipping
+CREATE TABLE
+NOTICE:  relation "nivne_entities_owner_sequence_idx" already exists, skipping
+CREATE INDEX
+NOTICE:  relation "nivne_entities_owner_updated_idx" already exists, skipping
+CREATE INDEX
+NOTICE:  column "change_sequence" of relation "nivne_entities" is not an identity column, skipping
+ALTER TABLE
+ALTER TABLE
+ setval 
+--------
+      1
+(1 row)
+
+NOTICE:  relation "nivne_api_quotas" already exists, skipping
+CREATE TABLE
+ALTER TABLE
+DROP POLICY
+CREATE POLICY
+REVOKE
+NOTICE:  function public.nivne_consume_api_quota(text,pg_catalog.int4) does not exist, skipping
+DROP FUNCTION
+CREATE FUNCTION
+REVOKE
+GRANT
+NOTICE:  relation "nivne_sync_conflicts" already exists, skipping
+CREATE TABLE
+CREATE TABLE
+NOTICE:  relation "nivne_sync_receipts" already exists, skipping
+ALTER TABLE
+DROP POLICY
+CREATE POLICY
+ALTER TABLE
+ALTER TABLE
+DROP POLICY
+CREATE POLICY
+DROP POLICY
+CREATE POLICY
+DROP POLICY
+CREATE POLICY
+DROP POLICY
+CREATE POLICY
+DROP POLICY
+CREATE POLICY
+DROP POLICY
+NOTICE:  relation "nivne_conflicts_unresolved_dedup" already exists, skipping
+CREATE INDEX
+NOTICE:  policy "nivne_conflicts_owner_insert" for relation "public.nivne_sync_conflicts" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE FUNCTION
+REVOKE
+REVOKE
+REVOKE
+GRANT
+GRANT
+GRANT
+GRANT
+REVOKE
+GRANT
