@@ -7,6 +7,7 @@ import { useAsync } from '../useAsync';
 import { Card, PageHeader } from '../components/common';
 import { csvEscape, downloadText, fmt, nullableNumber } from '../utils';
 import { authConfig, sendMagicLink, session, signOut } from '../lib/auth-client';
+import { synchronizeOwnerData } from '../lib/sync-client';
 
 export function SettingsScreen() {
   const { repo, refresh, theme, setTheme, setAnnounce, timezone } = useForm();
@@ -163,6 +164,7 @@ export function SettingsScreen() {
 }
 
 function CloudAccountCard(){
+  const { repo } = useForm();
   const [email,setEmail]=useState('');
   const [status,setStatus]=useState('בודק מצב התחברות…');
   const [signedIn,setSignedIn]=useState(false);
@@ -175,7 +177,7 @@ function CloudAccountCard(){
   return <Card>
     <h2>חשבון בעלים וענן</h2>
     <p className="card-muted">{status}</p>
-    {signedIn?<div className="button-row"><button className="secondary-button" type="button" onClick={()=>{signOut();setSignedIn(false);setStatus('ההתחברות המקומית נוקתה; לא נמחקו נתוני אימון או תזונה.')}}>ניתוק חשבון</button></div>:
+    {signedIn?<div className="button-row"><button className="secondary-button" type="button" onClick={()=>{if(!window.confirm('לסנכרן כעת את הנתונים המקומיים לחשבון הבעלים? לא יישלחו נתונים ללא אישור זה.'))return;void synchronizeOwnerData(repo).then((result)=>setStatus(`סנכרון הושלם: ${result.pushed} פעולות נדחפו, ${result.pulled} רשומות נשלפו, ${result.conflicts} קונפליקטים נשמרו`)).catch((cause: unknown)=>setStatus(cause instanceof Error?cause.message:'הסנכרון נכשל'));}}>סנכרון מפורש עכשיו</button><button className="secondary-button" type="button" onClick={()=>{signOut();setSignedIn(false);setStatus('ההתחברות המקומית נוקתה; לא נמחקו נתוני אימון או תזונה.')}}>ניתוק חשבון</button></div>:
     <div className="form-grid"><label className="field"><span>דוא״ל בעלים</span><input className="input" inputMode="email" autoComplete="email" value={email} onChange={(event)=>setEmail(event.target.value)} /></label><button className="secondary-button" type="button" disabled={!email} onClick={()=>void sendMagicLink(email).then(result=>setStatus(result.message))}>שליחת קישור התחברות</button></div>}
     <p className="card-muted">סנכרון מוצפן-בעלות ושחזור ענן עדיין דורשים השלמה ובדיקת RLS חיה; אין כאן התחברות מדומה.</p>
   </Card>;

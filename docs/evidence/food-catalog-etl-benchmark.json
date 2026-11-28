@@ -1,0 +1,23 @@
+{
+  "generatedAt": "2026-11-28T18:00:00Z",
+  "syntheticOnly": true,
+  "licensePolicy": "allowlist rejects unverified/proprietary redistribution terms",
+  "results": [
+    {
+      "rows": 1000,
+      "seconds": 0.055,
+      "outputRows": 1000
+    },
+    {
+      "rows": 10000,
+      "seconds": 0.155,
+      "outputRows": 10000
+    },
+    {
+      "rows": 100000,
+      "seconds": 1.118,
+      "outputRows": 100000
+    }
+  ],
+  "note": "Transformation/validation benchmark only; IndexedDB insert/search benchmark remains implementation work."
+}

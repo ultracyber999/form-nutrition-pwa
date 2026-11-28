@@ -14,6 +14,42 @@ create table if not exists public.nivne_entities (
 create unique index if not exists nivne_entities_owner_sequence_idx on public.nivne_entities(owner_id, change_sequence);
 create index if not exists nivne_entities_owner_updated_idx on public.nivne_entities(owner_id, updated_at);
 
+
+-- Per-owner durable API quota. The RPC is atomic and fails closed when the limit is reached.
+create table if not exists public.nivne_api_quotas (
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  quota_day date not null,
+  quota_key text not null check (char_length(quota_key) between 1 and 80),
+  used integer not null check (used >= 0),
+  updated_at timestamptz not null default now(),
+  primary key(owner_id,quota_day,quota_key)
+);
+alter table public.nivne_api_quotas enable row level security;
+drop policy if exists nivne_quotas_owner_select on public.nivne_api_quotas;
+create policy nivne_quotas_owner_select on public.nivne_api_quotas for select using (auth.uid()=owner_id);
+revoke insert,update,delete on public.nivne_api_quotas from authenticated;
+
+create or replace function public.nivne_consume_api_quota(quota_key text,max_requests integer)
+returns integer language plpgsql security definer set search_path=public as $$
+declare used_now integer;
+begin
+  if auth.uid() is null or max_requests is null or max_requests<1 or max_requests>10000 or quota_key is null or char_length(quota_key)>80 then
+    raise exception 'invalid_quota_request' using errcode='22023';
+  end if;
+  insert into public.nivne_api_quotas(owner_id,quota_day,quota_key,used,updated_at)
+  values(auth.uid(),current_date,quota_key,1,now())
+  on conflict(owner_id,quota_day,quota_key)
+  do update set used=public.nivne_api_quotas.used+1,updated_at=now()
+  returning used into used_now;
+  if used_now>max_requests then
+    raise exception 'quota_exceeded' using errcode='P0001';
+  end if;
+  return used_now;
+end;
+$$;
+revoke all on function public.nivne_consume_api_quota(text,integer) from public;
+grant execute on function public.nivne_consume_api_quota(text,integer) to authenticated;
+
 create table if not exists public.nivne_sync_conflicts (
   id bigint generated always as identity primary key,
   owner_id uuid not null references auth.users(id) on delete cascade,
@@ -80,6 +116,8 @@ begin
   if jsonb_typeof(ops) <> 'array' or jsonb_array_length(ops) > 100 then
     raise exception 'invalid_operation_batch' using errcode = '22023';
   end if;
+  -- Serialize mutating transactions. Because the lock is held through commit, committed change_sequence order cannot be inverted by concurrent writers.
+  perform pg_advisory_xact_lock(hashtext('nivne_sync_write_order'));
 
   for op in select * from jsonb_array_elements(ops)
   loop

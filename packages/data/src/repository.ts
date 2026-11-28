@@ -1,3 +1,4 @@
+function zLooseObject(){return {safeParse:(value:unknown)=>({success:Boolean(value&&typeof value==='object'&&!Array.isArray(value)&&(value as {id?:unknown}).id),data:value})};}
 import type {
   CoachReview,
   DailyCheckin,
@@ -1141,6 +1142,91 @@ export class FormRepository {
     const row = await this.db.meta.get('last-pre-import-backup');
     const result = exportBundleSchema.safeParse(row?.value);
     return result.success ? result.data : null;
+  }
+
+
+  async getSyncCursor(accountId: string): Promise<string> {
+    const row=await this.db.meta.get(`nivne-sync-pull-cursor-${accountId}`);
+    return typeof row?.value==='string'&&/^\d+$/.test(row.value)?row.value:'0';
+  }
+
+  async resetSyncAccountIsolation(): Promise<void> {
+    await inTransaction(this.db,[this.db.meta],async()=>{
+      const keys=(await this.db.meta.toArray()).map((row)=>row.key).filter((key)=>key.startsWith('nivne-sync-'));
+      for(const key of keys)await this.db.meta.delete(key);
+    });
+  }
+
+  async listPendingSyncOperations(): Promise<OutboxOperation[]> {
+    return (await this.db.outbox.orderBy('localSequence').toArray()).filter((row) => row.sentAt === null).sort((a, b) => a.localSequence - b.localSequence);
+  }
+
+  async markSyncOperationSent(mutationId: string): Promise<void> {
+    await inTransaction(this.db, [this.db.outbox], async () => {
+      const row = await this.db.outbox.get(mutationId);
+      if (row) await this.db.outbox.put({ ...row, sentAt: this.now() });
+    });
+  }
+
+  async applyPulledEntities(rows: Array<{entity_type:string;entity_id:string;version:number;schema_version:number;payload:unknown;deleted_at:string|null;change_sequence:number}>, accountId: string): Promise<{applied:number;conflicts:number;cursor:string}> {
+    if(!/^[0-9a-fA-F-]{36}$/.test(accountId))throw new RepositoryError('invalid-account','Sync account identity is invalid');
+    if(rows.some((row)=>!Number.isSafeInteger(row.change_sequence)||row.change_sequence<0||row.schema_version!==1))throw new RepositoryError('invalid-sync-page','Pulled sync rows are malformed');
+    const ordered=[...rows].sort((a,b)=>a.change_sequence-b.change_sequence);
+    const tables=allEntityTables.map((name)=>this.db.table(name));
+    let applied=0,conflicts=0;
+    await inTransaction(this.db,[...tables,this.db.meta,this.db.outbox],async()=>{
+      const accountKey='nivne-sync-owner-account-v1';
+      const existingAccount=await this.db.meta.get(accountKey);
+      if(existingAccount&&existingAccount.value!==accountId)throw new RepositoryError('account-switch-requires-explicit-reset','Pulled data belongs to a different account; local data was not mixed');
+      await this.db.meta.put({key:accountKey,value:accountId});
+      const schemas:Record<string,{safeParse:(value:unknown)=>{success:boolean;data?:unknown}}>={
+        profile:profileSchema,goal:goalSchema,nutritionPlan:nutritionPlanSchema,foodVersion:foodVersionSchema,foodEntry:foodEntrySchema,diaryDay:zLooseObject(),measurement:measurementSchema,dailyCheckin:dailyCheckinSchema,mealTemplate:mealTemplateSchema,workoutTemplate:workoutTemplateSchema,recipe:recipeSchema,coachReview:coachReviewSchema
+      };
+      const tableNames:Record<string,string>={profile:'profiles',goal:'goals',nutritionPlan:'nutritionPlans',foodVersion:'foodVersions',foodEntry:'foodEntries',diaryDay:'diaryDays',measurement:'measurements',dailyCheckin:'dailyCheckins',mealTemplate:'mealTemplates',workoutTemplate:'workoutTemplates',recipe:'recipes',coachReview:'coachReviews'};
+      const pending=await this.db.outbox.toArray();
+      const pendingKeys=new Set(pending.filter((row)=>row.sentAt===null).map((row)=>`${row.entityType}:${row.entityId}`));
+      const conflictRows=(await this.db.meta.get('nivne-sync-local-conflicts-v1'))?.value;
+      const conflictList=(Array.isArray(conflictRows)?conflictRows:[]) as Array<Record<string,unknown>>;
+      for(const row of ordered){
+        const key=`${row.entity_type}:${row.entity_id}`;
+        if(pendingKeys.has(key)){
+          conflicts+=1;
+          if(!conflictList.some((item)=>typeof item==='object'&&item!==null&&(item as {key?:unknown}).key===key&&(item as {remoteVersion?:unknown}).remoteVersion===row.version))conflictList.push({key,entityType:row.entity_type,entityId:row.entity_id,remoteVersion:row.version,remotePayload:row.payload,deletedAt:row.deleted_at,changeSequence:row.change_sequence,createdAt:this.now()});
+          continue;
+        }
+        if(row.deleted_at!==null){
+          if(row.entity_type==='canonicalWorkout'){
+            const store=await this.readCanonicalStore();
+            await this.db.meta.put({key:'nivne-canonical-workouts-v1',value:{...store,sessions:store.sessions.filter((session)=>session.id!==row.entity_id)}});
+          }else if(row.entity_type==='liveState'){
+            await this.db.meta.delete('nivne-live-state-v1');
+          }else{
+            const tableName=tableNames[row.entity_type];if(tableName)await this.db.table(tableName).delete(row.entity_id);
+          }
+          applied+=1;continue;
+        }
+        if(row.entity_type==='canonicalWorkout'){
+          const parsed=canonicalWorkoutSessionSchema.safeParse(row.payload);if(!parsed.success)throw new RepositoryError('invalid-pulled-entity',`Invalid canonicalWorkout ${row.entity_id}`);
+          const store=await this.readCanonicalStore();
+          const index=store.sessions.findIndex((session)=>session.id===parsed.data.id);
+          const existing=index>=0?store.sessions[index]:undefined;
+          if(existing&&existing.revision>parsed.data.revision)continue;
+          const sessions=[...store.sessions];if(index>=0)sessions[index]=parsed.data;else sessions.push(parsed.data);
+          await this.db.meta.put({key:'nivne-canonical-workouts-v1',value:canonicalWorkoutStoreSchema.parse({...store,sessions})});applied+=1;continue;
+        }
+        if(row.entity_type==='liveState'){
+          const parsed=liveStateSchema.safeParse(row.payload);if(!parsed.success)throw new RepositoryError('invalid-pulled-entity','Invalid liveState');
+          await this.db.meta.put({key:'nivne-live-state-v1',value:parsed.data});applied+=1;continue;
+        }
+        const schema=schemas[row.entity_type],tableName=tableNames[row.entity_type];
+        if(!schema||!tableName)throw new RepositoryError('unsupported-pulled-entity',`Unsupported entity type ${row.entity_type}`);
+        const parsed=schema.safeParse(row.payload);if(!parsed.success||!parsed.data)throw new RepositoryError('invalid-pulled-entity',`Invalid ${row.entity_type} ${row.entity_id}`);
+        await this.db.table(tableName).put(parsed.data as never);applied+=1;
+      }
+      await this.db.meta.put({key:'nivne-sync-local-conflicts-v1',value:conflictList});
+      if(ordered.length)await this.db.meta.put({key:`nivne-sync-pull-cursor-${accountId}`,value:String(Math.max(...ordered.map((row)=>row.change_sequence)))});
+    });
+    return {applied,conflicts,cursor:ordered.length?String(Math.max(...ordered.map((row)=>row.change_sequence))):''};
   }
 
   async clearLocalData(): Promise<void> {

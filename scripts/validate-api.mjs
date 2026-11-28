@@ -26,26 +26,26 @@ check('minimaxMissingCredentialsFailsClosed',response.status===503,{status:respo
 process.env.MINIMAX_API_KEY='synthetic-test-key';process.env.MINIMAX_API_BASE_URL='https://provider.test';
 const originalFetch=globalThis.fetch;
 let calls=[];
-globalThis.fetch=async(url,options)=>{calls.push({url:String(url),options});if(String(url).includes('/auth/v1/user'))return new Response(JSON.stringify({id:'owner-user-id'}),{status:200});if(String(url).endsWith('/models'))return new Response(JSON.stringify({data:[{id:'other-model'}]}),{status:200});return new Response(JSON.stringify({choices:[{message:{content:'{"normalizedText":"","uncertainty":"unsupported"}'}}]}),{status:200});};
+globalThis.fetch=async(url,options)=>{calls.push({url:String(url),options});if(String(url).includes('/rest/v1/rpc/nivne_consume_api_quota'))return new Response('1',{status:200});if(String(url).includes('/auth/v1/user'))return new Response(JSON.stringify({id:'owner-user-id'}),{status:200});if(String(url).endsWith('/models'))return new Response(JSON.stringify({data:[{id:'other-model'}]}),{status:200});return new Response(JSON.stringify({choices:[{message:{content:'{"normalizedText":"","uncertainty":"unsupported"}'}}]}),{status:200});};
 response=await mini(authedPost({text:'20 קילו 8',consent:true,context:{revision:1}}));
 check('minimaxExactModelEntitlementRequired',response.status===503&&!calls.some(call=>call.url.endsWith('/chat/completions')),{status:response.status,calls:calls.length});
 
-globalThis.fetch=async(url,options)=>{calls.push({url:String(url),options});if(String(url).includes('/auth/v1/user'))return new Response(JSON.stringify({id:'owner-user-id'}),{status:200});if(String(url).endsWith('/models'))return new Response(JSON.stringify({data:[{id:'MiniMax-M3.1-Flash'}]}),{status:200});return new Response(JSON.stringify({choices:[{message:{content:'{"normalizedText":"20 קילו 8 חזרות","uncertainty":"synthetic"}'}}]}),{status:200});};
+globalThis.fetch=async(url,options)=>{calls.push({url:String(url),options});if(String(url).includes('/rest/v1/rpc/nivne_consume_api_quota'))return new Response('1',{status:200});if(String(url).includes('/auth/v1/user'))return new Response(JSON.stringify({id:'owner-user-id'}),{status:200});if(String(url).endsWith('/models'))return new Response(JSON.stringify({data:[{id:'MiniMax-M3.1-Flash'}]}),{status:200});return new Response(JSON.stringify({choices:[{message:{content:'{"normalizedText":"20 קילו 8 חזרות","uncertainty":"synthetic"}'}}]}),{status:200});};
 calls=[];response=await mini(authedPost({text:'20 קילו 8',consent:true,context:{revision:1}}));
 const completionCall=calls.find(call=>call.url.endsWith('/chat/completions'));
 const upstreamBody=JSON.parse(String(completionCall?.options?.body??'{}'));
 check('minimaxServerProxyUsesSecretOnlyServerSideAndBoundedPayload',response.status===200&&upstreamBody.model==='MiniMax-M3.1-Flash'&&String(calls.find(call=>call.url.endsWith('/models'))?.options?.headers?.authorization??'')==='Bearer synthetic-test-key'&&upstreamBody.max_tokens<=700&&String(upstreamBody.messages?.[1]?.content??'').includes('Context JSON'),{status:response.status,model:upstreamBody.model,maxTokens:upstreamBody.max_tokens});
 
 
-globalThis.fetch=async(url,options)=>{calls.push({url:String(url),options});if(String(url).includes('/auth/v1/user'))return new Response(JSON.stringify({id:'owner-user-id'}),{status:200});if(String(url).endsWith('/models'))return new Response(JSON.stringify({data:[{id:'not-MiniMax-M3.1-Flash-but-contains-name'}]}),{status:200});return new Response(JSON.stringify({choices:[{message:{content:'{"normalizedText":"","uncertainty":"unsupported"}'}}]}),{status:200});};
+globalThis.fetch=async(url,options)=>{calls.push({url:String(url),options});if(String(url).includes('/rest/v1/rpc/nivne_consume_api_quota'))return new Response('1',{status:200});if(String(url).includes('/auth/v1/user'))return new Response(JSON.stringify({id:'owner-user-id'}),{status:200});if(String(url).endsWith('/models'))return new Response(JSON.stringify({data:[{id:'not-MiniMax-M3.1-Flash-but-contains-name'}]}),{status:200});return new Response(JSON.stringify({choices:[{message:{content:'{"normalizedText":"","uncertainty":"unsupported"}'}}]}),{status:200});};
 calls=[];response=await mini(authedPost({text:'20 קילו 8',consent:true}));
 check('minimaxSubstringModelNameDoesNotSatisfyExactEntitlement',response.status===503&&!calls.some(call=>call.url.endsWith('/chat/completions')),{status:response.status});
-globalThis.fetch=async(url,options)=>{calls.push({url:String(url),options});if(String(url).includes('/auth/v1/user'))return new Response(JSON.stringify({id:'owner-user-id'}),{status:200});if(String(url).endsWith('/models'))return new Response(JSON.stringify({data:[{id:'MiniMax-M3.1-Flash'}]}),{status:200});return new Response(JSON.stringify({choices:[{message:{content:'not JSON'}}]}),{status:200});};
+globalThis.fetch=async(url,options)=>{calls.push({url:String(url),options});if(String(url).includes('/rest/v1/rpc/nivne_consume_api_quota'))return new Response('1',{status:200});if(String(url).includes('/auth/v1/user'))return new Response(JSON.stringify({id:'owner-user-id'}),{status:200});if(String(url).endsWith('/models'))return new Response(JSON.stringify({data:[{id:'MiniMax-M3.1-Flash'}]}),{status:200});return new Response(JSON.stringify({choices:[{message:{content:'not JSON'}}]}),{status:200});};
 calls=[];response=await mini(authedPost({text:'20 קילו 8',consent:true}));
 check('minimaxMalformedProviderContentRejected',response.status===502,{status:response.status});
 
 // Vision mode uses the documented OpenAI-compatible multimodal content shape and stays bounded/manual-verification-only.
-globalThis.fetch=async(url,options)=>{calls.push({url:String(url),options});if(String(url).includes('/auth/v1/user'))return new Response(JSON.stringify({id:'owner-user-id'}),{status:200});if(String(url).endsWith('/models'))return new Response(JSON.stringify({data:[{id:'MiniMax-M3.1-Flash'}]}),{status:200});return new Response(JSON.stringify({choices:[{message:{content:'{"exerciseCandidates":[{"name":"Cable row","equipment":"cable","confidence":0.4}],"uncertainty":"synthetic"}'}}]}),{status:200});};
+globalThis.fetch=async(url,options)=>{calls.push({url:String(url),options});if(String(url).includes('/rest/v1/rpc/nivne_consume_api_quota'))return new Response('1',{status:200});if(String(url).includes('/auth/v1/user'))return new Response(JSON.stringify({id:'owner-user-id'}),{status:200});if(String(url).endsWith('/models'))return new Response(JSON.stringify({data:[{id:'MiniMax-M3.1-Flash'}]}),{status:200});return new Response(JSON.stringify({choices:[{message:{content:'{"exerciseCandidates":[{"name":"Cable row","equipment":"cable","confidence":0.4}],"uncertainty":"synthetic"}'}}]}),{status:200});};
 calls=[];response=await mini(authedPost({text:'identify visible candidate',consent:true,mode:'vision',task:'exercise_candidate',imageDataUrl:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='}));
 const visionBody=JSON.parse(String(calls.find(call=>call.url.endsWith('/chat/completions'))?.options?.body??'{}'));
 const visionContent=visionBody.messages?.[1]?.content;
@@ -73,7 +73,7 @@ check('syncRequiresBearerAuthentication',response.status===401,{status:response.
 calls=[];
 globalThis.fetch=async(url,options)=>{
  calls.push({url:String(url),options});
- if(String(url).includes('/auth/v1/user'))return new Response(JSON.stringify({id:'owner-user-id'}),{status:200});
+ if(String(url).includes('/rest/v1/rpc/nivne_consume_api_quota'))return new Response('1',{status:200});if(String(url).includes('/auth/v1/user'))return new Response(JSON.stringify({id:'owner-user-id'}),{status:200});
  if(String(url).includes('/rest/v1/nivne_entities'))return new Response(JSON.stringify([]),{status:200});
  if(String(url).includes('/rpc/nivne_apply_sync_operations'))return new Response(JSON.stringify([{entity_type:'foodEntry',entity_id:'a',action:'applied',remote_version:3,base_version:2,local_mutation_id:'m1'}]),{status:200});
  return new Response('not found',{status:404});

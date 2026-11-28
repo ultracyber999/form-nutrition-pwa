@@ -19,7 +19,7 @@
     "explicitSetCommittedOnceAfterConfirmation": {
       "revision": 2,
       "segment": {
-        "id": "5328ef56-7e87-4655-8a55-ccde775af47f",
+        "id": "c418eb2c-3af0-409f-9c5a-f22bbed8f054",
         "role": "primary",
         "loadValue": 20,
         "loadApproximate": false,
@@ -51,7 +51,7 @@
     "inheritedLoadLabeledAndConfirmed": {
       "revision": 3,
       "segment": {
-        "id": "20dc6191-0f4b-4620-b9c2-f64156efbc28",
+        "id": "f8a4dc73-13a2-488d-a8ec-0182ff74c0bc",
         "role": "primary",
         "loadValue": 20,
         "loadApproximate": false,
@@ -101,7 +101,7 @@
     },
     "partialRepsKeepFullAndCountedSemantics": {
       "segment": {
-        "id": "c47ff1ee-6094-42bb-930b-f98a653937cf",
+        "id": "8ce5b709-ee59-47c1-af43-5a10fc212093",
         "role": "primary",
         "loadValue": 20,
         "loadApproximate": false,

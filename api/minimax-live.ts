@@ -36,6 +36,12 @@ export default async function handler(request:Request):Promise<Response>{
  if(!auth.ok)return json({error:auth.error},auth.status);
  const ip=request.headers.get('x-forwarded-for')??'unknown';
  if(limited(ip))return json({error:'rate_limited'},429);
+ const supabaseUrl=process.env.SUPABASE_URL,anonKey=process.env.SUPABASE_ANON_KEY;
+ if(!supabaseUrl||!anonKey)return json({error:'quota_storage_not_configured'},503);
+ try{
+  const quota=await fetch(`${supabaseUrl.replace(/\/$/,'')}/rest/v1/rpc/nivne_consume_api_quota`,{method:'POST',headers:{apikey:anonKey,authorization:request.headers.get('authorization')??'','content-type':'application/json'},body:JSON.stringify({quota_key:'minimax_daily',max_requests:100})});
+  if(!quota.ok)return json({error:'quota_exceeded_or_unavailable'},quota.status===404?503:429);
+ }catch{return json({error:'quota_unavailable'},503);}
  const contextJson=JSON.stringify(body.context??{});
  if(contextJson.length>MAX_TEXT_BODY)return json({error:'bounded_context_exceeded'},413);
  const normalizedBase=base.replace(/\/$/,'');

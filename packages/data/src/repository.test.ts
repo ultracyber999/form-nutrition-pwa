@@ -212,3 +212,31 @@ describe('RC4 corrective integrity regressions', () => {
     expect((await repo.listFoodEntries()).length).toBe(0);
   });
 });
+
+describe('transactional synchronization pull application',()=>{
+ const account='11111111-1111-4111-8111-111111111111';
+ const measurement={id:'22222222-2222-4222-8222-222222222222',type:'weight',value:90,unit:'kg',measuredAt:'2026-11-25T08:00:00.000Z',localDate:'2026-11-25',source:'manual',externalSampleId:null,preferred:true,createdAt:'2026-11-25T08:00:00.000Z',updatedAt:'2026-11-25T08:00:00.000Z',deletedAt:null,version:1};
+ it('applies ordered rows atomically and checkpoints only after commit',async()=>{
+  const repo=repository();
+  const result=await repo.applyPulledEntities([{entity_type:'measurement',entity_id:measurement.id,version:1,schema_version:1,payload:measurement,deleted_at:null,change_sequence:7}],account);
+  expect(result).toMatchObject({applied:1,conflicts:0,cursor:'7'});
+  expect((await repo.listMeasurements()).some((row)=>row.id===measurement.id)).toBe(true);
+  await expect(repo.applyPulledEntities([{entity_type:'measurement',entity_id:measurement.id,version:2,schema_version:1,payload:{bad:true},deleted_at:null,change_sequence:8}],account)).rejects.toThrow();
+  expect((await repo.listMeasurements()).find((row)=>row.id===measurement.id)?.value).toBe(90);
+ });
+ it('preserves pending local conflicts instead of overwriting them',async()=>{
+  const repo=repository();await onboarded(repo);
+  const entry=await repo.addFoodEntry({localDate:'2026-11-25',mealType:'lunch',foodVersionId:cookedChicken100g.id,quantity:100,unit:'g'});
+  const remote={...entry,quantity:180,version:5};
+  const result=await repo.applyPulledEntities([{entity_type:'foodEntry',entity_id:entry.id,version:5,schema_version:1,payload:remote,deleted_at:null,change_sequence:9}],account);
+  expect(result.conflicts).toBe(1);
+  expect((await repo.entriesForDate('2026-11-25')).find((row)=>row.id===entry.id)?.quantity).toBe(100);
+ });
+ it('applies tombstones and refuses account mixing without an explicit reset',async()=>{
+  const repo=repository();
+  await repo.applyPulledEntities([{entity_type:'measurement',entity_id:measurement.id,version:1,schema_version:1,payload:measurement,deleted_at:null,change_sequence:1}],account);
+  await repo.applyPulledEntities([{entity_type:'measurement',entity_id:measurement.id,version:2,schema_version:1,payload:null,deleted_at:'2026-11-26T00:00:00.000Z',change_sequence:2}],account);
+  expect((await repo.listMeasurements()).some((row)=>row.id===measurement.id)).toBe(false);
+  await expect(repo.applyPulledEntities([], '33333333-3333-4333-8333-333333333333')).rejects.toThrow('different account');
+ });
+});

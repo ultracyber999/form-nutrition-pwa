@@ -23,7 +23,15 @@ export async function authConfig():Promise<AuthConfig>{
 }
 export async function session():Promise<StoredSession|null>{
  const row=readStored();if(!row)return null;
- if(row.expiresAt>Date.now()+30_000)return row;
+ if(row.expiresAt>Date.now()+30_000){
+  if(!row.userId){
+   const config=await authConfig();
+   if(config.enabled&&config.supabaseUrl&&config.anonKey){
+    try{const response=await fetch(`${config.supabaseUrl}/auth/v1/user`,{headers:{apikey:config.anonKey,authorization:`Bearer ${row.accessToken}`}});if(response.ok){const user=await response.json() as {id?:string;email?:string};if(user.id){const next={...row,userId:user.id,email:user.email??row.email};storeSession(next);return next;}}}catch{return null;}
+   }
+  }
+  return row;
+ }
  const config=await authConfig();if(!config.enabled||!config.supabaseUrl||!config.anonKey||!row.refreshToken)return row.accessToken?row:null;
  try{
   const response=await fetch(`${config.supabaseUrl}/auth/v1/token?grant_type=refresh_token`,{method:'POST',headers:{apikey:config.anonKey,'content-type':'application/json'},body:JSON.stringify({refresh_token:row.refreshToken})});
