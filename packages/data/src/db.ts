@@ -63,6 +63,9 @@ export class FormDatabase extends Dexie {
       outbox: 'mutationId, entityType, entityId, createdAt, sentAt',
       meta: 'key'
     });
+    this.version(2).stores({
+      outbox: 'mutationId, localSequence, entityType, entityId, createdAt, sentAt'
+    });
   }
 }
 

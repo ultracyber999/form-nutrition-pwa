@@ -9,8 +9,9 @@ import { useAsync } from '../useAsync';
 import { Card, DateNavigator, EmptyState, MacroBar, PageHeader } from '../components/common';
 import { fmt, mealLabels, nullableNumber, nutrientText } from '../utils';
 import { authFetch } from '../lib/auth-client';
+import { parseConversationalMeal, rankFoods, type MealDraft } from '../nutritionConversation';
 
-type Mode = 'search' | 'manual' | 'templates' | 'recipes' | 'custom-food' | 'barcode' | 'label';
+type Mode = 'search' | 'chat' | 'manual' | 'templates' | 'recipes' | 'custom-food' | 'barcode' | 'label' | 'meal-image';
 
 export function NutritionScreen() {
   const { repo, refresh, setAnnounce, timezone } = useForm();
@@ -182,10 +183,15 @@ function QuickAddDialog({ foods, priorityFoods = [], initialFoodId = null, templ
   const [remoteCandidate, setRemoteCandidate] = useState<{name:string;brand:string|null;gtin:string|null;servingGrams:number|null;nutrientsPer100g:{kcal:number|null;proteinG:number|null;carbG:number|null;fatG:number|null;fiberG:number|null};provenance:{license:string;sourceId:string}}|null>(null);
   const [labelCandidate, setLabelCandidate] = useState<{name:string;nutrients:{kcal:number|null;proteinG:number|null;carbG:number|null;fatG:number|null;fiberG:number|null};uncertainty:string;basis:string}|null>(null);
   const [portion, setPortion] = useState('100');
+  const [mealText, setMealText] = useState('');
+  const [mealDraft, setMealDraft] = useState<MealDraft | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
   const dialogRef = useRef<HTMLElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const scanStopRef = useRef<(() => void) | null>(null);
+  const [scanning, setScanning] = useState(false);
 
   useEffect(() => {
     if (initialFoodId) setSelectedId(initialFoodId);
@@ -289,16 +295,43 @@ function QuickAddDialog({ foods, priorityFoods = [], initialFoodId = null, templ
     } catch { return null; }
   }
 
+  async function startBarcodeCamera(){
+    setError('');
+    type Detector={detect:(source:CanvasImageSource)=>Promise<Array<{rawValue?:string}>>};
+    const DetectorClass=(window as unknown as {BarcodeDetector?:new(options:{formats:string[]})=>Detector}).BarcodeDetector;
+    if(!DetectorClass||!navigator.mediaDevices?.getUserMedia||!videoRef.current){setError('זיהוי ברקוד מהמצלמה אינו זמין בדפדפן זה; ניתן להזין ברקוד ידנית.');return;}
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+      videoRef.current.srcObject=stream;await videoRef.current.play();setScanning(true);
+      const detector=new DetectorClass({formats:['ean_13','ean_8','upc_a','upc_e','code_128']});
+      let stopped=false;
+      scanStopRef.current=()=>{stopped=true;stream.getTracks().forEach((track)=>track.stop());setScanning(false);};
+      const scan=async()=>{
+        if(stopped||!videoRef.current)return;
+        try{
+          const codes=await detector.detect(videoRef.current);
+          const raw=(codes[0]?.rawValue??'').replace(/\D/g,'');
+          if(raw.length>=8){setBarcode(raw);scanStopRef.current?.();return;}
+        }catch{/* camera frames may be temporarily unavailable */}
+        window.setTimeout(()=>void scan(),350);
+      };
+      void scan();
+    }catch{setError('לא ניתנה הרשאת מצלמה או שהמצלמה אינה זמינה; ניתן להזין ברקוד ידנית.');}
+  }
+  function stopBarcodeCamera(){scanStopRef.current?.();scanStopRef.current=null;}
+
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section ref={dialogRef} className="dialog" role="dialog" aria-modal="true" aria-labelledby="quick-add-title">
         <header><h2 id="quick-add-title">הוספת מזון</h2><button className="icon-button" type="button" aria-label="סגירה" onClick={onClose}>×</button></header>
         <div className="segmented" role="group" aria-label="אופן הוספה">
           <button type="button" aria-pressed={mode === 'search'} onClick={() => setMode('search')}>חיפוש</button>
+          <button type="button" aria-pressed={mode === 'chat'} onClick={() => setMode('chat')}>שיחה</button>
           <button type="button" aria-pressed={mode === 'manual'} onClick={() => setMode('manual')}>ידני</button>
           <button type="button" aria-pressed={mode === 'templates'} onClick={() => setMode('templates')}>שמורים</button>
           <button type="button" aria-pressed={mode === 'barcode'} onClick={() => setMode('barcode')}>ברקוד</button>
           <button type="button" aria-pressed={mode === 'label'} onClick={() => setMode('label')}>תווית</button>
+          <button type="button" aria-pressed={mode === 'meal-image'} onClick={() => setMode('meal-image')}>תמונת ארוחה</button>
         </div>
         <div className="button-row" style={{ marginBlock: 10 }}>
           <button className="ghost-button" type="button" aria-pressed={mode === 'recipes'} onClick={() => setMode('recipes')}>מתכונים</button>
@@ -315,6 +348,23 @@ function QuickAddDialog({ foods, priorityFoods = [], initialFoodId = null, templ
             </div>
             <div className="preview-box">{preview ? <><strong className="num">{fmt(preview.kcal, 1)} קל׳</strong><span>חלבון <bdi className="num">{fmt(preview.proteinG, 1)} ג׳</bdi> · פחמימות <bdi className="num">{fmt(preview.carbG, 1)} ג׳</bdi> · שומן <bdi className="num">{fmt(preview.fatG, 1)} ג׳</bdi></span><small>ערכים מחושבים לפי 100 ג׳ במצב ההכנה המוצג.</small></> : <span>בחר מזון והזן כמות להצגת ערכים.</span>}</div>
             <button className="primary-button" type="button" disabled={!selected || !preview || saving} onClick={() => void execute(() => repo.addFoodEntry({ localDate: date, mealType, foodVersionId: selected?.id ?? '', quantity: qty ?? 0, unit: 'g' }), 'המזון נוסף ליומן')}>הוספה ליומן</button>
+          </div>
+        ) : null}
+        {mode === 'chat' ? (
+          <div className="form-grid">
+            <label className="field"><span>רישום ארוחה בשפה חופשית</span><textarea className="input" rows={3} value={mealText} onChange={(event)=>{setMealText(event.target.value);setMealDraft(null);}} placeholder={'אכלתי 180 גרם חזה עוף + 100 גרם אורז לארוחת צהריים'} /></label>
+            <button className="secondary-button" type="button" disabled={!mealText.trim()} onClick={()=>setMealDraft(parseConversationalMeal(mealText,foods))}>ניתוח מקומי לטיוטה</button>
+            {mealDraft?<div className="stack"><p className="card-muted">הניתוח מקומי ודטרמיניסטי. כל שורה דורשת אישור; שום ערך תזונתי לא נוצר או מומצא.</p>{mealDraft.unresolved.length?<p className="notice warn">{mealDraft.unresolved.join(' · ')}</p>:null}{mealDraft.items.map((item,index)=><div className="inline-fields" key={index}><label className="field"><span>מזון מותאם — {item.sourceText}</span><select className="input" value={item.food?.id??''} onChange={(event)=>{const nextFood=item.alternatives.find((food)=>food.id===event.target.value)??null;setMealDraft({...mealDraft,items:mealDraft.items.map((row,rowIndex)=>rowIndex===index?{...row,food:nextFood}:row)});}}>{item.alternatives.map((food)=><option key={food.id} value={food.id}>{food.name}{food.brand?` · ${food.brand}`:''} · {food.preparationState}</option>)}{!item.alternatives.length?<option value=''>לא נמצא מועמד</option>:null}</select></label><label className="field"><span>כמות גרם</span><input className="input" inputMode="decimal" value={item.quantityG===null?'':String(item.quantityG)} onChange={(event)=>setMealDraft({...mealDraft,items:mealDraft.items.map((row,rowIndex)=>rowIndex===index?{...row,quantityG:nullableNumber(event.target.value)}:row)})} /></label></div>)}<label className="field"><span>ארוחה</span><select className="input" value={mealDraft.mealType} onChange={(event)=>setMealDraft({...mealDraft,mealType:event.target.value as FoodEntry['mealType']})}>{Object.entries(mealLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label><button className="primary-button" type="button" disabled={saving||!mealDraft.items.length||mealDraft.items.some((item)=>!item.food||item.quantityG===null||item.quantityG<=0)} onClick={()=>void execute(async()=>{
+              if(!mealDraft)return;
+              await repo.addFoodEntriesAtomic(mealDraft.items.map((item) => ({
+                localDate: date,
+                mealType: mealDraft.mealType,
+                foodVersionId: item.food?.id ?? '',
+                quantity: item.quantityG ?? 0,
+                unit: 'g'
+              })));
+              setMealDraft(null);setMealText('');
+            },`נשמרו ${mealDraft.items.length} רכיבי ארוחה באופן אטומי`)}>אישור ושמירה אטומית</button></div>:null}
           </div>
         ) : null}
         {mode === 'manual' ? (
@@ -366,9 +416,39 @@ function QuickAddDialog({ foods, priorityFoods = [], initialFoodId = null, templ
             <p className="card-muted">תמונת התווית נשלחת לספק רק אחרי אישור בפועל. ערכים לא קריאים נשארים null ואינם מומצאים.</p>
           </div>
         ) : null}
+        {mode === 'meal-image' ? (
+          <div className="form-grid">
+            <label className="field"><span>תמונת ארוחה לזיהוי מועמדים</span><input className="input" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event)=>{const file=event.target.files?.[0];event.target.value='';if(!file)return;void execute(async()=>{
+              if(file.size>3_000_000)throw new Error('התמונה גדולה מדי. מותר עד 3MB.');
+              if(!window.confirm('לשלוח את תמונת הארוחה לספק MiniMax לזיהוי מועמדים בלבד? נדרש אישור ובחירת מזון לפני שמירה.')){setMealDraft(null);return;}
+              setMealDraft(null);
+              const imageDataUrl=await sanitizeImageForProvider(file);
+              const response=await authFetch('/api/minimax-live',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({consent:true,mode:'vision',task:'meal_image',text:'Return strict JSON only: {"items":[{"name":"visible food name","quantityG":number|null}],"uncertainty":"..."}. Identify separate visible items only. Use null for uncertain quantity. Never infer hidden ingredients or exact nutrients.',imageDataUrl,context:{privacy:'single-owner',purpose:'manual-verification-only'}})});
+              const payload=await response.json() as {error?:string;choices?:Array<{message?:{content?:unknown}}>};
+              if(!response.ok)throw new Error(payload.error==='provider_not_configured'?'ספק MiniMax אינו מוגדר בשרת — ניתן רישום ידני או שיחתי.':'ניתוח תמונת הארוחה נכשל');
+              const content=payload.choices?.[0]?.message?.content;
+              const match=typeof content==='string'?content.match(/\{[\s\S]*\}/):null;
+              const parsed=match?JSON.parse(match[0]) as {items?:unknown}:null;
+              const rawItems=Array.isArray(parsed?.items)?parsed.items.slice(0,12):[];
+              if(!rawItems.length)throw new Error('לא זוהו פריטי מזון מובנים; לא נשמר דבר');
+              const items=rawItems.map((row)=>{
+                const record=row&&typeof row==='object'&&!Array.isArray(row)?row as {name?:unknown;quantityG?:unknown}:{};
+                const name=typeof record.name==='string'?record.name.slice(0,120):'';
+                const quantityG=typeof record.quantityG==='number'&&Number.isFinite(record.quantityG)&&record.quantityG>0&&record.quantityG<=5000?record.quantityG:null;
+                const alternatives=name?rankFoods(name,foods):[];
+                return {food:alternatives[0]??null,quantityG,sourceText:name||'פריט לא מזוהה',alternatives};
+              });
+              setMealDraft({items,mealType,unresolved:items.filter((item)=>!item.food||item.quantityG===null).map((item)=>`${item.sourceText}: נדרש אימות מזון וכמות`)});
+              setMode('chat');
+            },'זוהו מועמדים בלבד — נדרש אישור מלא לפני שמירה',false);}}/></label>
+            <p className="card-muted">זיהוי תמונה אינו מזינת כופית ואינו שומר דבר. המשך מתבצע במסך הטיוטה השיחתית עם עריכת שם, כמות וארוחה.</p>
+          </div>
+        ) : null}
         {mode === 'barcode' ? (
           <div className="form-grid">
             <label className="field"><span>ברקוד GTIN/EAN/UPC</span><input autoFocus className="input" inputMode="numeric" value={barcode} onChange={(event)=>{setBarcode(event.target.value.replace(/\D/g,''));setRemoteCandidate(null);}} placeholder="7290000000000" /></label>
+            <div className="button-row"><button className="secondary-button" type="button" onClick={()=>void startBarcodeCamera()} disabled={scanning}>סריקת מצלמה</button>{scanning?<button className="secondary-button" type="button" onClick={stopBarcodeCamera}>עצירת סריקה</button>:null}</div>
+            <video ref={videoRef} className="barcode-video" muted playsInline hidden={!scanning} aria-label="תצוגת מצלמה לסריקת ברקוד" />
             <label className="check-row"><input type="checkbox" checked={lookupConsent} onChange={(event)=>setLookupConsent(event.target.checked)} />אני מאשר/ת שליחת הברקוד בלבד לשרת היישום לצורך חיפוש Open Food Facts</label>
             <button className="secondary-button" type="button" disabled={!lookupConsent||barcode.length<8||saving} onClick={()=>void execute(async()=>{
               const response=await fetch(`/api/food-lookup?gtin=${encodeURIComponent(barcode)}&consent=true`);

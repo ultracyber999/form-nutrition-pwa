@@ -203,6 +203,7 @@ try {
   check('imageWithoutConsentNotSentOrStored', body.includes('לא ניתנה הסכמה') && body.includes('התמונה לא נשלחה'), {});
   fs.rmSync(imagePath, { force: true });
 
+
   await page.route('**/api/minimax-live', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ message: { content: '{"exerciseCandidates":[{"name":"חתירה בכבל","equipment":"כבל","confidence":0.62}],"uncertainty":"synthetic fixture"}' } }] }) });
   });
@@ -222,6 +223,7 @@ try {
   });
   check('visionCandidateRequiresManualVerificationAndDoesNotPersistFacts', candidateVisible && manualExerciseValue === 'חתירה בכבל' && data.exerciseCount === 1 && data.sets === 5, { candidateVisible, manualExerciseValue, data });
   fs.rmSync(imagePath, { force: true });
+
 
   await sendAndConfirm('סיימתי');
   data = await page.evaluate(async () => {
@@ -291,6 +293,22 @@ try {
   });
   check('nutritionLabelExtractionRequiresConfirmationAndPreservesUnknownFiber', labelVisible && data.found && data.provider === 'minimax-vision' && data.fiber === null && data.kcal === 210, { labelVisible, data });
   fs.rmSync(imagePath, { force: true });
+
+
+  await page.getByRole('button', { name: '+ הוספת אוכל' }).click();
+  await page.getByRole('button', { name: 'שיחה', exact: true }).click();
+  await page.locator('textarea').fill('אכלתי 180 גרם חזה עוף לארוחת צהריים');
+  await page.getByRole('button', { name: 'ניתוח מקומי לטיוטה' }).click();
+  await page.getByRole('button', { name: 'אישור ושמירה אטומית' }).waitFor();
+  await shot(page, 'fuel-conversational-draft');
+  await page.getByRole('button', { name: 'אישור ושמירה אטומית' }).click();
+  await page.waitForTimeout(700);
+  data = await page.evaluate(async () => {
+    const entries = await window.formTest.repo.entriesForDate('2026-11-26');
+    const entry = entries.find((row) => row.foodVersionId);
+    return { count: entries.filter((row) => row.deletedAt === null).length, quantity: entry?.quantity ?? null, kcal: entry?.nutrientSnapshot.kcal ?? null, basis: entry?.basis ?? null };
+  });
+  check('conversationalMealDraftAtomicConfirmedDeterministic', data.count >= 1 && data.quantity === 180 && data.kcal !== null && data.basis === 'mass-grams', data);
 
   await context.close();
 } catch (error) {

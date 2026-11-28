@@ -327,6 +327,27 @@ export class FormRepository {
     return entry;
   }
 
+  async addFoodEntriesAtomic(inputs: AddFoodEntryInput[], zone?: string): Promise<FoodEntry[]> {
+    if(inputs.length===0||inputs.length>20)throw new RepositoryError('invalid-meal-batch','Meal batch must contain 1..20 items');
+    const now=this.now();
+    const entries:FoodEntry[]=[];
+    for(const input of inputs){
+      const food=await this.db.foodVersions.get(input.foodVersionId);
+      if(!food)throw new RepositoryError('food-not-found',`Selected food ${input.foodVersionId} no longer exists`);
+      const basis=input.unit==='g'?'mass-grams':'serving-count';
+      const entry:FoodEntry={id:newUuid(),localDate:input.localDate,mealType:input.mealType,foodVersionId:food.id,labelSnapshot:food.name,quantity:input.quantity,unit:input.unit,basis,nutrientSnapshot:calculateConsumed(food,input.quantity,basis),confidence:food.source.provider==='user-label'?'verified-label':food.source.provider==='builtin-generic'?'generic-estimate':'provider',source:'catalog',createdAt:now,updatedAt:now,deletedAt:null,version:1};
+      parseRow(foodEntrySchema,entry,'invalid-entry');entries.push(entry);
+    }
+    await inTransaction(this.db,[this.db.foodEntries,this.db.diaryDays,this.db.outbox],async()=>{
+      for(const entry of entries){
+        await this.db.foodEntries.add(entry);
+        await this.invalidateDayAfterFoodMutation(entry.localDate,zone??this.timezone);
+        await this.queueOutbox({entityType:'foodEntry',entityId:entry.id,operation:'create',baseVersion:0,schemaVersion:1,payloadJson:JSON.stringify(entry)});
+      }
+    });
+    return entries;
+  }
+
   async addManualEntry(input: ManualEntryInput, zone?: string): Promise<FoodEntry> {
     const now = this.now();
     const entry: FoodEntry = {

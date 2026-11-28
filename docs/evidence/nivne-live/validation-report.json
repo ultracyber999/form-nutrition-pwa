@@ -19,7 +19,7 @@
     "explicitSetCommittedOnceAfterConfirmation": {
       "revision": 2,
       "segment": {
-        "id": "c418eb2c-3af0-409f-9c5a-f22bbed8f054",
+        "id": "37d92c33-a3aa-4390-a1dd-d500e187c3d9",
         "role": "primary",
         "loadValue": 20,
         "loadApproximate": false,
@@ -51,7 +51,7 @@
     "inheritedLoadLabeledAndConfirmed": {
       "revision": 3,
       "segment": {
-        "id": "f8a4dc73-13a2-488d-a8ec-0182ff74c0bc",
+        "id": "87ebea5f-1e4c-4191-8ca9-e65cf1afe8aa",
         "role": "primary",
         "loadValue": 20,
         "loadApproximate": false,
@@ -101,7 +101,7 @@
     },
     "partialRepsKeepFullAndCountedSemantics": {
       "segment": {
-        "id": "8ce5b709-ee59-47c1-af43-5a10fc212093",
+        "id": "651f4b85-0db3-4c98-97c8-6753c9c5722d",
         "role": "primary",
         "loadValue": 20,
         "loadApproximate": false,
@@ -209,6 +209,13 @@
         "kcal": 210
       },
       "status": "PASS"
+    },
+    "conversationalMealDraftAtomicConfirmedDeterministic": {
+      "count": 1,
+      "quantity": 180,
+      "kcal": 297,
+      "basis": "mass-grams",
+      "status": "PASS"
     }
   },
   "artifacts": {
@@ -217,11 +224,12 @@
     "live-unknown-proposal": "docs/evidence/nivne-live/live-unknown-proposal.png",
     "live-completed": "docs/evidence/nivne-live/live-completed.png",
     "training-template-started": "docs/evidence/nivne-live/training-template-started.png",
-    "fuel-barcode-candidate": "docs/evidence/nivne-live/fuel-barcode-candidate.png"
+    "fuel-barcode-candidate": "docs/evidence/nivne-live/fuel-barcode-candidate.png",
+    "fuel-conversational-draft": "docs/evidence/nivne-live/fuel-conversational-draft.png"
   },
   "summary": {
-    "total": 23,
-    "passed": 23,
+    "total": 24,
+    "passed": 24,
     "failed": 0
   }
 }

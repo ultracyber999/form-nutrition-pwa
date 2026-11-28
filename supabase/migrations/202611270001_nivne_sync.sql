@@ -38,7 +38,7 @@ begin
   end if;
   insert into public.nivne_api_quotas(owner_id,quota_day,quota_key,used,updated_at)
   values(auth.uid(),current_date,quota_key,1,now())
-  on conflict(owner_id,quota_day,quota_key)
+  on conflict on constraint nivne_api_quotas_pkey
   do update set used=public.nivne_api_quotas.used+1,updated_at=now()
   returning used into used_now;
   if used_now>max_requests then
@@ -94,7 +94,8 @@ drop policy if exists nivne_conflicts_owner_select on public.nivne_sync_conflict
 create policy nivne_conflicts_owner_select on public.nivne_sync_conflicts for select using (auth.uid() = owner_id);
 drop policy if exists nivne_conflicts_owner_insert on public.nivne_sync_conflicts;
 create unique index if not exists nivne_conflicts_unresolved_dedup on public.nivne_sync_conflicts(owner_id,entity_type,entity_id,local_mutation_id) where resolved_at is null;
-drop policy if exists nivne_conflicts_owner_insert on public.nivne_sync_conflicts for insert with check (auth.uid() = owner_id);
+drop policy if exists nivne_conflicts_owner_insert on public.nivne_sync_conflicts;
+create policy nivne_conflicts_owner_insert on public.nivne_sync_conflicts for insert with check (auth.uid() = owner_id);
 
 -- Atomic conservative batch application. Remote advancement beyond baseVersion is never overwritten;
 -- it is recorded as a conflict and returned for explicit owner resolution.
@@ -158,7 +159,7 @@ begin
     if existing.owner_id is null then
       insert into public.nivne_entities(owner_id,entity_type,entity_id,version,schema_version,payload,updated_at,deleted_at)
       values(auth.uid(),op->>'entityType',op->>'entityId',next_version,(op->>'schemaVersion')::integer,op->'payload',now(),nullif(op->>'deletedAt','')::timestamptz)
-      on conflict (owner_id,entity_type,entity_id) do nothing;
+      on conflict on constraint nivne_entities_pkey do nothing;
       get diagnostics inserted_count = row_count;
       if inserted_count = 0 then
         return query select op->>'entityType',op->>'entityId','conflict',0,(op->>'baseVersion')::integer,op->>'mutationId';
@@ -183,5 +184,9 @@ $$;
 revoke insert,update,delete on public.nivne_entities from authenticated;
 revoke insert,update,delete on public.nivne_sync_conflicts from authenticated;
 revoke insert,update,delete on public.nivne_sync_receipts from authenticated;
+grant select on public.nivne_entities to authenticated;
+grant select on public.nivne_sync_conflicts to authenticated;
+grant select on public.nivne_sync_receipts to authenticated;
+grant select on public.nivne_api_quotas to authenticated;
 revoke all on function public.nivne_apply_sync_operations(jsonb) from public;
 grant execute on function public.nivne_apply_sync_operations(jsonb) to authenticated;

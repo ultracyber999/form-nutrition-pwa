@@ -240,3 +240,24 @@ describe('transactional synchronization pull application',()=>{
   await expect(repo.applyPulledEntities([], '33333333-3333-4333-8333-333333333333')).rejects.toThrow('different account');
  });
 });
+
+describe('atomic conversational meal persistence',()=>{
+ it('persists multiple reviewed catalog items atomically with outbox records',async()=>{
+  const repo=repository();await onboarded(repo);
+  const entries=await repo.addFoodEntriesAtomic([
+   {localDate:'2026-11-25',mealType:'lunch',foodVersionId:cookedChicken100g.id,quantity:180,unit:'g'},
+   {localDate:'2026-11-25',mealType:'lunch',foodVersionId:cookedChicken100g.id,quantity:100,unit:'g'}
+  ]);
+  expect(entries).toHaveLength(2);
+  expect((await repo.entriesForDate('2026-11-25')).filter((row)=>row.deletedAt===null)).toHaveLength(2);
+  expect((await repo.listPendingSyncOperations()).filter((row)=>entries.some((entry)=>entry.id===row.entityId))).toHaveLength(2);
+ });
+ it('does not partially persist a batch containing an invalid food reference',async()=>{
+  const repo=repository();await onboarded(repo);
+  await expect(repo.addFoodEntriesAtomic([
+   {localDate:'2026-11-25',mealType:'lunch',foodVersionId:cookedChicken100g.id,quantity:180,unit:'g'},
+   {localDate:'2026-11-25',mealType:'lunch',foodVersionId:'99999999-9999-4999-8999-999999999999',quantity:100,unit:'g'}
+  ])).rejects.toThrow();
+  expect((await repo.entriesForDate('2026-11-25')).filter((row)=>row.deletedAt===null)).toHaveLength(0);
+ });
+});
