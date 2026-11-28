@@ -1,0 +1,24 @@
+{
+  "generatedAt": "2026-11-28T20:40:26.358Z",
+  "method": "fake-indexeddb FormRepository.bulkAdd plus FormRepository.searchFoods in-process inverted-token index; no production or personal data",
+  "results": [
+    {
+      "rows": 1000,
+      "insertMs": 32.073,
+      "coldQueryIncludingIndexBuildMs": 25.541,
+      "warmIndexedQueryMs": 0.016
+    },
+    {
+      "rows": 10000,
+      "insertMs": 202.501,
+      "coldQueryIncludingIndexBuildMs": 206.27,
+      "warmIndexedQueryMs": 0.016
+    },
+    {
+      "rows": 100000,
+      "insertMs": 17547.859,
+      "coldQueryIncludingIndexBuildMs": 2165.288,
+      "warmIndexedQueryMs": 0.036
+    }
+  ]
+}

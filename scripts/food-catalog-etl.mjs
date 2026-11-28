@@ -29,7 +29,10 @@ export function transform(text){
  const normalized=[];const errors=[];
  rows.forEach((row,index)=>{
   const rowErrors=validate(row,index);errors.push(...rowErrors);if(rowErrors.length)return;
-  normalized.push({id:crypto.createHash('sha256').update(`${row.provider}:${row.externalId??row.name}`).digest('hex').slice(0,32),name:row.name.trim(),nameHe:typeof row.nameHe==='string'?row.nameHe.trim().slice(0,200):null,brand:typeof row.brand==='string'?row.brand.slice(0,160):null,provider:row.provider,license:row.license,externalId:row.externalId??null,servingGrams:row.servingGrams??null,nutrientsPer100g:row.nutrientsPer100g,sourceVersion:typeof row.sourceVersion==='string'?row.sourceVersion.slice(0,80):null,importedAt:new Date().toISOString()});
+  const digest=crypto.createHash('sha256').update(`${row.provider}:${row.externalId??row.name}`).digest('hex');
+  const uuid=(offset)=>`${digest.slice(offset,offset+8)}-${digest.slice(offset+8,offset+12)}-4${digest.slice(offset+13,offset+16)}-8${digest.slice(offset+17,offset+20)}-${digest.slice(offset+20,offset+32)}`.slice(0,36);
+  const now=new Date().toISOString();
+  normalized.push({id:uuid(0),foodId:uuid(8),source:{id:uuid(16),provider:row.provider,license:row.license,attribution:`${row.provider} imported catalog`,externalId:row.externalId??null},name:row.name.trim(),brand:typeof row.brand==='string'?row.brand.slice(0,160):null,aliases:[row.name.trim(),typeof row.nameHe==='string'?row.nameHe.trim().slice(0,200):null,String(row.externalId??'')].filter(Boolean),preparationState:typeof row.preparationState==='string'?row.preparationState:'unknown',basis:'per-100g',nutrients:row.nutrientsPer100g,servingGrams:row.servingGrams??null,version:1,createdAt:now,updatedAt:now,sourceVersion:typeof row.sourceVersion==='string'?row.sourceVersion.slice(0,80):null,license:row.license,provider:row.provider,externalId:row.externalId??null});
  });
  return {normalized,errors};
 }

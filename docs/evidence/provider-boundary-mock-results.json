@@ -65,6 +65,34 @@
       }
     },
     {
+      "name": "minimaxMalformedRequestJsonRejected",
+      "status": "PASS",
+      "details": {
+        "status": 400
+      }
+    },
+    {
+      "name": "minimaxRejectsPngWithInvalidMagicBytes",
+      "status": "PASS",
+      "details": {
+        "status": 400
+      }
+    },
+    {
+      "name": "minimaxRejectsOversizedImagePayloadBeforeProvider",
+      "status": "PASS",
+      "details": {
+        "status": 400
+      }
+    },
+    {
+      "name": "minimaxOversizedProviderResponseRejected",
+      "status": "PASS",
+      "details": {
+        "status": 502
+      }
+    },
+    {
       "name": "foodLookupRejectsBadGtinCheckDigit",
       "status": "PASS",
       "details": {

@@ -52,6 +52,16 @@ const visionContent=visionBody.messages?.[1]?.content;
 check('minimaxVisionUsesDocumentedMultimodalShapeAndModel',response.status===200&&Array.isArray(visionContent)&&visionContent.some(part=>part.type==='image_url')&&visionContent.some(part=>part.type==='text')&&visionBody.model==='MiniMax-M3.1-Flash',{status:response.status,contentTypes:Array.isArray(visionContent)?visionContent.map(part=>part.type):null});
 response=await mini(authedPost({text:'identify visible candidate',consent:true,mode:'vision',imageDataUrl:'data:image/svg+xml;base64,aGVsbG8='}));
 check('minimaxVisionRejectsUnsupportedImageType',response.status===400,{status:response.status});
+response=await mini(new Request('https://local.test/api/minimax-live',{method:'POST',headers:{'content-type':'application/json'},body:'{not-json'}));
+check('minimaxMalformedRequestJsonRejected',response.status===400,{status:response.status});
+response=await mini(authedPost({text:'identify visible candidate',consent:true,mode:'vision',imageDataUrl:'data:image/png;base64,AAAA'}));
+check('minimaxRejectsPngWithInvalidMagicBytes',response.status===400,{status:response.status});
+response=await mini(authedPost({text:'identify visible candidate',consent:true,mode:'vision',imageDataUrl:`data:image/png;base64,${'A'.repeat(4_500_001)}`}));
+check('minimaxRejectsOversizedImagePayloadBeforeProvider',response.status===400,{status:response.status});
+globalThis.fetch=async(url,options)=>{calls.push({url:String(url),options});if(String(url).includes('/rest/v1/rpc/nivne_consume_api_quota'))return new Response('1',{status:200});if(String(url).includes('/auth/v1/user'))return new Response(JSON.stringify({id:'owner-user-id'}),{status:200});if(String(url).endsWith('/models'))return new Response(JSON.stringify({data:[{id:'MiniMax-M3.1-Flash'}]}),{status:200});return new Response(JSON.stringify({choices:[{message:{content:'x'.repeat(120000)}}]}),{status:200});};
+calls=[];response=await mini(authedPost({text:'20 קילו 8',consent:true}));
+check('minimaxOversizedProviderResponseRejected',response.status===502,{status:response.status});
+
 globalThis.fetch=originalFetch;
 
 response=await food(new Request('https://local.test/api/food-lookup?gtin=7290000000000&consent=true'));

@@ -77,7 +77,8 @@ export default async function handler(request:Request):Promise<Response>{
     const row=extracted as Record<string,unknown>;
     if(mode==='text'&&(typeof row.normalizedText!=='string'||row.normalizedText.length>300||typeof row.uncertainty!=='string'||row.uncertainty.length>400))return json({error:'provider_response_schema_invalid'},502);
     if(mode==='vision'&&body.task==='nutrition_label'&&(typeof row.basis!=='string'||!row.nutrients||typeof row.nutrients!=='object'||Array.isArray(row.nutrients)))return json({error:'provider_response_schema_invalid'},502);
-    if(mode==='vision'&&body.task!=='nutrition_label'&&!Array.isArray(row.exerciseCandidates))return json({error:'provider_response_schema_invalid'},502);
+    if(mode==='vision'&&body.task==='meal_image'&&!Array.isArray(row.items))return json({error:'provider_response_schema_invalid'},502);
+    if(mode==='vision'&&body.task!=='nutrition_label'&&body.task!=='meal_image'&&!Array.isArray(row.exerciseCandidates))return json({error:'provider_response_schema_invalid'},502);
    }catch{return json({error:'provider_response_schema_invalid'},502);}
   }
   return new Response(text,{status:upstream.status,headers:{'content-type':'application/json','cache-control':'no-store'}});

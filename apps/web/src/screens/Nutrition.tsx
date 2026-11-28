@@ -9,7 +9,8 @@ import { useAsync } from '../useAsync';
 import { Card, DateNavigator, EmptyState, MacroBar, PageHeader } from '../components/common';
 import { fmt, mealLabels, nullableNumber, nutrientText } from '../utils';
 import { authFetch } from '../lib/auth-client';
-import { parseConversationalMeal, rankFoods, type MealDraft } from '../nutritionConversation';
+import { sanitizeImageForProvider } from '../imageSanitize';
+import { parseConversationalMeal, parseFoodCorrectionIntent, rankFoods, type MealDraft } from '../nutritionConversation';
 
 type Mode = 'search' | 'chat' | 'manual' | 'templates' | 'recipes' | 'custom-food' | 'barcode' | 'label' | 'meal-image';
 
@@ -112,7 +113,7 @@ export function NutritionScreen() {
           </Card>
         </div>
       </div>
-      {addOpen ? <QuickAddDialog foods={foods} priorityFoods={recents} initialFoodId={searchParams.get('food')} templates={templates} recipes={recipes} date={date} onClose={() => { setAddOpen(false); setSearchParams({}); }} onDone={(message) => { setAddOpen(false); setSearchParams({}); refresh(); setAnnounce(message); }} /> : null}
+      {addOpen ? <QuickAddDialog foods={foods} entries={activeEntries} priorityFoods={recents} initialFoodId={searchParams.get('food')} templates={templates} recipes={recipes} date={date} onClose={() => { setAddOpen(false); setSearchParams({}); }} onDone={(message) => { setAddOpen(false); setSearchParams({}); refresh(); setAnnounce(message); }} /> : null}
     </div>
   );
 }
@@ -167,7 +168,7 @@ function SaveRecipe({ entries, onSave }: { entries: FoodEntry[]; onSave: (name: 
   );
 }
 
-function QuickAddDialog({ foods, priorityFoods = [], initialFoodId = null, templates, recipes, date, onClose, onDone }: { foods: FoodVersion[]; priorityFoods?: FoodVersion[]; initialFoodId?: string | null; templates: MealTemplate[]; recipes: Recipe[]; date: string; onClose: () => void; onDone: (message: string) => void }) {
+function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = null, templates, recipes, date, onClose, onDone }: { foods: FoodVersion[]; entries: FoodEntry[]; priorityFoods?: FoodVersion[]; initialFoodId?: string | null; templates: MealTemplate[]; recipes: Recipe[]; date: string; onClose: () => void; onDone: (message: string) => void }) {
   const { repo } = useForm();
   const [mode, setMode] = useState<Mode>('search');
   const [query, setQuery] = useState('');
@@ -261,18 +262,6 @@ function QuickAddDialog({ foods, priorityFoods = [], initialFoodId = null, templ
       fiberG: nullableNumber(record.fiberG ?? '')
     };
   }
-
-  async function sanitizeImageForProvider(file: File): Promise<string> {
-    try {
-      const bitmap = await createImageBitmap(file);
-      if(bitmap.width*bitmap.height>20_000_000||bitmap.width>10000||bitmap.height>10000){bitmap.close();throw new Error('pixel_limit');}
-      const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-      const canvas = document.createElement('canvas'); canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-      const context = canvas.getContext('2d'); if (!context) throw new Error('no-canvas');
-      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
-      return canvas.toDataURL('image/jpeg', 0.85);
-    } catch { throw new Error('לא ניתן לפענח ולהסיר מטא־נתונים מהתמונה בבטחה'); }
-  }
   function parseLabelCandidate(content: string): {name:string;nutrients:{kcal:number|null;proteinG:number|null;carbG:number|null;fatG:number|null;fiberG:number|null};uncertainty:string;basis:string}|null {
     const match = content.match(/\{[\s\S]*\}/); if (!match) return null;
     try {
@@ -353,7 +342,7 @@ function QuickAddDialog({ foods, priorityFoods = [], initialFoodId = null, templ
         {mode === 'chat' ? (
           <div className="form-grid">
             <label className="field"><span>רישום ארוחה בשפה חופשית</span><textarea className="input" rows={3} value={mealText} onChange={(event)=>{setMealText(event.target.value);setMealDraft(null);}} placeholder={'אכלתי 180 גרם חזה עוף + 100 גרם אורז לארוחת צהריים'} /></label>
-            <button className="secondary-button" type="button" disabled={!mealText.trim()} onClick={()=>setMealDraft(parseConversationalMeal(mealText,foods))}>ניתוח מקומי לטיוטה</button>
+            <button className="secondary-button" type="button" disabled={!mealText.trim()} onClick={()=>void execute(async()=>{const correction=parseFoodCorrectionIntent(mealText);if(correction){const candidates=[...entries].filter((entry)=>entry.deletedAt===null&&entry.basis==='mass-grams').sort((a,b)=>b.createdAt.localeCompare(a.createdAt));const target=correction.target.kind==='latest'?candidates[0]:candidates.find((entry)=>entry.labelSnapshot.includes((correction.target as {kind:'label';label:string}).label));if(!target)throw new Error('לא נמצא רישום גרמים מתאים לתיקון');if(target.quantity===correction.quantity){setMealText('');onDone('הרישום כבר נמצא בכמות המבוקשת; לא בוצעה כפילות');return;}if(!window.confirm(`לתקן את הרישום (${target.labelSnapshot}) ל-${correction.quantity} גרם?`))return;await repo.updateFoodEntry(target.id,{quantity:correction.quantity});setMealText('');onDone('הרישום תוקן לאחר אישור');return;}setMealDraft(parseConversationalMeal(mealText,foods));},'',false)}>ניתוח מקומי לטיוטה</button>
             {mealDraft?<div className="stack"><p className="card-muted">הניתוח מקומי ודטרמיניסטי. כל שורה דורשת אישור; שום ערך תזונתי לא נוצר או מומצא.</p>{mealDraft.unresolved.length?<p className="notice warn">{mealDraft.unresolved.join(' · ')}</p>:null}{mealDraft.items.map((item,index)=><div className="inline-fields" key={index}><label className="field"><span>מזון מותאם — {item.sourceText}</span><select className="input" value={item.food?.id??''} onChange={(event)=>{const nextFood=item.alternatives.find((food)=>food.id===event.target.value)??null;setMealDraft({...mealDraft,items:mealDraft.items.map((row,rowIndex)=>rowIndex===index?{...row,food:nextFood}:row)});}}>{item.alternatives.map((food)=><option key={food.id} value={food.id}>{food.name}{food.brand?` · ${food.brand}`:''} · {food.preparationState}</option>)}{!item.alternatives.length?<option value=''>לא נמצא מועמד</option>:null}</select></label><label className="field"><span>כמות גרם</span><input className="input" inputMode="decimal" value={item.quantityG===null?'':String(item.quantityG)} onChange={(event)=>setMealDraft({...mealDraft,items:mealDraft.items.map((row,rowIndex)=>rowIndex===index?{...row,quantityG:nullableNumber(event.target.value)}:row)})} /></label></div>)}<label className="field"><span>ארוחה</span><select className="input" value={mealDraft.mealType} onChange={(event)=>setMealDraft({...mealDraft,mealType:event.target.value as FoodEntry['mealType']})}>{Object.entries(mealLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label><button className="primary-button" type="button" disabled={saving||!mealDraft.items.length||mealDraft.items.some((item)=>!item.food||item.quantityG===null||item.quantityG<=0)} onClick={()=>void execute(async()=>{
               if(!mealDraft)return;
               await repo.addFoodEntriesAtomic(mealDraft.items.map((item) => ({

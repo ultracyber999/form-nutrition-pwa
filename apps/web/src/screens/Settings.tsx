@@ -136,6 +136,7 @@ export function SettingsScreen() {
         </Card>
         <div className="stack">
           <CloudAccountCard />
+          <CatalogPackageCard />
           <Card>
             <h2>פרטיות ומראה</h2>
             <p className="card-muted">ברירת המחדל היא מקומית בלבד. חיבור ענן אופציונלי דורש אישור מפורש, אימות בעלים ותצורת שרת; ללא התחברות נשמרת פונקציונליות מקומית מלאה.</p>
@@ -168,20 +169,39 @@ function CloudAccountCard(){
   const [email,setEmail]=useState('');
   const [status,setStatus]=useState('בודק מצב התחברות…');
   const [signedIn,setSignedIn]=useState(false);
+  const [conflicts,setConflicts]=useState<Array<Record<string,unknown>>>([]);
   useEffect(()=>{void (async()=>{
     const row=await session();
+    setConflicts(await repo.listSyncConflicts());
     if(row?.accessToken){setSignedIn(true);setStatus(`מחובר כבעלים מאומת בשרת${row.email?`: ${row.email}`:''}`);return;}
     const config=await authConfig();
     setStatus(config.enabled?'לא מחובר. שליחת קישור היא אופציונלית; נתונים לא יסונכרנו בלי התחברות.':'תצורת ענן אינה זמינה בשרת זה; מצב מקומי מלא נשמר.');
-  })()},[]);
+  })()},[repo]);
   return <Card>
     <h2>חשבון בעלים וענן</h2>
     <p className="card-muted">{status}</p>
     {signedIn?<div className="button-row"><button className="secondary-button" type="button" onClick={()=>{if(!window.confirm('לסנכרן כעת את הנתונים המקומיים לחשבון הבעלים? לא יישלחו נתונים ללא אישור זה.'))return;void synchronizeOwnerData(repo).then((result)=>setStatus(`סנכרון הושלם: ${result.pushed} פעולות נדחפו, ${result.pulled} רשומות נשלפו, ${result.conflicts} קונפליקטים נשמרו`)).catch((cause: unknown)=>setStatus(cause instanceof Error?cause.message:'הסנכרון נכשל'));}}>סנכרון מפורש עכשיו</button><button className="secondary-button" type="button" onClick={()=>{signOut();setSignedIn(false);setStatus('ההתחברות המקומית נוקתה; לא נמחקו נתוני אימון או תזונה.')}}>ניתוק חשבון</button></div>:
     <div className="form-grid"><label className="field"><span>דוא״ל בעלים</span><input className="input" inputMode="email" autoComplete="email" value={email} onChange={(event)=>setEmail(event.target.value)} /></label><button className="secondary-button" type="button" disabled={!email} onClick={()=>void sendMagicLink(email).then(result=>setStatus(result.message))}>שליחת קישור התחברות</button></div>}
+    {conflicts.length?<div className="stack"><h3>קונפליקטי סנכרון</h3>{conflicts.map((conflict)=><div className="meal-row" key={String(conflict.key)}><div><div className="meal-row-title">{String(conflict.entityType)} · {String(conflict.entityId)}</div><div className="meal-row-meta">גרסת שרת {String(conflict.remoteVersion)} · נשמר מקומית ללא מחיקה אוטומטית</div></div><div className="button-row"><button className="secondary-button" type="button" onClick={()=>void session().then(async(row)=>{const owner=row?.userId??'00000000-0000-4000-8000-000000000000';await repo.resolveSyncConflict(String(conflict.key),'local',owner);setConflicts(await repo.listSyncConflicts());setStatus('הקונפליקט נפתר: השינוי המקומי נשמר ויבוצע מחדש מול גרסת השרת');})}>בחירת השינוי המקומי</button><button className="danger-button" type="button" onClick={()=>void session().then(async(row)=>{if(!window.confirm('לקבל את גרסת השרת ולמחוק את השינוי המקומי הממתין?'))return;const owner=row?.userId??'00000000-0000-4000-8000-000000000000';await repo.resolveSyncConflict(String(conflict.key),'remote',owner);setConflicts(await repo.listSyncConflicts());setStatus('הקונפליקט נפתר: התקבלה גרסת השרת');})}>קבלת גרסת השרת</button></div></div>)}</div>:null}
     <p className="card-muted">סנכרון מוצפן-בעלות ושחזור ענן עדיין דורשים השלמה ובדיקת RLS חיה; אין כאן התחברות מדומה.</p>
   </Card>;
 }
+
+function CatalogPackageCard(){
+ const {repo}=useForm();
+ const [text,setText]=useState('');
+ const [provider,setProvider]=useState('synthetic');
+ const [status,setStatus]=useState('לא הופעלה חבילת קטלוג חיצונית.');
+ return <Card>
+  <h2>קטלוג מזון מתוקתק</h2>
+  <p className="card-muted">הפעלה מקומית של קובץ JSONL מנורמל בלבד. רשומות לא תקינות נכנסות להסגר, לא נשמרות, וניתן לשחזר את מצב הספק הקודם.</p>
+  <label className="file-input field"><span>קובץ קטלוג JSONL מנורמל</span><input type="file" accept=".jsonl,application/x-ndjson" onChange={(event)=>{const file=event.target.files?.[0];if(file)void file.text().then(setText);}} /></label>
+  <div className="button-row"><button className="primary-button" type="button" disabled={!text.trim()} onClick={()=>void repo.activateCatalogPackage(text,`owner-import-${Date.now()}`).then((result)=>setStatus(`הופעלו ${result.activated} מזונות; ${result.quarantined} הושלכו להסגר`)).catch((cause:unknown)=>setStatus(cause instanceof Error?cause.message:'הפעלת הקטלוג נכשלה'))}>הפעלת חבילה</button></div>
+  <div className="inline-fields"><label className="field"><span>ספק לשחזור</span><select className="input" value={provider} onChange={(event)=>setProvider(event.target.value)}><option value="synthetic">synthetic</option><option value="usda-fdc">usda-fdc</option><option value="open-food-facts">open-food-facts</option><option value="legacy-import">legacy-import</option></select></label><button className="secondary-button" type="button" onClick={()=>void repo.rollbackCatalogPackage(provider).then((result)=>setStatus(`שוחזרו ${result.restored} רשומות קודמות עבור ${provider}`)).catch((cause:unknown)=>setStatus(cause instanceof Error?cause.message:'השחזור נכשל'))}>שחזור גרסת ספק</button></div>
+  <p className="card-muted">{status}</p>
+ </Card>;
+}
+
 
 function ProfileGoalEditor({ profile, goal, onSaved }: { profile: Profile; goal: Goal; onSaved: () => void }) {
   const { repo } = useForm();

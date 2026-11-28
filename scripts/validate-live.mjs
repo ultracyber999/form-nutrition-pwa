@@ -7,14 +7,14 @@ import { createProductionServer } from './serve-production.mjs';
 
 const { chromium, webkit } = createRequire(new URL('../apps/web/package.json', import.meta.url))('playwright');
 const root = new URL('..', import.meta.url).pathname;
-const outDir = path.join(root, 'docs/evidence/nivne-live');
+const engineName = process.env.BROWSER_ENGINE ?? 'chromium';
+const outDir = path.join(root, `docs/evidence/nivne-live-${engineName}`);
 fs.mkdirSync(outDir, { recursive: true });
 const port = 4597;
 const base = `http://localhost:${port}`;
 process.env.FORM_MOCK_API = '1';
 const server = createProductionServer();
 await new Promise((resolve) => server.listen(port, resolve));
-const engineName = process.env.BROWSER_ENGINE ?? 'chromium';
 const report = { environment: `${engineName} production build, real IndexedDB, mobile viewport, synthetic data only`, checks: {}, artifacts: {} };
 let browser;
 function check(name, pass, details = {}) { report.checks[name] = { ...details, status: pass ? 'PASS' : 'FAIL' }; }
@@ -27,10 +27,10 @@ try {
   fs.copyFileSync(`${root}/.tmp/browser-test-utils.js`, `${root}/apps/web/dist/test-utils.js`);
   const engine = engineName === 'webkit' ? webkit : chromium;
   browser = await engine.launch({ headless: true, ...(engineName === 'chromium' ? { executablePath: process.env.CHROME_PATH ?? '/home/ubuntu/.local/bin/google-chrome' } : {}) });
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage();
   const inject = async () => { await page.addScriptTag({ url: '/test-utils.js' }); await page.waitForFunction(() => window.formTest); };
-  const nav = async (route) => { await page.goto(`${base}${route}`, { waitUntil: 'networkidle' }); await inject(); };
+  const nav = async (route) => { await page.goto(`${base}${route}`, { waitUntil: 'domcontentloaded' }); await inject(); };
   await nav('/today');
   await page.evaluate(() => window.formTest.ensureBase());
   await nav('/live');
@@ -274,6 +274,39 @@ try {
 
 
   await page.getByRole('button', { name: '+ הוספת אוכל' }).click();
+  await page.getByRole('button', { name: 'תמונת ארוחה' }).click();
+  await page.route('**/api/minimax-live', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ message: { content: '{"items":[{"name":"חזה עוף","quantityG":180},{"name":"חזה עוף","quantityG":90}],"uncertainty":"synthetic meal fixture"}' } }] }) });
+  });
+  page.once('dialog', (dialog) => void dialog.accept());
+  fs.writeFileSync(imagePath, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+  await page.locator('section.dialog input[type="file"]').setInputFiles(imagePath);
+  await page.waitForTimeout(900);
+  await page.getByRole('button', { name: 'אישור ושמירה אטומית' }).waitFor();
+  body = await page.locator('body').innerText();
+  const mealDraftVisible = await page.getByRole('button', { name: 'אישור ושמירה אטומית' }).isEnabled();
+  await shot(page, 'fuel-meal-image-draft');
+  await page.getByRole('button', { name: 'אישור ושמירה אטומית' }).click();
+  await page.waitForTimeout(700);
+  data = await page.evaluate(async () => (await window.formTest.repo.entriesForDate('2026-11-26')).filter((row) => row.deletedAt === null && row.foodVersionId).map((row) => ({ quantity: row.quantity, kcal: row.nutrientSnapshot.kcal })));
+  check('mealImageCreatesReviewedAtomicDraftOnly', mealDraftVisible && data.some((row) => row.quantity === 180 && row.kcal !== null) && data.some((row) => row.quantity === 90 && row.kcal !== null), { mealDraftVisible, data });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(250);
+
+  await page.getByRole('button', { name: '+ הוספת אוכל' }).click();
+  await page.getByRole('button', { name: 'שיחה', exact: true }).click();
+  await page.locator('textarea').fill('תקן את הרישום האחרון ל-200 גרם');
+  page.once('dialog', (dialog) => void dialog.accept());
+  await page.getByRole('button', { name: 'ניתוח מקומי לטיוטה' }).click();
+  await page.waitForTimeout(700);
+  data = await page.evaluate(async () => {
+    const entries = await window.formTest.repo.entriesForDate('2026-11-26');
+    const row = entries.filter((entry) => entry.foodVersionId && entry.deletedAt === null).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    return { quantity: row?.quantity ?? null, version: row?.version ?? null };
+  });
+  check('conversationalCorrectionUpdatesExistingEntryWithConfirmation', data.quantity === 200 && data.version >= 2, data);
+
+  await page.getByRole('button', { name: '+ הוספת אוכל' }).click();
   await page.getByRole('button', { name: 'תווית' }).click();
   await page.route('**/api/minimax-live', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ message: { content: '{"name":"Synthetic Label Product","basis":"per_100g","servingGrams":null,"nutrients":{"kcal":210,"proteinG":11,"carbG":18,"fatG":7,"fiberG":null},"ambiguousColumns":false,"uncertainty":"fiber unreadable"}' } }] }) });
@@ -284,10 +317,11 @@ try {
   await page.waitForTimeout(800);
   body = await page.locator('body').innerText();
   const labelVisible = (await page.locator('.preview-box input').first().inputValue()) === 'Synthetic Label Product' && body.includes('fiber unreadable');
-  await page.getByRole('button', { name: 'אישור ושמירה' }).click();
-  await page.waitForTimeout(700);
+  await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.textContent?.includes('אישור ושמירה') && !button.disabled));
+  await page.getByRole('button', { name: 'אישור ושמירה', exact: true }).click();
+  await page.locator('section.dialog').waitFor({ state: 'detached', timeout: 5000 });
   data = await page.evaluate(async () => {
-    const foods = await window.formTest.repo.listFoods();
+    const foods = await window.formTest.repo.db.foodVersions.toArray();
     const food = foods.find((row) => row.name === 'Synthetic Label Product');
     return { found: Boolean(food), provider: food?.source.provider ?? null, fiber: food?.nutrients.fiberG ?? null, kcal: food?.nutrients.kcal ?? null };
   });
@@ -305,10 +339,33 @@ try {
   await page.waitForTimeout(700);
   data = await page.evaluate(async () => {
     const entries = await window.formTest.repo.entriesForDate('2026-11-26');
-    const entry = entries.find((row) => row.foodVersionId);
+    const entry = entries.filter((row) => row.foodVersionId && row.deletedAt === null).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
     return { count: entries.filter((row) => row.deletedAt === null).length, quantity: entry?.quantity ?? null, kcal: entry?.nutrientSnapshot.kcal ?? null, basis: entry?.basis ?? null };
   });
   check('conversationalMealDraftAtomicConfirmedDeterministic', data.count >= 1 && data.quantity === 180 && data.kcal !== null && data.basis === 'mass-grams', data);
+
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(250);
+  const conflictSetup = await page.evaluate(async () => {
+    const entries = await window.formTest.repo.entriesForDate('2026-11-26');
+    const entry = entries.filter((row) => row.foodVersionId && row.deletedAt === null).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    if (!entry) return { key: null };
+    const remote = { ...entry, quantity: 220, version: 5, updatedAt: '2026-11-26T12:00:00.000Z' };
+    await window.formTest.repo.applyPulledEntities([{ entity_type: 'foodEntry', entity_id: entry.id, version: 5, schema_version: 1, payload: remote, deleted_at: null, change_sequence: 99 }], '00000000-0000-4000-8000-000000000000');
+    return { key: `foodEntry:${entry.id}`, entryId: entry.id };
+  });
+  await nav('/settings');
+  await page.getByText('קונפליקטי סנכרון').waitFor();
+  await shot(page, 'sync-conflict-resolution');
+  page.once('dialog', (dialog) => void dialog.accept());
+  await page.getByRole('button', { name: 'קבלת גרסת השרת' }).click();
+  await page.waitForTimeout(700);
+  data = await page.evaluate(async (entryId) => {
+    const entries = await window.formTest.repo.entriesForDate('2026-11-26');
+    const entry = entries.find((row) => row.id === entryId);
+    return { quantity: entry?.quantity ?? null, pending: (await window.formTest.repo.listPendingSyncOperations()).some((row) => row.entityId === entryId), conflicts: (await window.formTest.repo.listSyncConflicts()).length };
+  }, conflictSetup.entryId);
+  check('syncConflictResolutionAcceptRemoteDiscardsPendingAndAppliesServer', data.quantity === 220 && data.pending === false && data.conflicts === 0, data);
 
   await context.close();
 } catch (error) {
@@ -318,6 +375,6 @@ try {
   server.close();
 }
 report.summary = { total: Object.keys(report.checks).length, passed: Object.values(report.checks).filter((row) => row.status === 'PASS').length, failed: Object.values(report.checks).filter((row) => row.status === 'FAIL').length };
-fs.writeFileSync(path.join(outDir, 'validation-report.json'), `${JSON.stringify(report, null, 2)}\n`);
+fs.writeFileSync(path.join(outDir, `validation-report-${engineName}.json`), `${JSON.stringify(report, null, 2)}\n`);
 console.log(JSON.stringify(report.summary));
 if (report.fatal || report.summary.failed) process.exit(1);

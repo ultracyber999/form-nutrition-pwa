@@ -261,3 +261,61 @@ describe('atomic conversational meal persistence',()=>{
   expect((await repo.entriesForDate('2026-11-25')).filter((row)=>row.deletedAt===null)).toHaveLength(0);
  });
 });
+
+describe('large synchronization pagination application',()=>{
+ it('applies more than 500 ordered records transactionally without losing rows and checkpoints max sequence',async()=>{
+  const repo=repository();const account='11111111-1111-4111-8111-111111111111';
+  const rows=[];
+  for(let index=0;index<600;index+=1){
+   const measurement={id:crypto.randomUUID(),type:'weight',value:80+(index%20)/10,unit:'kg',measuredAt:'2026-11-25T08:00:00.000Z',localDate:'2026-11-25',source:'manual',externalSampleId:null,preferred:false,createdAt:'2026-11-25T08:00:00.000Z',updatedAt:'2026-11-25T08:00:00.000Z',deletedAt:null,version:1};
+   rows.push({entity_type:'measurement',entity_id:measurement.id,version:1,schema_version:1,payload:measurement,deleted_at:null,change_sequence:index+1});
+  }
+  for(const page of [rows.slice(0,500),rows.slice(500)]){
+   const result=await repo.applyPulledEntities(page,account);
+   expect(result.applied).toBe(page.length);
+  }
+  expect(await repo.getSyncCursor(account)).toBe('600');
+  expect((await repo.listMeasurements()).length).toBe(600);
+ });
+});
+
+describe('synchronization conflict resolution workflows',()=>{
+ const account='11111111-1111-4111-8111-111111111111';
+ async function makeConflict(repo:FormRepository){
+  await onboarded(repo);
+  const entry=await repo.addFoodEntry({localDate:'2026-11-25',mealType:'lunch',foodVersionId:cookedChicken100g.id,quantity:100,unit:'g'});
+  const remote={...entry,quantity:180,version:5};
+  await repo.applyPulledEntities([{entity_type:'foodEntry',entity_id:entry.id,version:5,schema_version:1,payload:remote,deleted_at:null,change_sequence:9}],account);
+  return {entry,key:`foodEntry:${entry.id}`,remote};
+ }
+ it('local resolution rebases the latest pending mutation onto the exact remote version',async()=>{
+  const repo=repository();const {entry,key}=await makeConflict(repo);
+  await repo.resolveSyncConflict(key,'local',account);
+  const pending=(await repo.listPendingSyncOperations()).filter((row)=>row.entityId===entry.id).sort((a,b)=>b.localSequence-a.localSequence)[0];
+  expect(pending?.baseVersion).toBe(5);
+  expect((await repo.listSyncConflicts()).some((row)=>row.key===key)).toBe(false);
+ });
+ it('remote resolution discards the pending local mutation and applies the remote entity',async()=>{
+  const repo=repository();const {entry,key}=await makeConflict(repo);
+  await repo.resolveSyncConflict(key,'remote',account);
+  expect((await repo.listPendingSyncOperations()).some((row)=>row.entityId===entry.id)).toBe(false);
+  expect((await repo.entriesForDate('2026-11-25')).find((row)=>row.id===entry.id)?.quantity).toBe(180);
+ });
+});
+
+describe('catalog package activation quarantine and rollback',()=>{
+ it('activates valid rows atomically, quarantines duplicates and rolls back exact prior provider state',async()=>{
+  const repo=repository();
+  const base={...cookedChicken100g,id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',foodId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',source:{...cookedChicken100g.source,id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',provider:'synthetic',externalId:'one'},aliases:['synthetic one']};
+  const duplicate={...base,id:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',source:{...base.source,id:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'}};
+  const result=await repo.activateCatalogPackage([JSON.stringify(base),JSON.stringify(duplicate),'{"bad":true}'].join('\n'),'pkg-test');
+  expect(result).toMatchObject({activated:1,quarantined:2});
+  expect((await repo.listFoods()).filter((row)=>row.source.provider==='synthetic')).toHaveLength(1);
+  const extra={...base,id:'ffffffff-ffff-4fff-8fff-ffffffffffff',source:{...base.source,id:'99999999-9999-4999-8999-999999999999',externalId:'two'},name:'second'};
+  await repo.activateCatalogPackage(JSON.stringify(extra),'pkg-test-2');
+  expect((await repo.listFoods()).filter((row)=>row.source.provider==='synthetic')[0]?.name).toBe('second');
+  const rollback=await repo.rollbackCatalogPackage('synthetic');
+  expect(rollback.restored).toBe(1);
+  expect((await repo.listFoods()).filter((row)=>row.source.provider==='synthetic')[0]?.name).toBe(base.name);
+ });
+});

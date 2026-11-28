@@ -68,7 +68,7 @@ export type NutritionPlan = z.infer<typeof nutritionPlanSchema>;
 
 export const foodSourceSchema = z.object({
   id: uuidSchema,
-  provider: z.enum(['builtin-generic', 'user-label', 'user-estimate', 'open-food-facts', 'usda-fdc', 'minimax-vision', 'legacy-import']),
+  provider: z.enum(['builtin-generic', 'user-label', 'user-estimate', 'open-food-facts', 'usda-fdc', 'minimax-vision', 'legacy-import', 'synthetic']),
   license: z.string().nullable(),
   attribution: z.string().nullable(),
   externalId: z.string().nullable()

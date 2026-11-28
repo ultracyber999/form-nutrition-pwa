@@ -86,7 +86,7 @@ function catalogFood(row: LegacyFoodRow, index: number): FoodVersion {
     },
     name,
     brand: null,
-    aliases: [],
+    aliases: [externalId],
     preparationState: name.includes('מבושל') || name.includes('אפויה') ? 'cooked' : name.includes('יבשה') ? 'raw' : 'unknown',
     basis: 'per-100g',
     nutrients: { kcal, proteinG, carbG, fatG, fiberG },

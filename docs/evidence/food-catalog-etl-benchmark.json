@@ -1,23 +1,30 @@
 {
-  "generatedAt": "2026-11-28T18:00:00Z",
-  "syntheticOnly": true,
-  "licensePolicy": "allowlist rejects unverified/proprietary redistribution terms",
+  "generatedAt": "2026-11-28T20:20:00Z",
+  "method": "synthetic fixture generation plus scripts/food-catalog-etl.mjs validation/normalization; no production or personal data",
   "results": [
     {
       "rows": 1000,
-      "seconds": 0.055,
-      "outputRows": 1000
+      "etlSeconds": 0.066,
+      "outputRows": 1000,
+      "rejectedRows": 0,
+      "normalizedJsonlBytes": 706330,
+      "gzipBytes": 90590
     },
     {
       "rows": 10000,
-      "seconds": 0.155,
-      "outputRows": 10000
+      "etlSeconds": 0.223,
+      "outputRows": 10000,
+      "rejectedRows": 0,
+      "normalizedJsonlBytes": 7123330,
+      "gzipBytes": 908820
     },
     {
       "rows": 100000,
-      "seconds": 1.118,
-      "outputRows": 100000
+      "etlSeconds": 1.789,
+      "outputRows": 100000,
+      "rejectedRows": 0,
+      "normalizedJsonlBytes": 71833330,
+      "gzipBytes": 9092236
     }
-  ],
-  "note": "Transformation/validation benchmark only; IndexedDB insert/search benchmark remains implementation work."
+  ]
 }

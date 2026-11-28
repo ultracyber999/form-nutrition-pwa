@@ -1,4 +1,5 @@
 function zLooseObject(){return {safeParse:(value:unknown)=>({success:Boolean(value&&typeof value==='object'&&!Array.isArray(value)&&(value as {id?:unknown}).id),data:value})};}
+import { FoodSearchIndex } from './food-search';
 import type {
   CoachReview,
   DailyCheckin,
@@ -94,6 +95,8 @@ function parseRow<T>(schema: { safeParse: (value: unknown) => { success: boolean
 
 export class FormRepository {
   private timezone = 'Asia/Jerusalem';
+  private foodSearchIndex:FoodSearchIndex|null=null;
+  private allFoodsCache:FoodVersion[]|null=null;
 
   constructor(
     readonly db: FormDatabase = new FormDatabase(),
@@ -122,6 +125,7 @@ export class FormRepository {
       }
       await this.db.meta.put({ key: 'catalog-seeded-v1', value: true });
     });
+    this.foodSearchIndex=null;this.allFoodsCache=null;
   }
 
   private async queueOutbox(operation: Omit<OutboxOperation, 'mutationId' | 'createdAt' | 'sentAt' | 'localSequence'>): Promise<void> {
@@ -217,7 +221,9 @@ export class FormRepository {
   }
 
   async listFoods(): Promise<FoodVersion[]> {
-    return this.db.foodVersions.orderBy('name').toArray();
+    if(this.allFoodsCache)return this.allFoodsCache;
+    this.allFoodsCache=await this.db.foodVersions.orderBy('name').toArray();
+    return this.allFoodsCache;
   }
 
   async searchFoods(query: string): Promise<FoodVersion[]> {
@@ -225,7 +231,50 @@ export class FormRepository {
     const needle = normalize(query.trim());
     const foods = await this.listFoods();
     if (!needle) return foods.slice(0, 30);
-    return foods.filter((food) => normalize(`${food.name}${food.brand ?? ''}${food.aliases.join(' ')}`).includes(needle)).slice(0, 30);
+    this.foodSearchIndex??=new FoodSearchIndex(foods);
+    return this.foodSearchIndex.search(query,30);
+  }
+
+  async activateCatalogPackage(jsonl:string,packageId:string):Promise<{activated:number;quarantined:number;rollbackKey:string}> {
+    if(!/^[\w.-]{1,80}$/.test(packageId))throw new RepositoryError('invalid-catalog-package','Catalog package id is invalid');
+    const rows=jsonl.split(/\n/).filter(Boolean).map((line,index)=>{
+      try{return {index,row:JSON.parse(line) as unknown,error:null as string|null};}catch{return {index,row:null,error:'malformed_json'};}
+    });
+    const valid:FoodVersion[]=[];const quarantine:Array<Record<string,unknown>>=[];const seen=new Set<string>();
+    for(const item of rows){
+      const parsed=foodVersionSchema.safeParse(item.row);
+      if(!parsed.success){quarantine.push({index:item.index,error:item.error??'schema_invalid'});continue;}
+      const food=parsed.data;
+      const duplicateKey=[food.source.provider,food.source.externalId??'',food.name.toLocaleLowerCase('he-IL'),food.brand??''].join('|');
+      if(seen.has(duplicateKey))quarantine.push({index:item.index,id:food.id,error:'duplicate_in_package'});
+      else{seen.add(duplicateKey);valid.push(food);}
+    }
+    if(valid.length===0)throw new RepositoryError('empty-catalog-package','Catalog package contains no valid food rows');
+    const provider=valid[0]?.source.provider;
+    if(!provider||valid.some((row)=>row.source.provider!==provider))throw new RepositoryError('mixed-provider-package','Catalog package must contain one provider per activation');
+    const rollbackKey=`catalog-rollback-${provider}-v1`;
+    await inTransaction(this.db,[this.db.foodVersions,this.db.meta],async()=>{
+      const existing=(await this.db.foodVersions.toArray()).filter((row)=>row.source.provider===provider);
+      await this.db.meta.put({key:rollbackKey,value:{packageId,createdAt:this.now(),rows:existing}});
+      for(const row of existing)await this.db.foodVersions.delete(row.id);
+      await this.db.foodVersions.bulkAdd(valid);
+      await this.db.meta.put({key:`catalog-active-${provider}`,value:{packageId,activatedAt:this.now(),rowCount:valid.length,quarantined:quarantine.length}});
+    });
+    this.foodSearchIndex=null;this.allFoodsCache=null;
+    return {activated:valid.length,quarantined:quarantine.length,rollbackKey};
+  }
+
+  async rollbackCatalogPackage(provider:string):Promise<{restored:number}> {
+    const rollback=(await this.db.meta.get(`catalog-rollback-${provider}-v1`))?.value as {rows?:unknown}|undefined;
+    const rows=Array.isArray(rollback?.rows)?rollback.rows.map((row)=>foodVersionSchema.parse(row)):[];
+    await inTransaction(this.db,[this.db.foodVersions,this.db.meta],async()=>{
+      const current=(await this.db.foodVersions.toArray()).filter((row)=>row.source.provider===provider);
+      for(const row of current)await this.db.foodVersions.delete(row.id);
+      if(rows.length)await this.db.foodVersions.bulkAdd(rows);
+      await this.db.meta.delete(`catalog-active-${provider}`);
+    });
+    this.foodSearchIndex=null;this.allFoodsCache=null;
+    return {restored:rows.length};
   }
 
   async saveCustomFood(input: {
@@ -260,6 +309,7 @@ export class FormRepository {
       await this.db.foodVersions.add(food);
       await this.queueOutbox({ entityType: 'foodVersion', entityId: food.id, operation: 'create', baseVersion: 0, schemaVersion: 1, payloadJson: JSON.stringify(food) });
     });
+    this.foodSearchIndex=null;this.allFoodsCache=null;
     return food;
   }
 
@@ -1135,6 +1185,7 @@ export class FormRepository {
         }
       }
     });
+    this.foodSearchIndex=null;this.allFoodsCache=null;
     return { backup, counts: preview.counts };
   }
 
@@ -1187,6 +1238,35 @@ export class FormRepository {
       const row = await this.db.outbox.get(mutationId);
       if (row) await this.db.outbox.put({ ...row, sentAt: this.now() });
     });
+  }
+
+  async listSyncConflicts(): Promise<Array<Record<string, unknown>>> {
+    const rows=(await this.db.meta.get('nivne-sync-local-conflicts-v1'))?.value;
+    return Array.isArray(rows)?rows.filter((row):row is Record<string,unknown>=>Boolean(row&&typeof row==='object'&&!Array.isArray(row)&&(row as {resolvedAt?:unknown}).resolvedAt===undefined)):[];
+  }
+
+  async resolveSyncConflict(key:string,resolution:'local'|'remote',accountId:string):Promise<void>{
+    const rows=((await this.db.meta.get('nivne-sync-local-conflicts-v1'))?.value??[]) as Array<Record<string,unknown>>;
+    const conflict=rows.find((row)=>row.key===key&&row.resolvedAt===undefined);
+    if(!conflict)throw new RepositoryError('conflict-not-found','Synchronization conflict not found or already resolved');
+    const entityType=String(conflict.entityType),entityId=String(conflict.entityId),remoteVersion=Number(conflict.remoteVersion);
+    if(!entityType||!entityId||!Number.isSafeInteger(remoteVersion))throw new RepositoryError('invalid-conflict','Stored synchronization conflict is malformed');
+    if(resolution==='local'){
+      await inTransaction(this.db,[this.db.outbox,this.db.meta],async()=>{
+        const pending=(await this.db.outbox.toArray()).filter((row)=>row.sentAt===null&&row.entityType===entityType&&row.entityId===entityId).sort((a,b)=>b.localSequence-a.localSequence);
+        const latest=pending[0];
+        if(!latest)throw new RepositoryError('local-operation-missing','No pending local operation remains for the selected conflict');
+        await this.db.outbox.put({...latest,baseVersion:remoteVersion});
+        await this.db.meta.put({key:'nivne-sync-local-conflicts-v1',value:rows.map((row)=>row.key===key?{...row,resolvedAt:this.now(),resolution:'local-rebased'}:row)});
+      });
+      return;
+    }
+    await inTransaction(this.db,[this.db.outbox],async()=>{
+      for(const row of (await this.db.outbox.toArray()).filter((row)=>row.sentAt===null&&row.entityType===entityType&&row.entityId===entityId))await this.db.outbox.delete(row.mutationId);
+    });
+    await this.applyPulledEntities([{entity_type:entityType,entity_id:entityId,version:remoteVersion,schema_version:1,payload:conflict.remotePayload,deleted_at:typeof conflict.deletedAt==='string'?conflict.deletedAt:null,change_sequence:typeof conflict.changeSequence==='number'?conflict.changeSequence:0}],accountId);
+    const current=((await this.db.meta.get('nivne-sync-local-conflicts-v1'))?.value??[]) as Array<Record<string,unknown>>;
+    await this.db.meta.put({key:'nivne-sync-local-conflicts-v1',value:current.map((row)=>row.key===key?{...row,resolvedAt:this.now(),resolution:'remote-accepted'}:row)});
   }
 
   async applyPulledEntities(rows: Array<{entity_type:string;entity_id:string;version:number;schema_version:number;payload:unknown;deleted_at:string|null;change_sequence:number}>, accountId: string): Promise<{applied:number;conflicts:number;cursor:string}> {
@@ -1247,6 +1327,7 @@ export class FormRepository {
       await this.db.meta.put({key:'nivne-sync-local-conflicts-v1',value:conflictList});
       if(ordered.length)await this.db.meta.put({key:`nivne-sync-pull-cursor-${accountId}`,value:String(Math.max(...ordered.map((row)=>row.change_sequence)))});
     });
+    this.foodSearchIndex=null;this.allFoodsCache=null;
     return {applied,conflicts,cursor:ordered.length?String(Math.max(...ordered.map((row)=>row.change_sequence))):''};
   }
 
@@ -1255,6 +1336,7 @@ export class FormRepository {
     await inTransaction(this.db, tables, async () => {
       for (const table of tables) await table.clear();
     });
+    this.foodSearchIndex=null;this.allFoodsCache=null;
   }
 
   async tableCounts(): Promise<Record<string, number>> {

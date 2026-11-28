@@ -1,6 +1,6 @@
 import {describe,expect,it} from 'vitest';
 import {cookedChicken100g} from '@form/test-data';
-import {parseConversationalMeal,rankFoods} from './nutritionConversation';
+import {parseConversationalMeal,parseFoodCorrectionIntent,rankFoods} from './nutritionConversation';
 
 describe('conversational nutrition parsing',()=>{
  it('parses multi-item Hebrew quantities without inventing food or nutrients',()=>{
@@ -15,5 +15,15 @@ describe('conversational nutrition parsing',()=>{
   const food={...cookedChicken100g,aliases:['chicken breast']};
   expect(rankFoods('chiken breast',[food])[0]?.id).toBe(food.id);
   expect(parseConversationalMeal('180g chicken breast for dinner',[food]).items[0]).toMatchObject({quantityG:180});
+ });
+});
+
+describe('food correction intent parsing',()=>{
+ it('parses latest-entry Hebrew hyphenated corrections without capturing a negative quantity',()=>{
+  expect(parseFoodCorrectionIntent('תקן את הרישום האחרון ל-200 גרם')).toEqual({target:{kind:'latest'},quantity:200});
+ });
+ it('parses explicit food-label corrections and rejects ambiguous non-corrections',()=>{
+  expect(parseFoodCorrectionIntent('תקן את חזה עוף ל-180 גרם')).toEqual({target:{kind:'label',label:'חזה עוף'},quantity:180});
+  expect(parseFoodCorrectionIntent('אכלתי 200 גרם חזה עוף')).toBeNull();
  });
 });

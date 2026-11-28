@@ -1,0 +1,262 @@
+{
+  "environment": "chromium production build, real IndexedDB, mobile viewport, synthetic data only",
+  "checks": {
+    "startLocalWorkout": {
+      "visible": true,
+      "status": "PASS"
+    },
+    "ambiguousMoreDoesNotBecomeProposal": {
+      "status": "PASS"
+    },
+    "conversationalExerciseSelectionRequiresConfirmation": {
+      "selectionIsProposal": true,
+      "status": "PASS"
+    },
+    "concurrentTabConfirmDoesNotDuplicateSet": {
+      "sets": 1,
+      "status": "PASS"
+    },
+    "explicitSetCommittedOnceAfterConfirmation": {
+      "revision": 2,
+      "segment": {
+        "id": "6ca8b0c5-9e1d-40d8-91ea-3ef773d59d68",
+        "role": "primary",
+        "loadValue": 20,
+        "loadApproximate": false,
+        "loadUnit": "kg",
+        "loadBasis": "per_hand",
+        "sidesPerformed": 2,
+        "barMassKg": null,
+        "barMassUnknown": false,
+        "basisDisputed": false,
+        "fullReps": 8,
+        "countedFractionalReps": null,
+        "rawReportedReps": "8",
+        "repStatus": "exact",
+        "partialRepsCount": null,
+        "partialRepFraction": null,
+        "unquantifiedPartialReps": false,
+        "failure": false,
+        "rir": 2,
+        "notes": "",
+        "provenance": {
+          "source": "live",
+          "sourceId": null,
+          "raw": "20 קילו בכל יד 8 חזרות RIR 2",
+          "confidence": "explicit"
+        }
+      },
+      "status": "PASS"
+    },
+    "inheritedLoadLabeledAndConfirmed": {
+      "revision": 3,
+      "segment": {
+        "id": "c9dc8cb0-a485-4517-be57-60f49037aeeb",
+        "role": "primary",
+        "loadValue": 20,
+        "loadApproximate": false,
+        "loadUnit": "kg",
+        "loadBasis": "per_hand",
+        "sidesPerformed": 2,
+        "barMassKg": null,
+        "barMassUnknown": false,
+        "basisDisputed": false,
+        "fullReps": 7,
+        "countedFractionalReps": null,
+        "rawReportedReps": "7",
+        "repStatus": "exact",
+        "partialRepsCount": null,
+        "partialRepFraction": null,
+        "unquantifiedPartialReps": false,
+        "failure": false,
+        "rir": null,
+        "notes": "",
+        "provenance": {
+          "source": "live",
+          "sourceId": null,
+          "raw": "עוד 7",
+          "confidence": "confirmed_context"
+        }
+      },
+      "status": "PASS"
+    },
+    "correctionVersionsLastSetWithoutDuplication": {
+      "reps": 6,
+      "sets": 2,
+      "status": "PASS"
+    },
+    "outOfRangeRirRejectedBeforeProposal": {
+      "status": "PASS"
+    },
+    "singleLevelUndoRestoresBeforeCorrection": {
+      "reps": 7,
+      "sets": 2,
+      "undoCleared": true,
+      "status": "PASS"
+    },
+    "explicitCorrectionTargetsStableSetOrdinal": {
+      "first": 5,
+      "second": 7,
+      "status": "PASS"
+    },
+    "partialRepsKeepFullAndCountedSemantics": {
+      "segment": {
+        "id": "d9cb4047-ceb2-402a-8612-c591ff07d7e6",
+        "role": "primary",
+        "loadValue": 20,
+        "loadApproximate": false,
+        "loadUnit": "kg",
+        "loadBasis": "per_hand",
+        "sidesPerformed": 2,
+        "barMassKg": null,
+        "barMassUnknown": false,
+        "basisDisputed": false,
+        "fullReps": 6,
+        "countedFractionalReps": 2,
+        "rawReportedReps": "6",
+        "repStatus": "exact",
+        "partialRepsCount": 4,
+        "partialRepFraction": 0.5,
+        "unquantifiedPartialReps": false,
+        "failure": false,
+        "rir": null,
+        "notes": "",
+        "provenance": {
+          "source": "live",
+          "sourceId": null,
+          "raw": "20 קילו 6 מלאות ועוד 4 חצאים",
+          "confidence": "explicit"
+        }
+      },
+      "status": "PASS"
+    },
+    "dropGroupPreservesSegmentsAndFinalFailure": {
+      "kind": "drop",
+      "segments": [
+        {
+          "role": "primary",
+          "load": 20,
+          "reps": 6,
+          "failure": false
+        },
+        {
+          "role": "drop",
+          "load": 15,
+          "reps": 4,
+          "failure": true
+        }
+      ],
+      "status": "PASS"
+    },
+    "ascendingDropRejectedBeforeProposal": {
+      "status": "PASS"
+    },
+    "unknownRepetitionsPreservedAsUnknown": {
+      "proposal": false,
+      "reps": null,
+      "setStatus": "incomplete",
+      "bodyHadError": "",
+      "status": "PASS"
+    },
+    "interruptionRecoveryPersistsLocalContext": {
+      "active": true,
+      "messages": 37,
+      "sets": 5,
+      "status": "PASS"
+    },
+    "offlineLocalQueryAndParserWork": {
+      "status": "PASS"
+    },
+    "deterministicPrQueryUsesCanonicalFacts": {
+      "status": "PASS"
+    },
+    "imageWithoutConsentNotSentOrStored": {
+      "status": "PASS"
+    },
+    "visionCandidateRequiresManualVerificationAndDoesNotPersistFacts": {
+      "candidateVisible": true,
+      "manualExerciseValue": "חתירה בכבל",
+      "data": {
+        "exerciseCount": 1,
+        "sets": 5
+      },
+      "status": "PASS"
+    },
+    "finishSessionAtomicAndCanonicalExportCompatible": {
+      "status": "PASS",
+      "liveActive": null,
+      "canonicalInExport": 1
+    },
+    "workoutTemplateCreatesCanonicalDraftWithoutCopyingSetFacts": {
+      "status": "PASS",
+      "exercises": 1,
+      "templateCount": 1,
+      "active": true
+    },
+    "barcodeLookupRequiresConsentAndCreatesReviewedProduct": {
+      "found": true,
+      "provider": "open-food-facts",
+      "externalId": "7290000000008",
+      "kcal": 250,
+      "status": "PASS"
+    },
+    "mealImageCreatesReviewedAtomicDraftOnly": {
+      "mealDraftVisible": true,
+      "data": [
+        {
+          "quantity": 180,
+          "kcal": 297
+        },
+        {
+          "quantity": 90,
+          "kcal": 148.5
+        }
+      ],
+      "status": "PASS"
+    },
+    "conversationalCorrectionUpdatesExistingEntryWithConfirmation": {
+      "quantity": 200,
+      "version": 2,
+      "status": "PASS"
+    },
+    "nutritionLabelExtractionRequiresConfirmationAndPreservesUnknownFiber": {
+      "labelVisible": true,
+      "data": {
+        "found": true,
+        "provider": "minimax-vision",
+        "fiber": null,
+        "kcal": 210
+      },
+      "status": "PASS"
+    },
+    "conversationalMealDraftAtomicConfirmedDeterministic": {
+      "count": 3,
+      "quantity": 180,
+      "kcal": 297,
+      "basis": "mass-grams",
+      "status": "PASS"
+    },
+    "syncConflictResolutionAcceptRemoteDiscardsPendingAndAppliesServer": {
+      "quantity": 220,
+      "pending": false,
+      "conflicts": 0,
+      "status": "PASS"
+    }
+  },
+  "artifacts": {
+    "live-select-proposal": "docs/evidence/nivne-live-chromium/live-select-proposal.png",
+    "live-first-set-receipt": "docs/evidence/nivne-live-chromium/live-first-set-receipt.png",
+    "live-unknown-proposal": "docs/evidence/nivne-live-chromium/live-unknown-proposal.png",
+    "live-completed": "docs/evidence/nivne-live-chromium/live-completed.png",
+    "training-template-started": "docs/evidence/nivne-live-chromium/training-template-started.png",
+    "fuel-barcode-candidate": "docs/evidence/nivne-live-chromium/fuel-barcode-candidate.png",
+    "fuel-meal-image-draft": "docs/evidence/nivne-live-chromium/fuel-meal-image-draft.png",
+    "fuel-conversational-draft": "docs/evidence/nivne-live-chromium/fuel-conversational-draft.png",
+    "sync-conflict-resolution": "docs/evidence/nivne-live-chromium/sync-conflict-resolution.png"
+  },
+  "summary": {
+    "total": 27,
+    "passed": 27,
+    "failed": 0
+  }
+}

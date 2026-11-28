@@ -8,6 +8,7 @@ import { useAsync } from '../useAsync';
 import { Card, PageHeader } from '../components/common';
 import { fmt } from '../utils';
 import { authFetch } from '../lib/auth-client';
+import { sanitizeImageForProvider } from '../imageSanitize';
 
 const nowIso = () => new Date().toISOString();
 const uid = () => crypto.randomUUID();
@@ -227,19 +228,7 @@ export function LiveScreen(){
    setAnnounce(receipt);refresh();
   }catch(e){setError(e instanceof Error?e.message:'שמירת ההצעה נכשלה');refresh();}finally{setBusy(false);}
  }
- async function sanitizeImageForProvider(file:File):Promise<string>{
-   try{
-    const bitmap=await createImageBitmap(file);
-    if(bitmap.width*bitmap.height>20_000_000||bitmap.width>10000||bitmap.height>10000){bitmap.close();throw Error('pixel_limit');}
-    const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
-    const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
-    const context=canvas.getContext('2d');if(!context)throw Error('no-canvas');
-    context.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
-    return canvas.toDataURL('image/jpeg',0.85);
-   }catch{
-    throw Error('לא ניתן לפענח ולהסיר מטא־נתונים מהתמונה בבטחה');
-   }
-  }
+
  function parseVisionCandidate(content:string):{name:string;equipment:string;raw:string}|null{
   const match=content.match(/\{[\s\S]*\}/);if(!match)return null;
   try{
