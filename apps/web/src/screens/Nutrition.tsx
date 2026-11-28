@@ -259,6 +259,7 @@ function QuickAddDialog({ foods, priorityFoods = [], initialFoodId = null, templ
   async function sanitizeImageForProvider(file: File): Promise<string> {
     try {
       const bitmap = await createImageBitmap(file);
+      if(bitmap.width*bitmap.height>20_000_000||bitmap.width>10000||bitmap.height>10000){bitmap.close();throw new Error('pixel_limit');}
       const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
       const canvas = document.createElement('canvas'); canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
       const context = canvas.getContext('2d'); if (!context) throw new Error('no-canvas');
