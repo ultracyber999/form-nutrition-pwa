@@ -32,13 +32,13 @@ function installServer(behavior:{loseFirstAck?:boolean;mismatchReceipt?:boolean;
   const op=body.operations[0]!;seen.push({operation:op.operation,baseVersion:op.baseVersion,mutationId:op.mutationId});
   const key=`${op.entityType}:${op.entityId}`;
   const receipt=receipts.get(op.mutationId);
-  if(receipt!==undefined)return jsonResponse([{action:'duplicate',remote_version:receipt,local_mutation_id:op.mutationId}]);
+  if(receipt!==undefined)return jsonResponse([{action:'duplicate',remote_version:receipt,local_mutation_id:op.mutationId,entity_type:op.entityType,entity_id:op.entityId,base_version:op.baseVersion}]);
   const current=versions.get(key)??0;
-  if(op.baseVersion!==current)return jsonResponse([{action:'conflict',remote_version:current,local_mutation_id:op.mutationId}]);
+  if(op.baseVersion!==current)return jsonResponse([{action:'conflict',remote_version:current,local_mutation_id:op.mutationId,entity_type:op.entityType,entity_id:op.entityId,base_version:op.baseVersion}]);
   const next=current+1;versions.set(key,next);receipts.set(op.mutationId,next);
   if(behavior.loseFirstAck&&!lost){lost=true;throw new TypeError('simulated lost acknowledgement');}
   if(behavior.switchAccountDuringPush)signIn(accountB);
-  return jsonResponse([{action:'applied',remote_version:next,local_mutation_id:behavior.mismatchReceipt?'mismatched-mutation':op.mutationId}]);
+  return jsonResponse([{action:'applied',remote_version:next,local_mutation_id:behavior.mismatchReceipt?'mismatched-mutation':op.mutationId,entity_type:op.entityType,entity_id:op.entityId,base_version:op.baseVersion}]);
  });
  vi.stubGlobal('fetch',mock);
  return{versions,seen,mock};

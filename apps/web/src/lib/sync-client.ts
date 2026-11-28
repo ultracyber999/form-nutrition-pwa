@@ -22,11 +22,11 @@ export async function synchronizeOwnerData(repo:FormRepository):Promise<SyncResu
    let payload:unknown;
    try{payload=JSON.parse(operation.payloadJson) as unknown;}catch{throw new Error('פעולת סנכרון מקומית פגומה; לא בוצעה שליחה');}
    const response=await syncFetch('/api/sync?op=push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({operations:[{entityType:operation.entityType,entityId:operation.entityId,operation:operation.operation,baseVersion:operation.baseVersion,schemaVersion:operation.schemaVersion,payload,mutationId:operation.mutationId,localSequence:operation.localSequence}]})});
-   const rows=await response.json().catch(()=>null) as Array<{action?:string;local_mutation_id?:string;remote_version?:number|null}>|null;
+   const rows=await response.json().catch(()=>null) as Array<{action?:string;local_mutation_id?:string;entity_type?:string;entity_id?:string;base_version?:number;remote_version?:number|null}>|null;
    if(!response.ok||!Array.isArray(rows)||rows.length!==1)throw new Error('דחיפת סנכרון נכשלה; נשמרו נתונים מקומיים ולא סומן דבר כנשלח');
    const receipt=rows[0];
    if(!receipt)throw new Error('אישור הסנכרון אינו תואם לפעולה המקומית; לא סומן דבר כנשלח');
-   if(receipt.local_mutation_id!==operation.mutationId)throw new Error('אישור הסנכרון אינו תואם לפעולה המקומית; לא סומן דבר כנשלח');
+   if(receipt.local_mutation_id!==operation.mutationId||receipt.entity_type!==operation.entityType||receipt.entity_id!==operation.entityId||receipt.base_version!==operation.baseVersion)throw new Error('אישור הסנכרון אינו תואם לפעולה המקומית; לא סומן דבר כנשלח');
    if(receipt.action==='conflict'){conflicts+=1;break;}
    if(receipt.action!=='applied'&&receipt.action!=='no-op'&&receipt.action!=='duplicate')throw new Error('סוג אישור סנכרון אינו תקין; לא סומן דבר כנשלח');
    await assertSameAccount();

@@ -2,6 +2,7 @@ type AuthConfig={enabled:boolean;supabaseUrl:string|null;anonKey:string|null};
 type StoredSession={accessToken:string;refreshToken:string;expiresAt:number;userId:string;email:string|null};
 const key='nivne.auth.session.v1';
 let configPromise:Promise<AuthConfig>|null=null;
+let refreshPromise:Promise<StoredSession|null>|null=null;
 
 function readStored():StoredSession|null{
  try{const row=JSON.parse(localStorage.getItem(key)??'null') as StoredSession|null;return row&&typeof row.accessToken==='string'?row:null;}catch{return null;}
@@ -33,14 +34,20 @@ export async function session():Promise<StoredSession|null>{
   return row;
  }
  const config=await authConfig();if(!config.enabled||!row.refreshToken)return row.accessToken?row:null;
- try{
-  const response=await fetch(`/api/supabase-auth?path=token`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({refresh_token:row.refreshToken})});
-  if(!response.ok)return null;
-  const payload=await response.json() as {access_token?:string;refresh_token?:string;expires_in?:number;user?:{id?:string;email?:string}};
-  if(!payload.access_token)return null;
-  const next={accessToken:payload.access_token,refreshToken:payload.refresh_token??row.refreshToken,expiresAt:Date.now()+(payload.expires_in??3600)*1000,userId:payload.user?.id??row.userId,email:payload.user?.email??row.email};
-  storeSession(next);return next;
- }catch{return null;}
+ refreshPromise??=(async()=>{
+  try{
+   const response=await fetch(`/api/supabase-auth?path=token`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({refresh_token:row.refreshToken})});
+   if(!response.ok)return null;
+   const payload=await response.json() as {access_token?:string;refresh_token?:string;expires_in?:number;user?:{id?:string;email?:string}};
+   if(!payload.access_token)return null;
+   const current=readStored();
+   if(!current||current.accessToken!==row.accessToken||current.refreshToken!==row.refreshToken)return null;
+   const next={accessToken:payload.access_token,refreshToken:payload.refresh_token??row.refreshToken,expiresAt:Date.now()+(payload.expires_in??3600)*1000,userId:payload.user?.id??row.userId,email:payload.user?.email??row.email};
+   storeSession(next);return next;
+  }catch{return null;}
+  finally{refreshPromise=null;}
+ })();
+ return refreshPromise;
 }
 export async function authorizationHeader():Promise<Record<string,string>>{
  const row=await session();return row?{authorization:`Bearer ${row.accessToken}`}:{};
@@ -56,12 +63,14 @@ export async function sendMagicLink(email:string):Promise<{ok:boolean;message:st
   return response.ok?{ok:true,message:'נשלח קישור התחברות לדוא״ל אם החשבון קיים'}:{ok:false,message:'שליחת קישור ההתחברות נכשלה'};
  }catch{return{ok:false,message:'שליחת קישור ההתחברות נכשלה'};}
 }
-export async function signOut():Promise<void>{
+export async function signOut():Promise<{remoteRevoked:boolean;error?:string}>{
  const row=readStored();
+ storeSession(null);
+ if(!row?.accessToken)return{remoteRevoked:false,error:'no_remote_session'};
  try{
-  if(row?.accessToken)await fetch('/api/supabase-auth?path=logout',{method:'POST',headers:{authorization:`Bearer ${row.accessToken}`,'content-type':'application/json'},body:'{}'});
- }catch{/* local session is still cleared below; revocation failure is not hidden from sync because the token is removed */}
- finally{storeSession(null);}
+  const response=await fetch('/api/supabase-auth?path=logout',{method:'POST',headers:{authorization:`Bearer ${row.accessToken}`,'content-type':'application/json'},body:'{}'});
+  return response.ok?{remoteRevoked:true}:{remoteRevoked:false,error:`remote_revocation_http_${response.status}`};
+ }catch{return{remoteRevoked:false,error:'remote_revocation_network_failure'};}
 }
 export async function authFetch(input:string,init:RequestInit={}){
  const auth=await authorizationHeader();

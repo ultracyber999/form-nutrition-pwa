@@ -241,6 +241,16 @@ describe('transactional synchronization pull application',()=>{
  });
 });
 
+
+  it('fresh device pull version five causes subsequent local edit to use base version five',async()=>{
+    const repo=repository();await onboarded(repo);const entry=await repo.addFoodEntry({localDate:'2026-11-25',mealType:'lunch',foodVersionId:cookedChicken100g.id,quantity:100,unit:'g'});
+    const account='11111111-1111-4111-8111-111111111111';
+    await repo.applyPulledEntities([{entity_type:'foodEntry',entity_id:entry.id,version:5,schema_version:1,payload:{...entry,quantity:150},deleted_at:null,change_sequence:9}],account);
+    await repo.updateFoodEntry(entry.id,{quantity:180});
+    const pending=(await repo.listPendingSyncOperations()).filter((row)=>row.entityId===entry.id).at(-1);
+    expect(pending?.baseVersion).toBe(5);
+  });
+
 describe('atomic conversational meal persistence',()=>{
  it('persists multiple reviewed catalog items atomically with outbox records',async()=>{
   const repo=repository();await onboarded(repo);

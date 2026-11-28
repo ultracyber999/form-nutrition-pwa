@@ -253,7 +253,7 @@ export class FormRepository {
       const parsed=foodVersionSchema.safeParse(item.row);
       if(!parsed.success){quarantine.push({index:item.index,error:item.error??'schema_invalid'});continue;}
       const food=parsed.data;
-      const duplicateKey=[food.source.provider,food.source.externalId??'',food.name.toLocaleLowerCase('he-IL'),food.brand??''].join('|');
+      const duplicateKey=typeof food.source.externalId==='string'&&food.source.externalId.length>0?[food.source.provider,food.source.externalId].join('|'):[food.source.provider,'fallback',food.name.toLocaleLowerCase('he-IL'),food.brand??''].join('|');
       if(seenIds.has(food.id))quarantine.push({index:item.index,id:food.id,error:'duplicate_id_in_package'});
       else if(seen.has(duplicateKey))quarantine.push({index:item.index,id:food.id,error:'duplicate_in_package'});
       else{seen.add(duplicateKey);seenIds.add(food.id);valid.push(food);}
@@ -270,7 +270,7 @@ export class FormRepository {
       await this.db.meta.put({key:rollbackKey,value:{packageId,packageHash,createdAt:this.now(),rows:existingParsed}});
       const referenced=new Set((await this.db.foodEntries.toArray()).map((row)=>row.foodVersionId).filter((id):id is string=>typeof id==='string'));
       for(const row of existing)if(!referenced.has(row.id))await this.db.foodVersions.delete(row.id);
-      await this.db.foodVersions.bulkAdd(valid);
+      await this.db.foodVersions.bulkPut(valid);
       const nullNutrientCount=valid.reduce((sum,row)=>sum+Object.values(row.nutrients).filter((value)=>value===null).length,0);
       await this.db.meta.put({key:`catalog-active-${provider}`,value:{packageId,packageHash,activatedAt:this.now(),rowCount:valid.length,quarantined:quarantine.length,nullNutrientCount,sourceVersions:[...new Set(valid.map((row)=>row.sourceVersion??null))].slice(0,20),status:'active'}});
       await this.db.meta.put({key:`catalog-quarantine-${provider}-${packageId}`,value:{packageId,createdAt:this.now(),rows:quarantine.slice(0,1000),total:quarantine.length}});
@@ -281,7 +281,7 @@ export class FormRepository {
 
   async rollbackCatalogPackage(provider:string):Promise<{restored:number}> {
     let restored=0;
-    await inTransaction(this.db,[this.db.foodVersions,this.db.meta],async()=>{
+    await inTransaction(this.db,[this.db.foodVersions,this.db.foodEntries,this.db.meta],async()=>{
       const rollback=(await this.db.meta.get(`catalog-rollback-${provider}-v1`))?.value as {packageId?:unknown;createdAt?:unknown;rows?:unknown}|undefined;
       if(!rollback||typeof rollback.packageId!=='string'||typeof rollback.createdAt!=='string'||!Array.isArray(rollback.rows))throw new RepositoryError('catalog-rollback-snapshot-missing','A valid catalog rollback snapshot is required; provider rows were not deleted');
       const parsedRows:FoodVersion[]=[];
@@ -292,8 +292,10 @@ export class FormRepository {
       }
       const active=(await this.db.meta.get(`catalog-active-${provider}`))?.value as Record<string,unknown>|undefined;
       const current=(await this.db.foodVersions.toArray()).filter((row)=>row.source.provider===provider);
-      for(const row of current)await this.db.foodVersions.delete(row.id);
-      if(parsedRows.length)await this.db.foodVersions.bulkAdd(parsedRows);
+      const rollbackIds=new Set(parsedRows.map((row)=>row.id));
+      const referencedNow=new Set((await this.db.foodEntries.toArray()).map((row)=>row.foodVersionId).filter((id):id is string=>typeof id==='string'));
+      for(const row of current)if(!referencedNow.has(row.id)&&!rollbackIds.has(row.id))await this.db.foodVersions.delete(row.id);
+      if(parsedRows.length)await this.db.foodVersions.bulkPut(parsedRows);
       restored=parsedRows.length;
       await this.db.meta.put({key:`catalog-active-${provider}`,value:{...(active??{}),status:'rolled-back',rolledBackAt:this.now(),restoredRows:restored,rollbackPackageId:rollback.packageId}});
     });
@@ -1326,7 +1328,7 @@ export class FormRepository {
     return [...rows].sort((a,b)=>a.change_sequence-b.change_sequence);
   }
 
-  private async applyPulledRowsInTransaction(rows: Array<{entity_type:string;entity_id:string;version:number;schema_version:number;payload:unknown;deleted_at:string|null;change_sequence:number}>, accountId:string, options:{advanceCursor:boolean;binding?:{accountId:string;generation:string}|undefined}): Promise<{applied:number;conflicts:number;cursor:string}> {
+  private async applyPulledRowsInTransaction(rows: Array<{entity_type:string;entity_id:string;version:number;schema_version:number;payload:unknown;deleted_at:string|null;change_sequence:number}>, accountId:string, options:{advanceCursor:boolean;binding?:{accountId:string;generation:string}|undefined;forceApply?:boolean}): Promise<{applied:number;conflicts:number;cursor:string}> {
     const ordered=this.validatePulledRows(rows);
     const accountKey='nivne-sync-owner-account-v1',generationKey='nivne-sync-owner-generation-v1';
     const existingAccount=await this.db.meta.get(accountKey);
@@ -1347,6 +1349,17 @@ export class FormRepository {
     const conflictList=(Array.isArray(conflictRows)?conflictRows:[]) as Array<Record<string,unknown>>;
     for(const row of ordered){
       const key=`${row.entity_type}:${row.entity_id}`;
+      const versionKey=`nivne-sync-server-version-${key}`;
+      const currentServerVersion=(await this.db.meta.get(versionKey))?.value;
+      const knownVersion=typeof currentServerVersion==='number'&&Number.isSafeInteger(currentServerVersion)?currentServerVersion:0;
+      if(row.version<knownVersion)continue;
+      if(row.version===knownVersion&&!options.forceApply){
+        const seenKey=`nivne-sync-server-content-${key}`;
+        const seen=JSON.stringify((await this.db.meta.get(seenKey))?.value??null);
+        const incoming=JSON.stringify({payload:row.payload,deletedAt:row.deleted_at});
+        if(seen!==JSON.stringify(null)&&seen!==incoming)throw new RepositoryError('conflicting-same-version-remote-content','Same remote version contains different content; local state was not overwritten');
+        continue;
+      }
       if(pendingKeys.has(key)){
         conflicts+=1;
         if(!conflictList.some((item)=>typeof item==='object'&&item!==null&&(item as {key?:unknown}).key===key&&(item as {remoteVersion?:unknown}).remoteVersion===row.version))conflictList.push({key,entityType:row.entity_type,entityId:row.entity_id,remoteVersion:row.version,remotePayload:row.payload,deletedAt:row.deleted_at,changeSequence:row.change_sequence,createdAt:this.now()});
@@ -1382,6 +1395,16 @@ export class FormRepository {
       const parsed=schema.safeParse(row.payload);if(!parsed.success||!parsed.data)throw new RepositoryError('invalid-pulled-entity',`Invalid ${row.entity_type} ${row.entity_id}`);
       if((parsed.data as {id?:unknown}).id!==undefined&&(parsed.data as {id?:unknown}).id!==row.entity_id)throw new RepositoryError('invalid-pulled-entity',`${row.entity_type} envelope id does not match payload id`);
       await this.db.table(tableName).put(parsed.data as never);applied+=1;
+    }
+    for(const row of ordered){
+      const key=`${row.entity_type}:${row.entity_id}`;
+      const versionKey=`nivne-sync-server-version-${key}`;
+      const current=(await this.db.meta.get(versionKey))?.value;
+      const known=typeof current==='number'&&Number.isSafeInteger(current)?current:0;
+      if(row.version>known){
+        await this.db.meta.put({key:versionKey,value:row.version});
+        await this.db.meta.put({key:`nivne-sync-server-content-${key}`,value:{payload:row.payload,deletedAt:row.deleted_at}});
+      }
     }
     await this.db.meta.put({key:'nivne-sync-local-conflicts-v1',value:conflictList});
     let cursor='';
@@ -1422,7 +1445,7 @@ export class FormRepository {
     await inTransaction(this.db,[...tables,this.db.outbox,this.db.meta],async()=>{
       const {rows,conflict,entityType,entityId,remoteVersion}=await readConflict();
       for(const row of (await this.db.outbox.toArray()).filter((item)=>item.sentAt===null&&item.entityType===entityType&&item.entityId===entityId))await this.db.outbox.delete(row.mutationId);
-      await this.applyPulledRowsInTransaction([{entity_type:entityType,entity_id:entityId,version:remoteVersion,schema_version:1,payload:conflict.remotePayload,deleted_at:typeof conflict.deletedAt==='string'?conflict.deletedAt:null,change_sequence:typeof conflict.changeSequence==='number'&&Number.isSafeInteger(conflict.changeSequence)?conflict.changeSequence:0}],accountId,{advanceCursor:false});
+      await this.applyPulledRowsInTransaction([{entity_type:entityType,entity_id:entityId,version:remoteVersion,schema_version:1,payload:conflict.remotePayload,deleted_at:typeof conflict.deletedAt==='string'?conflict.deletedAt:null,change_sequence:typeof conflict.changeSequence==='number'&&Number.isSafeInteger(conflict.changeSequence)?conflict.changeSequence:0}],accountId,{advanceCursor:false,forceApply:true});
       await this.db.meta.put({key:'nivne-sync-local-conflicts-v1',value:rows.map((row)=>row.key===key?{...row,resolvedAt:this.now(),resolution:'remote-accepted'}:row)});
     });
     this.foodSearchIndex=null;this.allFoodsCache=null;

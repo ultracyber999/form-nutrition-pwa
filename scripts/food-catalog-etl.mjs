@@ -39,7 +39,7 @@ function uuidFromDigest(digest,offset){
 }
 export function transform(text,options={}){
  const packageTimestamp=typeof options.timestamp==='string'&&!Number.isNaN(Date.parse(options.timestamp))?options.timestamp:timestamp;
- const normalized=[];const rejected=[];const seen=new Set();
+ const normalized=[];const rejected=[];const seen=new Set();const sourceSeen=new Map();
  const lines=text.split(/\n/);
  lines.forEach((line,index)=>{
   if(!line.trim())return;
@@ -52,14 +52,23 @@ export function transform(text,options={}){
    if(row.license!==manifest.license)errors.push('manifest_license_mismatch');
    if(manifest.sourceVersion!==undefined&&row.sourceVersion!==manifest.sourceVersion)errors.push('manifest_source_version_mismatch');
   }
-  const identity=row&&typeof row==='object'?`${row.provider}|${row.externalId??''}|${String(row.name??'').trim().toLocaleLowerCase('he-IL')}|${row.brand??''}`:'';
+  const hasExternal=row&&typeof row==='object'&&typeof row.externalId==='string'&&row.externalId.trim().length>0;
+  const sourceIdentity=hasExternal?`${row.provider}|${row.externalId}`:'';
+  if(!errors.length&&hasExternal){
+   const sourceFingerprint=JSON.stringify({name:String(row.name??'').trim().toLocaleLowerCase('he-IL'),brand:row.brand??null});
+   const previous=sourceSeen.get(sourceIdentity);
+   if(previous&&previous!==sourceFingerprint)errors.push('conflicting_external_id');
+   sourceSeen.set(sourceIdentity,sourceFingerprint);
+  }
+  const identity=hasExternal?sourceIdentity:`${row.provider}|fallback|${String(row.name??'').trim().toLocaleLowerCase('he-IL')}|${row.brand??''}`;
   if(!errors.length&&seen.has(identity))errors.push('duplicate_row');
   if(errors.some(error=>error.startsWith('manifest_')))throw new Error(`catalog manifest mismatch at row ${index+1}`);
   if(errors.length){rejected.push({row:index+1,errors});return;}
   seen.add(identity);
   const digest=crypto.createHash('sha256').update(identity).digest('hex');
+  const contentDigest=crypto.createHash('sha256').update(JSON.stringify({identity,nutrients:row.nutrientsPer100g,sourceVersion:row.sourceVersion??null})).digest('hex');
   normalized.push({
-   id:uuidFromDigest(digest,0),foodId:uuidFromDigest(digest,8),source:{id:uuidFromDigest(digest,16),provider:row.provider,license:row.license,attribution:typeof row.attribution==='string'?row.attribution:`${row.provider} imported catalog`,externalId:row.externalId??null},
+   id:uuidFromDigest(contentDigest,0),foodId:uuidFromDigest(digest,8),source:{id:uuidFromDigest(digest,16),provider:row.provider,license:row.license,attribution:typeof row.attribution==='string'?row.attribution:`${row.provider} imported catalog`,externalId:row.externalId??null},
    name:row.name.trim(),brand:typeof row.brand==='string'?row.brand:null,
    aliases:[row.name.trim(),typeof row.nameHe==='string'?row.nameHe.trim().slice(0,160):null,String(row.externalId??'')].filter(value=>typeof value==='string'&&value.length>0&&value.length<=160),
    preparationState:row.preparationState??'unknown',basis:'per-100g',nutrients:row.nutrientsPer100g,servingGrams:row.servingGrams??null,
