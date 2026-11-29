@@ -8,7 +8,7 @@ import { parseFoodQuery } from '../dailyFocus';
 import { useAsync } from '../useAsync';
 import { Card, DateNavigator, EmptyState, MacroBar, PageHeader } from '../components/common';
 import { fmt, mealLabels, nullableNumber, nutrientText } from '../utils';
-import { authFetch } from '../lib/auth-client';
+import { authFetch, authConfig } from '../lib/auth-client';
 import { sanitizeImageForProvider } from '../imageSanitize';
 import { parseConversationalMeal, parseFoodCorrectionIntent, rankFoods, type MealDraft } from '../nutritionConversation';
 
@@ -187,7 +187,9 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
   const [mealText, setMealText] = useState('');
   const [mealDraft, setMealDraft] = useState<MealDraft | null>(null);
   const [error, setError] = useState('');
+  const [visionEnabled,setVisionEnabled]=useState(false);
   const [saving, setSaving] = useState(false);
+  useEffect(()=>{void authConfig().then((config)=>setVisionEnabled(config.visionEnabled===true));},[]);
 
   const dialogRef = useRef<HTMLElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -319,8 +321,8 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
           <button type="button" aria-pressed={mode === 'manual'} onClick={() => setMode('manual')}>ידני</button>
           <button type="button" aria-pressed={mode === 'templates'} onClick={() => setMode('templates')}>שמורים</button>
           <button type="button" aria-pressed={mode === 'barcode'} onClick={() => setMode('barcode')}>ברקוד</button>
-          <button type="button" aria-pressed={mode === 'label'} onClick={() => setMode('label')}>תווית</button>
-          <button type="button" aria-pressed={mode === 'meal-image'} onClick={() => setMode('meal-image')}>תמונת ארוחה</button>
+          <button type="button" disabled={!visionEnabled} title={visionEnabled?undefined:'זיהוי תמונה מושבת מדיניות השרת'} aria-pressed={mode === 'label'} onClick={() => setMode('label')}>תווית</button>
+          <button type="button" disabled={!visionEnabled} title={visionEnabled?undefined:'זיהוי תמונה מושבת מדיניות השרת'} aria-pressed={mode === 'meal-image'} onClick={() => setMode('meal-image')}>תמונת ארוחה</button>
         </div>
         <div className="button-row" style={{ marginBlock: 10 }}>
           <button className="ghost-button" type="button" aria-pressed={mode === 'recipes'} onClick={() => setMode('recipes')}>מתכונים</button>
@@ -385,7 +387,7 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
         ) : null}
         {mode === 'label' ? (
           <div className="form-grid">
-            <label className="field"><span>תמונת תווית תזונה</span><input className="input" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event)=>{const file=event.target.files?.[0];event.target.value='';if(!file)return;void execute(async()=>{
+            <label className="field"><span>תמונת תווית תזונה</span><input className="input" type="file" accept="image/jpeg,image/png,image/webp" disabled={!visionEnabled} onChange={(event)=>{const file=event.target.files?.[0];event.target.value='';if(!file)return;void execute(async()=>{
               if(file.size>3_000_000)throw new Error('התמונה גדולה מדי. מותר עד 3MB.');
               if(!window.confirm('לשלוח את תמונת התווית לספק MiniMax המאומת לחילוץ ערכים? נדרש אישור ידני לפני שמירה.')){setLabelCandidate(null);return;}
               setLabelCandidate(null);
@@ -405,7 +407,7 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
         ) : null}
         {mode === 'meal-image' ? (
           <div className="form-grid">
-            <label className="field"><span>תמונת ארוחה לזיהוי מועמדים</span><input className="input" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event)=>{const file=event.target.files?.[0];event.target.value='';if(!file)return;void execute(async()=>{
+            <label className="field"><span>תמונת ארוחה לזיהוי מועמדים</span><input className="input" type="file" accept="image/jpeg,image/png,image/webp" disabled={!visionEnabled} onChange={(event)=>{const file=event.target.files?.[0];event.target.value='';if(!file)return;void execute(async()=>{
               if(file.size>3_000_000)throw new Error('התמונה גדולה מדי. מותר עד 3MB.');
               if(!window.confirm('לשלוח את תמונת הארוחה לספק MiniMax לזיהוי מועמדים בלבד? נדרש אישור ובחירת מזון לפני שמירה.')){setMealDraft(null);return;}
               setMealDraft(null);

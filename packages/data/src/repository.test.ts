@@ -244,11 +244,25 @@ describe('transactional synchronization pull application',()=>{
 
   it('fresh device pull version five causes subsequent local edit to use base version five',async()=>{
     const repo=repository();await onboarded(repo);const entry=await repo.addFoodEntry({localDate:'2026-11-25',mealType:'lunch',foodVersionId:cookedChicken100g.id,quantity:100,unit:'g'});
+    for(const op of await repo.listPendingSyncOperations())await repo.db.outbox.delete(op.mutationId);
     const account='11111111-1111-4111-8111-111111111111';
     await repo.applyPulledEntities([{entity_type:'foodEntry',entity_id:entry.id,version:5,schema_version:1,payload:{...entry,quantity:150},deleted_at:null,change_sequence:9}],account);
     await repo.updateFoodEntry(entry.id,{quantity:180});
     const pending=(await repo.listPendingSyncOperations()).filter((row)=>row.entityId===entry.id).at(-1);
     expect(pending?.baseVersion).toBe(5);
+  });
+
+
+  it('acknowledgement ledger does not poison same-version pulled content comparison',async()=>{
+    const repo=repository();await onboarded(repo);const entry=await repo.addFoodEntry({localDate:'2026-11-25',mealType:'lunch',foodVersionId:cookedChicken100g.id,quantity:100,unit:'g'});
+    const account='11111111-1111-4111-8111-111111111111';const binding=await repo.ensureSyncAccountBinding(account);
+    const op=(await repo.listPendingSyncOperations()).find((row)=>row.entityId===entry.id)!;
+    await repo.markSyncOperationSent(op.mutationId,binding,{action:'applied',remoteVersion:6});
+    const pulled={entity_type:'foodEntry' as const,entity_id:entry.id,version:6,schema_version:1,payload:entry,deleted_at:null,change_sequence:10};
+    const result=await repo.applyPulledEntities([pulled],account,binding);
+    expect(result.applied).toBe(1);
+    const again=await repo.applyPulledEntities([{...pulled,change_sequence:11}],account,binding);
+    expect(again.applied).toBe(0);
   });
 
 describe('atomic conversational meal persistence',()=>{
@@ -311,6 +325,18 @@ describe('synchronization conflict resolution workflows',()=>{
   await repo.resolveSyncConflict(key,'remote',account);
   expect((await repo.listPendingSyncOperations()).some((row)=>row.entityId===entry.id)).toBe(false);
   expect((await repo.entriesForDate('2026-11-25')).find((row)=>row.id===entry.id)?.quantity).toBe(180);
+ });
+
+ it('multiple remote conflict versions require exact non-superseded selection',async()=>{
+   const repo=repository();await onboarded(repo);const entry=await repo.addFoodEntry({localDate:'2026-11-25',mealType:'lunch',foodVersionId:cookedChicken100g.id,quantity:100,unit:'g'});
+   const account='11111111-1111-4111-8111-111111111111';const key=`foodEntry:${entry.id}`;
+   const make=(version:number,quantity:number,seq:number)=>({entity_type:'foodEntry' as const,entity_id:entry.id,version,schema_version:1,payload:{...entry,quantity},deleted_at:null,change_sequence:seq});
+   await repo.applyPulledEntities([make(5,150,21)],account);
+   await repo.applyPulledEntities([make(6,180,22)],account);
+   await expect(repo.resolveSyncConflict(key,'remote',account)).rejects.toThrow('exact conflict selection');
+   await expect(repo.resolveSyncConflict(key,'remote',account,5)).rejects.toThrow('newer remote conflict');
+   await repo.resolveSyncConflict(key,'remote',account,6);
+   expect((await repo.entriesForDate('2026-11-25')).find((row)=>row.id===entry.id)?.quantity).toBe(180);
  });
  it('remote resolution is atomic when the remote payload fails validation',async()=>{
   const repo=repository();const {entry,key}=await makeConflict(repo);
@@ -409,5 +435,21 @@ describe('catalog package activation quarantine and rollback',()=>{
   const rows=(await repo.listFoods()).filter((row)=>row.source.provider==='synthetic');
   expect(rows.some((row)=>row.id===original.id)).toBe(true);
   expect(rows.some((row)=>row.id===replacement.id)).toBe(true);
+ });
+ it('separate immutable versions keep one active searchable version and preserve referenced rows',async()=>{
+  const repo=repository();await onboarded(repo);
+  const original={...cookedChicken100g,id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',foodId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',source:{...cookedChicken100g.source,id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',provider:'synthetic',externalId:'same-external'},sourceVersion:'v1',name:'version one',servingGrams:null};
+  await repo.activateCatalogPackage(JSON.stringify(original),'pkg-v1');
+  await repo.addFoodEntry({localDate:'2026-11-25',mealType:'lunch',foodVersionId:original.id,quantity:100,unit:'g'});
+  const updated={...original,id:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',sourceVersion:'v2',name:'version two',servingGrams:50};
+  await repo.activateCatalogPackage(JSON.stringify(updated),'pkg-v2');
+  const visible=await repo.listFoods();
+  expect(visible.some((row)=>row.id===updated.id)).toBe(true);
+  expect(visible.some((row)=>row.id===original.id)).toBe(false);
+  expect(await repo.db.foodVersions.get(original.id)).toBeTruthy();
+  await repo.addFoodEntry({localDate:'2026-11-25',mealType:'dinner',foodVersionId:updated.id,quantity:50,unit:'g'});
+  await repo.rollbackCatalogPackage('synthetic');
+  expect((await repo.listFoods()).some((row)=>row.id===original.id)).toBe(true);
+  expect(await repo.db.foodVersions.get(updated.id)).toBeTruthy();
  });
 });

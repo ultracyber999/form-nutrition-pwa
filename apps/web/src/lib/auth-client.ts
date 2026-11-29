@@ -1,13 +1,17 @@
-type AuthConfig={enabled:boolean;supabaseUrl:string|null;anonKey:string|null};
+type AuthConfig={enabled:boolean;supabaseUrl:string|null;anonKey:string|null;visionEnabled?:boolean};
 type StoredSession={accessToken:string;refreshToken:string;expiresAt:number;userId:string;email:string|null};
 const key='nivne.auth.session.v1';
 let configPromise:Promise<AuthConfig>|null=null;
+let generation=0;
 let refreshPromise:Promise<StoredSession|null>|null=null;
+let refreshIdentity='';
 
 function readStored():StoredSession|null{
  try{const row=JSON.parse(localStorage.getItem(key)??'null') as StoredSession|null;return row&&typeof row.accessToken==='string'?row:null;}catch{return null;}
 }
-export function storeSession(session:StoredSession|null){if(session)localStorage.setItem(key,JSON.stringify(session));else localStorage.removeItem(key);}
+function identity(row:StoredSession|null){return row?`${row.accessToken}|${row.refreshToken}|${row.userId}`:'signed-out';}
+function current(row:StoredSession,gen:number){const now=readStored();return generation===gen&&now!==null&&identity(now)===identity(row);}
+export function storeSession(session:StoredSession|null){generation+=1;if(session)localStorage.setItem(key,JSON.stringify(session));else localStorage.removeItem(key);}
 function captureRedirect(){
  if(typeof window==='undefined'||!window.location.hash.includes('access_token='))return;
  const params=new URLSearchParams(window.location.hash.slice(1));
@@ -24,30 +28,40 @@ export async function authConfig():Promise<AuthConfig>{
 }
 export async function session():Promise<StoredSession|null>{
  const row=readStored();if(!row)return null;
- if(row.expiresAt>Date.now()+30_000){
-  if(!row.userId){
-   const config=await authConfig();
-   if(config.enabled){
-    try{const response=await fetch(`/api/supabase-auth?path=user`,{headers:{authorization:`Bearer ${row.accessToken}`}});if(response.ok){const user=await response.json() as {id?:string;email?:string};if(user.id){const next={...row,userId:user.id,email:user.email??row.email};storeSession(next);return next;}}}catch{return null;}
-   }
+ const gen=generation;
+ if(row.expiresAt<=Date.now()+30_000){
+  const config=await authConfig();if(!config.enabled||!row.refreshToken||!current(row,gen))return null;
+  const id=identity(row);
+  if(!refreshPromise||refreshIdentity!==id){
+   refreshIdentity=id;
+   refreshPromise=(async()=>{
+    try{
+     const response=await fetch('/api/supabase-auth?path=token',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({refresh_token:row.refreshToken})});
+     if(!response.ok)return null;
+     const payload=await response.json() as {access_token?:string;refresh_token?:string;expires_in?:number;user?:{id?:string;email?:string}};
+     if(!payload.access_token||!current(row,gen))return null;
+     const next={accessToken:payload.access_token,refreshToken:payload.refresh_token??row.refreshToken,expiresAt:Date.now()+(payload.expires_in??3600)*1000,userId:payload.user?.id??row.userId,email:payload.user?.email??row.email};
+     if(!current(row,gen))return null;
+     storeSession(next);return next;
+    }catch{return null;}
+   })();
   }
-  return row;
+  return refreshPromise;
  }
- const config=await authConfig();if(!config.enabled||!row.refreshToken)return row.accessToken?row:null;
- refreshPromise??=(async()=>{
-  try{
-   const response=await fetch(`/api/supabase-auth?path=token`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({refresh_token:row.refreshToken})});
-   if(!response.ok)return null;
-   const payload=await response.json() as {access_token?:string;refresh_token?:string;expires_in?:number;user?:{id?:string;email?:string}};
-   if(!payload.access_token)return null;
-   const current=readStored();
-   if(!current||current.accessToken!==row.accessToken||current.refreshToken!==row.refreshToken)return null;
-   const next={accessToken:payload.access_token,refreshToken:payload.refresh_token??row.refreshToken,expiresAt:Date.now()+(payload.expires_in??3600)*1000,userId:payload.user?.id??row.userId,email:payload.user?.email??row.email};
-   storeSession(next);return next;
-  }catch{return null;}
-  finally{refreshPromise=null;}
- })();
- return refreshPromise;
+ if(!row.userId){
+  const config=await authConfig();
+  if(config.enabled){
+   try{
+    const response=await fetch('/api/supabase-auth?path=user',{headers:{authorization:`Bearer ${row.accessToken}`}});
+    if(!current(row,gen))return null;
+    if(response.ok){
+     const user=await response.json() as {id?:string;email?:string};
+     if(user.id&&current(row,gen)){const next={...row,userId:user.id,email:user.email??row.email};storeSession(next);return next;}
+    }
+   }catch{return null;}
+  }
+ }
+ return current(row,generation)&&row.expiresAt>Date.now()?row:null;
 }
 export async function authorizationHeader():Promise<Record<string,string>>{
  const row=await session();return row?{authorization:`Bearer ${row.accessToken}`}:{};
@@ -55,8 +69,7 @@ export async function authorizationHeader():Promise<Record<string,string>>{
 export async function sendMagicLink(email:string):Promise<{ok:boolean;message:string}>{
  const config=await authConfig();
  if(!config.enabled)return{ok:false,message:'התחברות ענן אינה מוגדרת בשרת; המצב המקומי נשאר פעיל'};
- const emailValid=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
- if(!emailValid)return{ok:false,message:'כתובת דוא״ל אינה תקינה'};
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return{ok:false,message:'כתובת דוא״ל אינה תקינה'};
  try{
   const redirect=encodeURIComponent(window.location.origin+window.location.pathname);
   const response=await fetch(`/api/supabase-auth?path=magiclink&redirect_to=${redirect}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email})});

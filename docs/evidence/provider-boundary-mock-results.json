@@ -47,6 +47,13 @@
       }
     },
     {
+      "name": "visionCapabilityDefaultsToDisabledEvenWithCredentials",
+      "status": "PASS",
+      "details": {
+        "status": 503
+      }
+    },
+    {
       "name": "minimaxVisionUsesDocumentedMultimodalShapeAndModel",
       "status": "PASS",
       "details": {

@@ -66,7 +66,7 @@ export function transform(text,options={}){
   if(errors.length){rejected.push({row:index+1,errors});return;}
   seen.add(identity);
   const digest=crypto.createHash('sha256').update(identity).digest('hex');
-  const contentDigest=crypto.createHash('sha256').update(JSON.stringify({identity,nutrients:row.nutrientsPer100g,sourceVersion:row.sourceVersion??null})).digest('hex');
+  const contentDigest=crypto.createHash('sha256').update(JSON.stringify({identity,name:row.name.trim(),brand:row.brand??null,preparationState:row.preparationState??'unknown',basis:'per-100g',servingGrams:row.servingGrams??null,nutrients:row.nutrientsPer100g,provider:row.provider,license:row.license,attribution:row.attribution??null,externalId:row.externalId??null,sourceVersion:row.sourceVersion??null})).digest('hex');
   normalized.push({
    id:uuidFromDigest(contentDigest,0),foodId:uuidFromDigest(digest,8),source:{id:uuidFromDigest(digest,16),provider:row.provider,license:row.license,attribution:typeof row.attribution==='string'?row.attribution:`${row.provider} imported catalog`,externalId:row.externalId??null},
    name:row.name.trim(),brand:typeof row.brand==='string'?row.brand:null,

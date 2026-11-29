@@ -46,6 +46,9 @@ check('minimaxMalformedProviderContentRejected',response.status===502,{status:re
 
 // Vision mode uses the documented OpenAI-compatible multimodal content shape and stays bounded/manual-verification-only.
 globalThis.fetch=async(url,options)=>{calls.push({url:String(url),options});if(String(url).includes('/rest/v1/rpc/nivne_consume_task_quota'))return new Response('1',{status:200});if(String(url).includes('/auth/v1/user'))return new Response(JSON.stringify({id:'owner-user-id'}),{status:200});if(String(url).endsWith('/models'))return new Response(JSON.stringify({data:[{id:'MiniMax-M3.1-Flash'}]}),{status:200});return new Response(JSON.stringify({choices:[{message:{content:'{"exerciseCandidates":[{"name":"Cable row","equipment":"cable","confidence":0.4}],"uncertainty":"synthetic"}'}}]}),{status:200});};
+response=await mini(authedPost({text:'identify visible candidate',consent:true,mode:'vision',task:'exercise_candidate',imageDataUrl:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='}));
+check('visionCapabilityDefaultsToDisabledEvenWithCredentials',response.status===503&&(await response.json()).error==='vision_capability_disabled',{status:response.status});
+process.env.NIVNE_ENABLE_MINIMAX_VISION='true';
 calls=[];response=await mini(authedPost({text:'identify visible candidate',consent:true,mode:'vision',task:'exercise_candidate',imageDataUrl:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='}));
 const visionBody=JSON.parse(String(calls.find(call=>call.url.endsWith('/chat/completions'))?.options?.body??'{}'));
 const visionContent=visionBody.messages?.[1]?.content;

@@ -76,6 +76,12 @@ async function inTransaction<T>(db: FormDatabase, tables: Table[], work: () => P
   return db.transaction('rw', scoped, work);
 }
 
+function stableStringify(value:unknown):string{
+ if(value===null||typeof value!=='object')return JSON.stringify(value);
+ if(Array.isArray(value))return `[${value.map((item)=>stableStringify(item)).join(',')}]`;
+ const row=value as Record<string,unknown>;
+ return `{${Object.keys(row).sort().map((key)=>`${JSON.stringify(key)}:${stableStringify(row[key])}`).join(',')}}`;
+}
 async function sha256Text(text:string):Promise<string>{
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
  return [...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,'0')).join('');
@@ -228,7 +234,13 @@ export class FormRepository {
 
   async listFoods(): Promise<FoodVersion[]> {
     if(this.allFoodsCache)return this.allFoodsCache;
-    this.allFoodsCache=await this.db.foodVersions.orderBy('name').toArray();
+    const rows=await this.db.foodVersions.orderBy('name').toArray();
+    const activeMaps=(await this.db.meta.toArray()).filter((row)=>row.key.startsWith('catalog-active-version-'));
+    this.allFoodsCache=rows.filter((food)=>{
+      const mapping=activeMaps.find((row)=>row.key===`catalog-active-version-${food.source.provider}`)?.value as Record<string,unknown>|undefined;
+      const activeId=mapping?.[food.foodId];
+      return typeof activeId!=='string'||activeId===food.id;
+    });
     return this.allFoodsCache;
   }
 
@@ -264,13 +276,24 @@ export class FormRepository {
     if(!['synthetic','usda-fdc','builtin-generic'].includes(provider))throw new RepositoryError('provider-not-catalog-managed','User-created, vision-derived or immutable legacy provider rows cannot be replaced by catalog activation');
     const rollbackKey=`catalog-rollback-${provider}-v1`;
     const packageHash=await sha256Text(jsonl);
+    const semantic=(row:FoodVersion)=>stableStringify({name:row.name,brand:row.brand,aliases:row.aliases,preparationState:row.preparationState,basis:row.basis,nutrients:row.nutrients,servingGrams:row.servingGrams,source:row.source,sourceVersion:row.sourceVersion});
     await inTransaction(this.db,[this.db.foodVersions,this.db.foodEntries,this.db.meta],async()=>{
       const existing=(await this.db.foodVersions.toArray()).filter((row)=>row.source.provider===provider);
       const existingParsed=existing.map((row)=>foodVersionSchema.parse(row));
-      await this.db.meta.put({key:rollbackKey,value:{packageId,packageHash,createdAt:this.now(),rows:existingParsed}});
+      const existingById=new Map(existingParsed.map((row)=>[row.id,row]));
+      for(const row of valid){
+        const prior=existingById.get(row.id);
+        if(prior&&semantic(prior)!==semantic(row))throw new RepositoryError('immutable-food-version-collision','Catalog row attempted to overwrite immutable food version content');
+      }
+      const activeKey=`catalog-active-version-${provider}`;
+      const previousActive=((await this.db.meta.get(activeKey))?.value??{}) as Record<string,unknown>;
+      await this.db.meta.put({key:rollbackKey,value:{packageId,packageHash,createdAt:this.now(),rows:existingParsed,activeVersions:previousActive}});
       const referenced=new Set((await this.db.foodEntries.toArray()).map((row)=>row.foodVersionId).filter((id):id is string=>typeof id==='string'));
       for(const row of existing)if(!referenced.has(row.id))await this.db.foodVersions.delete(row.id);
       await this.db.foodVersions.bulkPut(valid);
+      const nextActive={...previousActive} as Record<string,string>;
+      for(const row of valid)nextActive[row.foodId]=row.id;
+      await this.db.meta.put({key:activeKey,value:nextActive});
       const nullNutrientCount=valid.reduce((sum,row)=>sum+Object.values(row.nutrients).filter((value)=>value===null).length,0);
       await this.db.meta.put({key:`catalog-active-${provider}`,value:{packageId,packageHash,activatedAt:this.now(),rowCount:valid.length,quarantined:quarantine.length,nullNutrientCount,sourceVersions:[...new Set(valid.map((row)=>row.sourceVersion??null))].slice(0,20),status:'active'}});
       await this.db.meta.put({key:`catalog-quarantine-${provider}-${packageId}`,value:{packageId,createdAt:this.now(),rows:quarantine.slice(0,1000),total:quarantine.length}});
@@ -282,8 +305,8 @@ export class FormRepository {
   async rollbackCatalogPackage(provider:string):Promise<{restored:number}> {
     let restored=0;
     await inTransaction(this.db,[this.db.foodVersions,this.db.foodEntries,this.db.meta],async()=>{
-      const rollback=(await this.db.meta.get(`catalog-rollback-${provider}-v1`))?.value as {packageId?:unknown;createdAt?:unknown;rows?:unknown}|undefined;
-      if(!rollback||typeof rollback.packageId!=='string'||typeof rollback.createdAt!=='string'||!Array.isArray(rollback.rows))throw new RepositoryError('catalog-rollback-snapshot-missing','A valid catalog rollback snapshot is required; provider rows were not deleted');
+      const rollback=(await this.db.meta.get(`catalog-rollback-${provider}-v1`))?.value as {packageId?:unknown;createdAt?:unknown;rows?:unknown;activeVersions?:unknown}|undefined;
+      if(!rollback||typeof rollback.packageId!=='string'||typeof rollback.createdAt!=='string'||!Array.isArray(rollback.rows)||(rollback.activeVersions!==undefined&&(typeof rollback.activeVersions!=='object'||rollback.activeVersions===null||Array.isArray(rollback.activeVersions))))throw new RepositoryError('catalog-rollback-snapshot-missing','A valid catalog rollback snapshot is required; provider rows were not deleted');
       const parsedRows:FoodVersion[]=[];
       for(const row of rollback.rows){
         const parsed=foodVersionSchema.safeParse(row);
@@ -296,6 +319,7 @@ export class FormRepository {
       const referencedNow=new Set((await this.db.foodEntries.toArray()).map((row)=>row.foodVersionId).filter((id):id is string=>typeof id==='string'));
       for(const row of current)if(!referencedNow.has(row.id)&&!rollbackIds.has(row.id))await this.db.foodVersions.delete(row.id);
       if(parsedRows.length)await this.db.foodVersions.bulkPut(parsedRows);
+      await this.db.meta.put({key:`catalog-active-version-${provider}`,value:(rollback.activeVersions??{}) as Record<string,string>});
       restored=parsedRows.length;
       await this.db.meta.put({key:`catalog-active-${provider}`,value:{...(active??{}),status:'rolled-back',rolledBackAt:this.now(),restoredRows:restored,rollbackPackageId:rollback.packageId}});
     });
@@ -1267,7 +1291,9 @@ export class FormRepository {
   }
 
   private async serverRevision(entityType:string,entityId:string):Promise<number>{
+    const acknowledged=await this.db.meta.get(`nivne-sync-ack-version-${entityType}:${entityId}`);
     const row=await this.db.meta.get(`nivne-sync-server-version-${entityType}:${entityId}`);
+    if(typeof acknowledged?.value==='number'&&Number.isSafeInteger(acknowledged.value)&&acknowledged.value>0)return acknowledged.value;
     return typeof row?.value==='number'&&Number.isSafeInteger(row.value)&&row.value>0?row.value:0;
   }
 
@@ -1302,7 +1328,10 @@ export class FormRepository {
       const row = await this.db.outbox.get(mutationId);
       if(!row||row.sentAt!==null)throw new RepositoryError('sync-acknowledgement-mismatch','Synchronization receipt does not match a pending local mutation');
       await this.db.outbox.put({ ...row, sentAt: this.now() });
-      await this.db.meta.put({key:`nivne-sync-server-version-${row.entityType}:${row.entityId}`,value:acknowledgement.remoteVersion});
+      const ackKey=`nivne-sync-ack-version-${row.entityType}:${row.entityId}`;
+      const knownAck=(await this.db.meta.get(ackKey))?.value;
+      if(typeof knownAck==='number'&&knownAck>(acknowledgement.remoteVersion??0))throw new RepositoryError('stale-sync-acknowledgement','Synchronization receipt is older than the acknowledged server revision');
+      await this.db.meta.put({key:ackKey,value:acknowledgement.remoteVersion});
       const next=(await this.db.outbox.toArray()).filter((item)=>item.sentAt===null&&item.entityType===row.entityType&&item.entityId===row.entityId).sort((a,b)=>a.localSequence-b.localSequence)[0];
       if(next)await this.db.outbox.put({...next,baseVersion:acknowledgement.remoteVersion??next.baseVersion});
     });
@@ -1353,16 +1382,18 @@ export class FormRepository {
       const currentServerVersion=(await this.db.meta.get(versionKey))?.value;
       const knownVersion=typeof currentServerVersion==='number'&&Number.isSafeInteger(currentServerVersion)?currentServerVersion:0;
       if(row.version<knownVersion)continue;
+      const seenKey=`nivne-sync-server-content-${key}`;
+      const seenRaw=(await this.db.meta.get(seenKey))?.value;
+      const incomingStable=stableStringify({payload:row.payload,deletedAt:row.deleted_at});
       if(row.version===knownVersion&&!options.forceApply){
-        const seenKey=`nivne-sync-server-content-${key}`;
-        const seen=JSON.stringify((await this.db.meta.get(seenKey))?.value??null);
-        const incoming=JSON.stringify({payload:row.payload,deletedAt:row.deleted_at});
-        if(seen!==JSON.stringify(null)&&seen!==incoming)throw new RepositoryError('conflicting-same-version-remote-content','Same remote version contains different content; local state was not overwritten');
-        continue;
+        if(seenRaw!==undefined){
+          if(stableStringify(seenRaw)!==incomingStable)throw new RepositoryError('conflicting-same-version-remote-content','Same remote version contains different content; local state was not overwritten');
+          continue;
+        }
       }
       if(pendingKeys.has(key)){
         conflicts+=1;
-        if(!conflictList.some((item)=>typeof item==='object'&&item!==null&&(item as {key?:unknown}).key===key&&(item as {remoteVersion?:unknown}).remoteVersion===row.version))conflictList.push({key,entityType:row.entity_type,entityId:row.entity_id,remoteVersion:row.version,remotePayload:row.payload,deletedAt:row.deleted_at,changeSequence:row.change_sequence,createdAt:this.now()});
+        if(!conflictList.some((item)=>typeof item==='object'&&item!==null&&(item as {key?:unknown}).key===key&&(item as {remoteVersion?:unknown}).remoteVersion===row.version))conflictList.push({conflictId:`${key}:${row.version}:${row.change_sequence}`,key,entityType:row.entity_type,entityId:row.entity_id,remoteVersion:row.version,remotePayload:row.payload,deletedAt:row.deleted_at,changeSequence:row.change_sequence,createdAt:this.now()});
         continue;
       }
       if(row.deleted_at!==null){
@@ -1374,6 +1405,7 @@ export class FormRepository {
         }else{
           const tableName=tableNames[row.entity_type];if(tableName)await this.db.table(tableName).delete(row.entity_id);
         }
+        await this.db.meta.put({key:versionKey,value:row.version});await this.db.meta.put({key:seenKey,value:{payload:row.payload,deletedAt:row.deleted_at}});
         applied+=1;continue;
       }
       if(row.entity_type==='canonicalWorkout'){
@@ -1384,27 +1416,17 @@ export class FormRepository {
         const existing=index>=0?store.sessions[index]:undefined;
         if(existing&&existing.revision>parsed.data.revision)continue;
         const sessions=[...store.sessions];if(index>=0)sessions[index]=parsed.data;else sessions.push(parsed.data);
-        await this.db.meta.put({key:'nivne-canonical-workouts-v1',value:canonicalWorkoutStoreSchema.parse({...store,sessions})});applied+=1;continue;
+        await this.db.meta.put({key:'nivne-canonical-workouts-v1',value:canonicalWorkoutStoreSchema.parse({...store,sessions})});await this.db.meta.put({key:versionKey,value:row.version});await this.db.meta.put({key:seenKey,value:{payload:row.payload,deletedAt:row.deleted_at}});applied+=1;continue;
       }
       if(row.entity_type==='liveState'){
         const parsed=liveStateSchema.safeParse(row.payload);if(!parsed.success)throw new RepositoryError('invalid-pulled-entity','Invalid liveState');
-        await this.db.meta.put({key:'nivne-live-state-v1',value:parsed.data});applied+=1;continue;
+        await this.db.meta.put({key:'nivne-live-state-v1',value:parsed.data});await this.db.meta.put({key:versionKey,value:row.version});await this.db.meta.put({key:seenKey,value:{payload:row.payload,deletedAt:row.deleted_at}});applied+=1;continue;
       }
       const schema=schemas[row.entity_type],tableName=tableNames[row.entity_type];
       if(!schema||!tableName)throw new RepositoryError('unsupported-pulled-entity',`Unsupported entity type ${row.entity_type}`);
       const parsed=schema.safeParse(row.payload);if(!parsed.success||!parsed.data)throw new RepositoryError('invalid-pulled-entity',`Invalid ${row.entity_type} ${row.entity_id}`);
       if((parsed.data as {id?:unknown}).id!==undefined&&(parsed.data as {id?:unknown}).id!==row.entity_id)throw new RepositoryError('invalid-pulled-entity',`${row.entity_type} envelope id does not match payload id`);
-      await this.db.table(tableName).put(parsed.data as never);applied+=1;
-    }
-    for(const row of ordered){
-      const key=`${row.entity_type}:${row.entity_id}`;
-      const versionKey=`nivne-sync-server-version-${key}`;
-      const current=(await this.db.meta.get(versionKey))?.value;
-      const known=typeof current==='number'&&Number.isSafeInteger(current)?current:0;
-      if(row.version>known){
-        await this.db.meta.put({key:versionKey,value:row.version});
-        await this.db.meta.put({key:`nivne-sync-server-content-${key}`,value:{payload:row.payload,deletedAt:row.deleted_at}});
-      }
+      await this.db.table(tableName).put(parsed.data as never);await this.db.meta.put({key:versionKey,value:row.version});await this.db.meta.put({key:seenKey,value:{payload:row.payload,deletedAt:row.deleted_at}});applied+=1;
     }
     await this.db.meta.put({key:'nivne-sync-local-conflicts-v1',value:conflictList});
     let cursor='';
@@ -1420,24 +1442,27 @@ export class FormRepository {
     return {applied,conflicts,cursor};
   }
 
-  async resolveSyncConflict(key:string,resolution:'local'|'remote',accountId:string):Promise<void>{
+  async resolveSyncConflict(key:string,resolution:'local'|'remote',accountId:string,remoteVersionSelection?:number):Promise<void>{
     if(!/^[0-9a-fA-F-]{36}$/.test(accountId))throw new RepositoryError('invalid-account','Sync account identity is invalid');
     const readConflict=async()=>{
       const rows=((await this.db.meta.get('nivne-sync-local-conflicts-v1'))?.value??[]) as Array<Record<string,unknown>>;
-      const conflict=rows.find((row)=>row.key===key&&row.resolvedAt===undefined);
+      const candidates=rows.filter((row)=>row.key===key&&row.resolvedAt===undefined);
+      const conflict=remoteVersionSelection===undefined?candidates[0]:candidates.find((row)=>row.remoteVersion===remoteVersionSelection);
       if(!conflict)throw new RepositoryError('conflict-not-found','Synchronization conflict not found or already resolved');
+      if(candidates.length>1&&remoteVersionSelection===undefined)throw new RepositoryError('conflict-version-required','Multiple remote versions exist; exact conflict selection is required');
+      if(candidates.some((row)=>typeof row.remoteVersion==='number'&&row.remoteVersion>Number(conflict.remoteVersion)))throw new RepositoryError('conflict-superseded','A newer remote conflict exists; reconfirm the exact version before resolving');
       const entityType=String(conflict.entityType),entityId=String(conflict.entityId),remoteVersion=Number(conflict.remoteVersion);
       if(!entityType||!entityId||key!==`${entityType}:${entityId}`||!Number.isSafeInteger(remoteVersion)||remoteVersion<0)throw new RepositoryError('invalid-conflict','Stored synchronization conflict is malformed');
       return{rows,conflict,entityType,entityId,remoteVersion};
     };
     if(resolution==='local'){
       await inTransaction(this.db,[this.db.outbox,this.db.meta],async()=>{
-        const {rows,entityType,entityId,remoteVersion}=await readConflict();
+        const {rows,conflict,entityType,entityId,remoteVersion}=await readConflict();
         const pending=(await this.db.outbox.toArray()).filter((row)=>row.sentAt===null&&row.entityType===entityType&&row.entityId===entityId).sort((a,b)=>a.localSequence-b.localSequence);
         const latest=pending[0];
         if(!latest)throw new RepositoryError('local-operation-missing','No pending local operation remains for the selected conflict');
         await this.db.outbox.put({...latest,baseVersion:remoteVersion});
-        await this.db.meta.put({key:'nivne-sync-local-conflicts-v1',value:rows.map((row)=>row.key===key?{...row,resolvedAt:this.now(),resolution:'local-rebased'}:row)});
+        await this.db.meta.put({key:'nivne-sync-local-conflicts-v1',value:rows.map((row)=>row===conflict?{...row,resolvedAt:this.now(),resolution:'local-rebased'}:row)});
       });
       return;
     }
@@ -1446,7 +1471,7 @@ export class FormRepository {
       const {rows,conflict,entityType,entityId,remoteVersion}=await readConflict();
       for(const row of (await this.db.outbox.toArray()).filter((item)=>item.sentAt===null&&item.entityType===entityType&&item.entityId===entityId))await this.db.outbox.delete(row.mutationId);
       await this.applyPulledRowsInTransaction([{entity_type:entityType,entity_id:entityId,version:remoteVersion,schema_version:1,payload:conflict.remotePayload,deleted_at:typeof conflict.deletedAt==='string'?conflict.deletedAt:null,change_sequence:typeof conflict.changeSequence==='number'&&Number.isSafeInteger(conflict.changeSequence)?conflict.changeSequence:0}],accountId,{advanceCursor:false,forceApply:true});
-      await this.db.meta.put({key:'nivne-sync-local-conflicts-v1',value:rows.map((row)=>row.key===key?{...row,resolvedAt:this.now(),resolution:'remote-accepted'}:row)});
+      await this.db.meta.put({key:'nivne-sync-local-conflicts-v1',value:rows.map((row)=>row===conflict?{...row,resolvedAt:this.now(),resolution:'remote-accepted'}:row)});
     });
     this.foodSearchIndex=null;this.allFoodsCache=null;
   }

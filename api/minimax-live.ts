@@ -127,6 +127,7 @@ export default async function handler(request:Request):Promise<Response>{
  if(typeof body.text!=='string'||!body.text.trim()||body.text.length>2000)return json({error:'bounded_text_required'},400);
  const image=mode==='vision'&&typeof body.imageDataUrl==='string'&&body.imageDataUrl.length<=MAX_IMAGE_CHARS?decodeImageDataUrl(body.imageDataUrl):null;
  if(mode==='vision'&&!image)return json({error:'bounded_image_required'},400);
+ if(mode==='vision'&&process.env.NIVNE_ENABLE_MINIMAX_VISION!=='true')return json({error:'vision_capability_disabled',message:'Vision provider capability is disabled by server policy until bounded full image decode validation is verified.'},503);
  const key=process.env.MINIMAX_API_KEY,base=process.env.MINIMAX_API_BASE_URL;
  if(!key||!base)return json({error:'provider_not_configured',message:'MiniMax server credentials are not configured; local deterministic parsing remains available.'},503);
  const auth=await requireVerifiedOwner(request);
