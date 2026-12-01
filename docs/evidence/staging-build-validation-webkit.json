@@ -1,0 +1,74 @@
+{
+  "environment": "webkit; upgrade/rollback between two distinct production builds; service worker enabled; synthetic only",
+  "buildA": "/home/ubuntu/repos/form//.tmp/staging-build-a",
+  "buildB": "/home/ubuntu/repos/form//apps/web/dist",
+  "checks": {
+    "twoDistinctBuildFingerprints": {
+      "status": "PASS",
+      "nameA": "form-shell-build-e2ca96c19d5a",
+      "nameB": "form-shell-build-b738ffedb9b3"
+    },
+    "initialBuildServiceWorkerAndSyntheticState": {
+      "status": "PASS",
+      "kcal": 297,
+      "protein": 55.800000000000004,
+      "cache": "form-shell-build-e2ca96c19d5a"
+    },
+    "genuineOfflineNavigationRestoresExistingUserState": {
+      "status": "PASS",
+      "body": 751,
+      "text": "דלג לתוכן\nNIVNE.\nלא מחובר — נשמר מקומית\n\n+\n\nאין חיבור כרגע. ניתן להמשיך לרשום; הנתונים נשארים במכשיר.\n02 / FUEL\n\nיומן התזונה\nכל ארוחה היא חלק מהדרך. רישום מדויק, פשוט ומהיר.\n‹\nתאריך נבחר›\nסיכום היום\n\nיום חלקי\nקלוריות\n297.0 / — קל׳\n\nחלבון\n55.8 / — ג׳\n\nפחמימות\n0.0 / — ג׳\n\nשומן\n6.5 / — ג׳\n\n+ הוספת אוכל\nאישור השלמת היום\nארוחות\n\nחזה עוף מבושל\ncatalog · 297 קל׳ · חלבון 55.8 ג׳ · פחמימות 0.0 ג׳ · שומן 6.5 ג׳\nכמות\nארוחה\n297 קל׳\nשמירה\nמחיקה\nמזונות אחרונים\n\n\nחזה עוף מבושל\n165 קל׳/100ג׳\nארוחות שמורות\n\nאפשר לשמור ארוחה מרשומות היום לאחר הוספת מזון.\nשם ארוחה שמורה\nשמירת ארוחה\nשמירת מתכון מהיום\n\nשם מתכון\nמשקל מוכן סופי בגרם\nמשקל התשואה קובע חלוקת ערכים למנה; אין הנחת איבוד בבישול אם לא מוזן משקל סופי בפועל.\nשמירת מתכון\nהיום\nתזונה\nאימונים\nלייב\nהתקדמות\nעוד\n",
+      "native": {
+        "profiles": 1,
+        "entries": 1
+      },
+      "href": "http://localhost:4619/nutrition/2026-11-25"
+    },
+    "backupRestoreRoundTripInInitialBuild": {
+      "status": "PASS",
+      "rows": 1,
+      "kcal": 297
+    },
+    "upgradeToDistinctBuildPreservesExistingUserState": {
+      "status": "PASS",
+      "keys": [
+        "form-shell-build-b738ffedb9b3"
+      ],
+      "rows": 1,
+      "kcal": 297,
+      "expected": "form-shell-build-b738ffedb9b3"
+    },
+    "staticArtifactExternalApisAbsentIncludingOpenFoodFacts": {
+      "status": "PASS",
+      "lookup": 404,
+      "mini": 404,
+      "lookupText": "{\"error\":\"api_not_available_in_static_preview\"}"
+    },
+    "testUtilitiesExcludedFromArtifactAndServiceWorkerCache": {
+      "status": "PASS",
+      "testUtilsCached": false,
+      "keys": [
+        "form-shell-build-b738ffedb9b3"
+      ]
+    },
+    "rollbackToPriorDistinctBuildPreservesExistingUserState": {
+      "status": "PASS",
+      "keys": [
+        "form-shell-build-e2ca96c19d5a"
+      ],
+      "rows": 1,
+      "kcal": 297,
+      "expected": "form-shell-build-e2ca96c19d5a"
+    },
+    "securityHeadersPreserved": {
+      "status": "PASS",
+      "permissions": "camera=(self), microphone=(), geolocation=(), payment=(), usb=()",
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    }
+  },
+  "summary": {
+    "total": 9,
+    "passed": 9,
+    "failed": 0
+  }
+}

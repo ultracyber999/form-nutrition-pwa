@@ -10,6 +10,7 @@ export default async function handler(request:Request):Promise<Response>{
  if(url.searchParams.get('consent')!=='true')return json({error:'explicit_consent_required'},403);
  if(limited(request.headers.get('x-forwarded-for')??'unknown'))return json({error:'rate_limited'},429);
  if(!validGtin(gtin))return json({error:'invalid_gtin'},400);
+ if(process.env.NIVNE_ENABLE_OPEN_FOOD_FACTS!=='true')return json({error:'external_food_lookup_disabled',message:'Open Food Facts lookup is disabled by server policy for this isolated staging artifact.'},503);
  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),8000);
  try{
   const response=await fetch(`https://world.openfoodfacts.org/api/v2/product/${gtin}.json`,{signal:controller.signal,headers:{accept:'application/json','user-agent':'FORM-private-nutrition-app/0.1 contact-config-required'}});

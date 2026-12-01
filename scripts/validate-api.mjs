@@ -92,13 +92,16 @@ check('minimaxReturnsOnlyValidatedMealCandidates',response.status===200&&Array.i
 
 globalThis.fetch=originalFetch;
 
+response=await food(new Request('https://local.test/api/food-lookup?gtin=7290000000008&consent=true'));
+check('openFoodFactsDefaultsToDisabledWithoutProviderKey',response.status===503&&(await response.json()).error==='external_food_lookup_disabled',{status:response.status});
+process.env.NIVNE_ENABLE_OPEN_FOOD_FACTS='true';
 response=await food(new Request('https://local.test/api/food-lookup?gtin=7290000000000&consent=true'));
 check('foodLookupRejectsBadGtinCheckDigit',response.status===400,{status:response.status});
 globalThis.fetch=async()=>new Response(JSON.stringify({status:1,product:{product_name:'Synthetic Product',brands:'Fixture',code:'7290000000008',serving_quantity:30,nutriments:{'energy-kcal_100g':250,proteins_100g:12,carbohydrates_100g:20,fat_100g:8,fiber_100g:3}}}),{status:200});
 response=await food(new Request('https://local.test/api/food-lookup?gtin=7290000000008&consent=true'));
 const payload=await response.json();
 check('foodLookupNormalizesCandidateWithProvenance',response.status===200&&payload.candidate.nutrientsPer100g.carbG===20&&payload.candidate.requiresConfirmation===true&&payload.candidate.provenance.source==='open-food-facts',{status:response.status,provenance:payload.candidate?.provenance?.source});
-globalThis.fetch=originalFetch;
+globalThis.fetch=originalFetch;delete process.env.NIVNE_ENABLE_OPEN_FOOD_FACTS;
 
 
 const sync=(await import('../.tmp/api-validation/sync.mjs')).default;

@@ -44,6 +44,7 @@ export async function session():Promise<StoredSession|null>{
      if(!current(row,gen))return null;
      storeSession(next);return next;
     }catch{return null;}
+    finally{if(refreshIdentity===id)refreshPromise=null;}
    })();
   }
   return refreshPromise;

@@ -1,0 +1,19 @@
+{
+  "sha256": "454b9e08c43c739df28d275f477819b2ba0fbb792d2324b792478733c825ab70",
+  "files": [
+    "assets/index-BYasShrw.css",
+    "assets/index-BcHNedxC.js",
+    "assets/legacyMigration-5GQNqK6p.js",
+    "icons/icon-192.png",
+    "icons/icon-512.png",
+    "icons/icon.svg",
+    "index.html",
+    "manifest.webmanifest",
+    "sw.js"
+  ],
+  "containsApiDirectory": false,
+  "containsTestUtils": false,
+  "containsSourceMaps": false,
+  "buildFingerprint": "form-shell-build-b738ffedb9b3",
+  "pass": true
+}

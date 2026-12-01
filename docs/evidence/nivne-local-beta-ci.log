@@ -1,0 +1,196 @@
+$ pnpm lint && pnpm typecheck && pnpm test && pnpm build
+$ eslint .
+
+/home/ubuntu/repos/form/scripts/validate-sw.mjs
+  1:1  warning  Unused eslint-disable directive (no problems were reported from 'no-undef')
+
+✖ 1 problem (0 errors, 1 warning)
+  0 errors and 1 warning potentially fixable with the `--fix` option.
+
+$ pnpm -r --if-present typecheck && tsc --noEmit -p api/tsconfig.json
+packages/design typecheck$ tsc --noEmit
+packages/contracts typecheck$ tsc --noEmit
+packages/design typecheck: Done
+packages/contracts typecheck: Done
+packages/test-data typecheck$ tsc --noEmit
+packages/test-data typecheck: Done
+packages/domain typecheck$ tsc --noEmit
+packages/domain typecheck: Done
+packages/data typecheck$ tsc --noEmit
+packages/data typecheck: Done
+apps/web typecheck$ tsc --noEmit
+apps/web typecheck: Done
+$ pnpm -r --if-present test && node scripts/validate-api.mjs && node scripts/validate-food-catalog-etl.mjs
+Scope: 6 of 7 workspace projects
+packages/design test$ vitest run
+packages/contracts test$ vitest run
+packages/design test: 
+packages/design test:  RUN  v3.2.4 /home/ubuntu/repos/form/packages/design
+packages/design test: 
+packages/contracts test: 
+packages/contracts test:  RUN  v3.2.4 /home/ubuntu/repos/form/packages/contracts
+packages/contracts test: 
+packages/design test:  ✓ src/index.test.ts (3 tests) 3ms
+packages/design test: 
+packages/design test:  Test Files  1 passed (1)
+packages/design test:       Tests  3 passed (3)
+packages/design test:    Start at  00:56:16
+packages/design test:    Duration  463ms (transform 75ms, setup 0ms, collect 59ms, tests 3ms, environment 0ms, prepare 134ms)
+packages/design test: 
+packages/design test: Done
+packages/contracts test:  ✓ src/index.test.ts (4 tests) 11ms
+packages/contracts test: 
+packages/contracts test:  Test Files  1 passed (1)
+packages/contracts test:       Tests  4 passed (4)
+packages/contracts test:    Start at  00:56:16
+packages/contracts test:    Duration  556ms (transform 82ms, setup 0ms, collect 158ms, tests 11ms, environment 0ms, prepare 69ms)
+packages/contracts test: 
+packages/contracts test: Done
+packages/test-data test$ vitest run
+packages/test-data test: 
+packages/test-data test:  RUN  v3.2.4 /home/ubuntu/repos/form/packages/test-data
+packages/test-data test: 
+packages/test-data test:  ✓ src/index.test.ts (3 tests) 3ms
+packages/test-data test: 
+packages/test-data test:  Test Files  1 passed (1)
+packages/test-data test:       Tests  3 passed (3)
+packages/test-data test:    Start at  00:56:17
+packages/test-data test:    Duration  320ms (transform 54ms, setup 0ms, collect 46ms, tests 3ms, environment 0ms, prepare 70ms)
+packages/test-data test: 
+packages/test-data test: Done
+packages/domain test$ vitest run --coverage
+packages/domain test: 
+packages/domain test:  RUN  v3.2.4 /home/ubuntu/repos/form/packages/domain
+packages/domain test:       Coverage enabled with v8
+packages/domain test: 
+packages/domain test:  ✓ src/trainingIntelligence.test.ts (5 tests) 18ms
+packages/domain test:  ✓ src/dates.test.ts (5 tests) 21ms
+packages/domain test:  ✓ src/hardening.test.ts (6 tests) 31ms
+packages/domain test:  ✓ src/coach.test.ts (14 tests) 43ms
+packages/domain test:  ✓ src/liveProvider.test.ts (5 tests) 30ms
+packages/domain test:  ✓ src/canonicalTraining.test.ts (22 tests) 140ms
+packages/domain test:  ✓ src/performance.test.ts (7 tests) 19ms
+packages/domain test:  ✓ src/nutrition.test.ts (7 tests) 12ms
+packages/domain test:  ✓ src/progression.test.ts (8 tests) 26ms
+packages/domain test:  ✓ src/golden.test.ts (19 tests) 6ms
+packages/domain test:  ✓ src/foodIntegration.test.ts (3 tests) 6ms
+packages/domain test:  ✓ src/sync.test.ts (6 tests) 26ms
+packages/domain test:  ✓ src/history.test.ts (2 tests) 11ms
+packages/domain test:  ✓ src/workouts.test.ts (6 tests) 7ms
+packages/domain test:  ✓ src/exerciseLibrary.test.ts (2 tests) 3ms
+packages/domain test: 
+packages/domain test:  Test Files  15 passed (15)
+packages/domain test:       Tests  117 passed (117)
+packages/domain test:    Start at  00:56:18
+packages/domain test:    Duration  1.30s (transform 837ms, setup 0ms, collect 1.91s, tests 399ms, environment 4ms, prepare 1.55s)
+packages/domain test: 
+packages/domain test:  % Coverage report from v8
+packages/domain test: -------------------|---------|----------|---------|---------|-------------------
+packages/domain test: File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
+packages/domain test: -------------------|---------|----------|---------|---------|-------------------
+packages/domain test: All files          |   91.59 |    85.93 |   95.79 |   91.59 |                   
+packages/domain test:  analytics.ts      |     100 |    94.54 |     100 |     100 | 22-23,43          
+packages/domain test:  ...calTraining.ts |   79.88 |    81.08 |   89.28 |   79.88 | ...15-216,374-375 
+packages/domain test:  coach.ts          |   98.19 |    93.33 |   83.33 |   98.19 | 235-237           
+packages/domain test:  dates.ts          |     100 |    95.65 |     100 |     100 | 30                
+packages/domain test:  ...ciseLibrary.ts |     100 |      100 |     100 |     100 |                   
+packages/domain test:  ...Integration.ts |     100 |    72.72 |     100 |     100 | 4,8,10            
+packages/domain test:  history.ts        |   97.43 |     75.6 |     100 |   97.43 | 36                
+packages/domain test:  index.ts          |       0 |        0 |       0 |       0 | 1-24              
+packages/domain test:  liveProvider.ts   |     100 |    77.41 |     100 |     100 | 25-27,37,42,45    
+packages/domain test:  nutrition.ts      |     100 |    90.42 |     100 |     100 | ...,40-43,144,159 
+packages/domain test:  performance.ts    |     100 |    81.13 |     100 |     100 | ...33-44,55,64,73 
+packages/domain test:  plan.ts           |   96.42 |     91.3 |     100 |   96.42 | 19                
+packages/domain test:  progression.ts    |   88.88 |    90.16 |     100 |   88.88 | 47-48,60-61,72-73 
+packages/domain test:  sync.ts           |   90.62 |    81.81 |     100 |   90.62 | 36-38             
+packages/domain test:  ...ntelligence.ts |     100 |    77.55 |     100 |     100 | ...39,65,68,75,79 
+packages/domain test:  workouts.ts       |     100 |    96.36 |     100 |     100 | 48,58             
+packages/domain test: -------------------|---------|----------|---------|---------|-------------------
+packages/domain test: Done
+packages/data test$ vitest run
+packages/data test: 
+packages/data test:  RUN  v3.2.4 /home/ubuntu/repos/form/packages/data
+packages/data test: 
+packages/data test:  ↓ src/catalog-benchmark.test.ts (2 tests | 2 skipped)
+packages/data test:  ✓ src/history.test.ts (1 test) 63ms
+packages/data test: stderr | src/canonicalWorkouts.test.ts > canonical workout repository > enforces expected revision atomically and survives reopen
+packages/data test: Another connection wants to delete database 'canonical-revision-a'. Closing db now to resume the delete request.
+packages/data test: 
+packages/data test:  ✓ src/workouts.test.ts (1 test) 115ms
+packages/data test:  ✓ src/canonicalWorkouts.test.ts (10 tests) 192ms
+packages/data test: stdout | src/performance.test.ts > realistic local-scale performance smoke > loads and analyzes approximately 10k food entries within local performance budget
+packages/data test: PERF_SCALE entries=9855 bulkWriteMs=345.6 readMs=126.7 analyticsMs=1.3 exportMs=166.9 exportEntries=9855
+packages/data test: 
+packages/data test:  ✓ src/performance.test.ts (1 test) 655ms
+packages/data test:    ✓ realistic local-scale performance smoke > loads and analyzes approximately 10k food entries within local performance budget  654ms
+packages/data test:  ✓ src/repository.test.ts (32 tests) 721ms
+packages/data test: 
+packages/data test:  Test Files  5 passed | 1 skipped (6)
+packages/data test:       Tests  45 passed | 2 skipped (47)
+packages/data test:    Start at  00:56:20
+packages/data test:    Duration  1.46s (transform 566ms, setup 0ms, collect 2.33s, tests 1.75s, environment 1ms, prepare 416ms)
+packages/data test: 
+packages/data test: Done
+apps/web test$ vitest run
+apps/web test: 
+apps/web test:  RUN  v3.2.4 /home/ubuntu/repos/form/apps/web
+apps/web test: 
+apps/web test:  ✓ src/dailyFocus.test.ts (14 tests) 6ms
+apps/web test:  ✓ src/lib/auth-client.test.ts (4 tests) 29ms
+apps/web test:  ✓ src/nutritionConversation.test.ts (4 tests) 6ms
+apps/web test:  ✓ src/trendGeometry.test.ts (1 test) 11ms
+apps/web test:  ✓ src/utils.test.ts (3 tests) 18ms
+apps/web test:  ✓ src/lib/sync-client.test.ts (5 tests) 103ms
+apps/web test: 
+apps/web test:  Test Files  6 passed (6)
+apps/web test:       Tests  31 passed (31)
+apps/web test:    Start at  00:56:22
+apps/web test:    Duration  934ms (transform 669ms, setup 0ms, collect 1.55s, tests 173ms, environment 1ms, prepare 740ms)
+apps/web test: 
+apps/web test: Done
+{"total":34,"passed":34,"failed":0}
+{"total":8,"passed":8,"failed":0}
+$ pnpm -r --if-present build
+packages/contracts build$ tsc --noEmit
+packages/design build$ tsc --noEmit
+packages/design build: Done
+packages/contracts build: Done
+packages/test-data build$ tsc --noEmit
+packages/test-data build: Done
+packages/domain build$ tsc --noEmit
+packages/domain build: Done
+packages/data build$ tsc --noEmit
+packages/data build: Done
+apps/web build$ tsc --noEmit && vite build && node ../../scripts/finalize-sw.mjs
+apps/web build: vite v7.2.7 building client environment for production...
+apps/web build: transforming...
+apps/web build: ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js (400:0): A comment
+apps/web build: 
+apps/web build: "// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
+apps/web build: 
+apps/web build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+apps/web build: ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js (74:0): A comment
+apps/web build: 
+apps/web build: "/** Anchors a pattern source. The interpolation lives here rather than at the call site because
+apps/web build:  * esbuild will not drop a `@__PURE__` call whose own argument interpolates a variable, but it
+apps/web build:  * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
+apps/web build: 
+apps/web build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+apps/web build: ✓ 191 modules transformed.
+apps/web build: rendering chunks...
+apps/web build: [plugin vite:reporter] 
+apps/web build: (!) /home/ubuntu/repos/form/packages/domain/src/index.ts is dynamically imported by /home/ubuntu/repos/form/packages/data/src/repository.ts but also statically imported by /home/ubuntu/repos/form/apps/web/src/components/AppShell.tsx, /home/ubuntu/repos/form/apps/web/src/components/StrengthCompare.tsx, /home/ubuntu/repos/form/apps/web/src/components/common.tsx, /home/ubuntu/repos/form/apps/web/src/context.tsx, /home/ubuntu/repos/form/apps/web/src/screens/CheckIn.tsx, /home/ubuntu/repos/form/apps/web/src/screens/Coach.tsx, /home/ubuntu/repos/form/apps/web/src/screens/History.tsx, /home/ubuntu/repos/form/apps/web/src/screens/Live.tsx, /home/ubuntu/repos/form/apps/web/src/screens/Nutrition.tsx, /home/ubuntu/repos/form/apps/web/src/screens/Onboarding.tsx, /home/ubuntu/repos/form/apps/web/src/screens/Progress.tsx, /home/ubuntu/repos/form/apps/web/src/screens/Settings.tsx, /home/ubuntu/repos/form/apps/web/src/screens/Today.tsx, /home/ubuntu/repos/form/apps/web/src/screens/Training.tsx, /home/ubuntu/repos/form/apps/web/src/trendGeometry.ts, /home/ubuntu/repos/form/apps/web/src/utils.ts, /home/ubuntu/repos/form/packages/data/src/id.ts, /home/ubuntu/repos/form/packages/data/src/legacyMigration.ts, /home/ubuntu/repos/form/packages/data/src/repository.ts, dynamic import will not move module into another chunk.
+apps/web build: 
+apps/web build: computing gzip size...
+apps/web build: dist/index.html                            1.24 kB │ gzip:   0.63 kB
+apps/web build: dist/assets/index-BYasShrw.css            41.06 kB │ gzip:   9.03 kB
+apps/web build: dist/assets/legacyMigration-5GQNqK6p.js    4.73 kB │ gzip:   2.07 kB │ map:    14.13 kB
+apps/web build: dist/assets/index-BcHNedxC.js            764.04 kB │ gzip: 227.28 kB │ map: 3,235.56 kB
+apps/web build: 
+apps/web build: (!) Some chunks are larger than 700 kB after minification. Consider:
+apps/web build: - Using dynamic import() to code-split the application
+apps/web build: - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+apps/web build: - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+apps/web build: ✓ built in 3.79s
+apps/web build: service-worker-cache=form-shell-build-b738ffedb9b3
+apps/web build: Done

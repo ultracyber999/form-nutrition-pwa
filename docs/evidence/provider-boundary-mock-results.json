@@ -150,6 +150,13 @@
       }
     },
     {
+      "name": "openFoodFactsDefaultsToDisabledWithoutProviderKey",
+      "status": "PASS",
+      "details": {
+        "status": 503
+      }
+    },
+    {
       "name": "foodLookupRejectsBadGtinCheckDigit",
       "status": "PASS",
       "details": {

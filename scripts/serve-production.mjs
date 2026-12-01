@@ -36,6 +36,11 @@ export function createProductionServer(distDir = dist) {
       }
       return;
     }
+    if (pathname === '/test-utils.js' && process.env.FORM_TEST_UTILS) {
+      res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' });
+      fs.createReadStream(process.env.FORM_TEST_UTILS).pipe(res);
+      return;
+    }
     let file = path.join(distDir, pathname === '/' ? 'index.html' : pathname);
     if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
       if ((req.method === 'GET' || req.method === 'HEAD') && !path.extname(pathname)) file = path.join(distDir, 'index.html');
