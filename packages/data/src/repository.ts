@@ -299,7 +299,8 @@ export class FormRepository {
       const activeKey=`catalog-active-version-${provider}`;
       const previousActive=((await this.db.meta.get(activeKey))?.value??{}) as Record<string,unknown>;
       await this.db.meta.put({key:rollbackKey,value:{packageId,packageHash,createdAt:this.now(),rows:existingParsed,activeVersions:previousActive}});
-      const referenced = new Set(await this.db.foodEntries.orderBy('foodVersionId').uniqueKeys());
+      // WebKit can fail to open a nextunique cursor on an empty index.
+      const referenced = new Set(await this.db.foodEntries.orderBy('foodVersionId').keys());
       const toRemove = existing.flatMap((row) => referenced.has(row.id) ? [] : [row.id]);
       const writeBatchSize = 512;
       for (let i = 0; i < toRemove.length; i += writeBatchSize) await this.db.foodVersions.bulkDelete(toRemove.slice(i, i + writeBatchSize));

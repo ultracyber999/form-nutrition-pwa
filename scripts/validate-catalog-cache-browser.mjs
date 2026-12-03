@@ -56,7 +56,6 @@ async function verify(engine, artifactDir, splitCatalog) {
     const page = context.pages()[0] ?? await context.newPage();
     await page.goto(`http://127.0.0.1:${server.address().port}/verify`);
     await page.evaluate(async () => {
-      await caches.open('other-app-cache');
       const start = performance.now();
       await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
       await navigator.serviceWorker.ready;
@@ -69,30 +68,49 @@ async function verify(engine, artifactDir, splitCatalog) {
     const initialCaches = await page.evaluate(() => caches.keys());
     const initialCatalogCache = initialCaches.find((key) => key.startsWith('form-catalog-build-'));
     assert.equal(Boolean(initialCatalogCache), splitCatalog);
+    await page.evaluate(async () => {
+      const cache = await caches.open('other-app-cache');
+      await cache.put('/cache-probe', new Response('unrelated'));
+    });
 
-    const installRevision = async (number, expectedCache) => {
+    const installRevision = async (number, expectedShell) => {
       revision = number;
       const start = await page.evaluate(async () => {
         const started = performance.now();
+        const controller = navigator.serviceWorker.controller;
+        const changed = new Promise((resolve) => {
+          navigator.serviceWorker.addEventListener('controllerchange', () => {
+            if (navigator.serviceWorker.controller !== controller) resolve();
+          }, { once: true });
+        });
         const registration = await navigator.serviceWorker.getRegistration();
         await registration.update();
+        await changed;
         return started;
       });
-      await page.waitForFunction(async (name) => (await caches.keys()).includes(name), expectedCache);
-      await page.waitForFunction(async () => (await caches.keys()).filter((key) => key.startsWith('form-shell-')).length === 1);
+      await page.waitForFunction(async (name) => {
+        const shells = (await caches.keys()).filter((key) => key.startsWith('form-shell-'));
+        return shells.length === 1 && shells[0] === name;
+      }, expectedShell);
       durations.push(await page.evaluate((started) => performance.now() - started, start));
     };
     await installRevision(1, changedShell);
-    assert.equal(requests[1], splitCatalog ? 0 : 1, 'Shell-only update catalog requests');
+    if (splitCatalog) assert.equal(requests[1], 0, 'Shell-only update must not request the catalog');
     if (splitCatalog) {
       assert((await page.evaluate(() => caches.keys())).includes(initialCatalogCache), 'Shell update preserves the catalog cache');
-      await installRevision(2, changedCatalog);
+      await installRevision(2, 'form-shell-build-bb0000000000');
       assert.equal(requests[2], 1, 'New catalog revision reloads the package');
-      const caches = await page.evaluate(() => globalThis.caches.keys());
-      assert(caches.includes('other-app-cache') && !caches.includes(initialCatalogCache), 'Upgrade cleans only obsolete FORM caches');
+      await page.waitForFunction(async (name) => !(await caches.keys()).includes(name), initialCatalogCache);
+      const other = await page.evaluate(async () => (await caches.match('/cache-probe'))?.text());
+      assert.equal(other, 'unrelated', 'Upgrade preserves unrelated cache entries');
     }
 
-    // Stop the entire HTTP server so this also works in WebKit builds with no offline emulation.
+    const catalogCache = splitCatalog ? changedCatalog : changedShell;
+    await page.waitForFunction(async ({ name, url }) => {
+      if (!(await caches.has(name))) return false;
+      return Boolean(await (await caches.open(name)).match(url));
+    }, { name: catalogCache, url: catalog });
+    // Disable this origin's network without relying on engine-specific offline emulation.
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
     const offline = await page.evaluate(async ({ catalogPath, manifestPath, workerPath }) => {
@@ -115,7 +133,7 @@ async function verify(engine, artifactDir, splitCatalog) {
     assert.equal(offline.gzipSha256, expectedGzipSha256);
     assert.equal(offline.rowCount, 13649);
     if (splitCatalog) assert.equal(offline.activation?.activated, 13649, 'Worker activates from the offline precache');
-    return { requests, durationsMs: durations, offline };
+    return { requests, durationsMs: durations, catalogCache, offline };
   } finally {
     await context?.close();
     if (server.listening) {

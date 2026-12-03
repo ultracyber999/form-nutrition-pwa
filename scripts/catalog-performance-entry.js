@@ -61,7 +61,7 @@ async function measure(operation) {
 const approxBytes = (text) => new Blob([text]).size;
 
 async function storage() {
-  const estimate = await navigator.storage.estimate();
+  const estimate = await navigator.storage?.estimate?.() ?? {};
   return { originBytes: estimate.usage ?? null, indexedDbBytes: estimate.usageDetails?.indexedDB ?? null };
 }
 
@@ -150,17 +150,24 @@ function compactCandidate(bundle, packageRowIds) {
 
 globalThis.runCatalogPerformance = async ({ size, workerUrl, rounds, repeatActivation }) => {
   const phases = {};
+  const phase = async (name, operation) => {
+    try {
+      phases[name] = await measure(operation);
+    } catch (error) {
+      throw new Error(`${name}: ${error.message}`, { cause: error });
+    }
+  };
   let jsonl;
   const before = await storage();
   async function loadFixture() {
     let compressed;
-    phases.load = await measure(async () => {
+    await phase('load', async () => {
       const response = await fetch(assetPath, { cache: 'no-store' });
       if (!response.ok) throw new Error(`Catalog fetch failed: ${response.status}`);
       compressed = await response.arrayBuffer();
       return { bytes: compressed.byteLength };
     });
-    phases.decode = await measure(async () => {
+    await phase('decode', async () => {
       jsonl = await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
       return jsonl.length;
     });
@@ -168,14 +175,14 @@ globalThis.runCatalogPerformance = async ({ size, workerUrl, rounds, repeatActiv
   if (size === 13649) {
     if (!workerUrl) await loadFixture();
   } else {
-    phases.generate = await measure(() => { jsonl = generatedJsonl(size); return jsonl.length; });
+    await phase('generate', () => { jsonl = generatedJsonl(size); return jsonl.length; });
   }
   const actualId = size === 13649 ? packageId : `performance-${size}`;
-  phases.activation = await measure(() => workerUrl ? runWorker(workerUrl) : repo.activateCatalogPackage(jsonl, actualId));
+  await phase('activation', () => workerUrl ? runWorker(workerUrl) : repo.activateCatalogPackage(jsonl, actualId));
   if (phases.activation.value.activated !== size || phases.activation.value.quarantined !== 0) throw new Error('Unexpected activation result');
   const afterActivation = await storage();
   const afterRepeat = repeatActivation ? await (async () => {
-    phases.reactivation = await measure(() => workerUrl ? runWorker(workerUrl) : repo.activateCatalogPackage(jsonl, actualId));
+    await phase('reactivation', () => workerUrl ? runWorker(workerUrl) : repo.activateCatalogPackage(jsonl, actualId));
     if (phases.reactivation.value.activated !== size || await repo.db.foodVersions.count() !== size) throw new Error('Unexpected reactivation result');
     return storage();
   })() : null;
@@ -183,7 +190,7 @@ globalThis.runCatalogPerformance = async ({ size, workerUrl, rounds, repeatActiv
     ? ['חומוס', 'chicken breast', 'rice', 'שמן זית', 'hummus', 'chikcen', 'xqzvnohit']
     : ['חומוס', 'chicken breast', 'rice', 'שמן זית', `scalefixture${size - 1}`, 'chikcen', 'xqzvnohit'];
   const search = async (query) => ({ query, ids: (await repo.searchFoods(query)).map((food) => food.id) });
-  phases.coldSearch = await measure(() => search(queries[0]));
+  await phase('coldSearch', () => search(queries[0]));
   if (!phases.coldSearch.value.ids.length) throw new Error('Expected Hebrew search results');
   const warm = [];
   for (let round = 0; round < rounds; round++) {
@@ -191,32 +198,32 @@ globalThis.runCatalogPerformance = async ({ size, workerUrl, rounds, repeatActiv
   }
   const foods = await repo.listFoods();
   const seedFoods = foods.filter((food, index) => index % Math.floor(foods.length / 24) === 0).slice(0, 24);
-  phases.seedHistory = await measure(() => fillHistory(seedFoods));
+  await phase('seedHistory', () => fillHistory(seedFoods));
   const afterHistory = await storage();
 
   let bundle, full, compact;
-  phases.export = await measure(async () => {
+  await phase('export', async () => {
     bundle = await repo.exportBundle();
     return { foods: bundle.foodVersions.length, meals: bundle.foodEntries.length, workouts: bundle.workouts?.length,
       canonicalWorkouts: bundle.canonicalWorkouts?.sessions.length };
   });
   if (phases.export.value.meals !== phases.seedHistory.value.meals || phases.export.value.workouts !== phases.seedHistory.value.workouts ||
       phases.export.value.canonicalWorkouts !== phases.seedHistory.value.workouts) throw new Error('Unexpected export history counts');
-  phases.serialize = await measure(() => { full = JSON.stringify(bundle); return full.length; });
-  phases.preview = await measure(async () => {
+  await phase('serialize', () => { full = JSON.stringify(bundle); return full.length; });
+  await phase('preview', async () => {
     const { valid, bytes, errors } = await repo.previewImport(full);
     return { valid, bytes, errors };
   });
   full = undefined;
 
   // Isolated proposal: omit only fixture membership, keep every referenced snapshot.
-  phases.compactSerialize = await measure(() => {
+  await phase('compactSerialize', () => {
     const candidate = compactCandidate(bundle, new Set(foods.map((food) => food.id)));
     compact = JSON.stringify(candidate);
     return { foodVersions: candidate.foodVersions.length, bytes: approxBytes(compact) };
   });
   const restore = new FormRepository(new FormDatabase('catalog-performance-restore'));
-  phases.compactRestore = await measure(async () => {
+  await phase('compactRestore', async () => {
     const { counts } = await restore.importBundle(compact, 'replace-all');
     const entries = await restore.db.foodEntries.toArray();
     const prior = new Map(bundle.foodEntries.map((row) => [row.id, row]));
@@ -231,11 +238,11 @@ globalThis.runCatalogPerformance = async ({ size, workerUrl, rounds, repeatActiv
   if (workerUrl) await loadFixture();
   const packageBytes = approxBytes(jsonl);
   let parsed;
-  phases.parse = await measure(() => { parsed = jsonl.trimEnd().split('\n').map((line) => JSON.parse(line)); return parsed.length; });
-  phases.validate = await measure(() => parsed.reduce((n, row) => n + Number(foodVersionSchema.safeParse(row).success), 0));
+  await phase('parse', () => { parsed = jsonl.trimEnd().split('\n').map((line) => JSON.parse(line)); return parsed.length; });
+  await phase('validate', () => parsed.reduce((n, row) => n + Number(foodVersionSchema.safeParse(row).success), 0));
   parsed = undefined;
   if (phases.validate.value !== size) throw new Error('Diagnostic validation did not see all rows');
-  phases.buildIndex = await measure(() => new FoodSearchIndex(foods).barcodeCollisionCount());
+  await phase('buildIndex', () => new FoodSearchIndex(foods).barcodeCollisionCount());
   repo.db.close();
   restore.db.close();
   return { capabilities, packageBytes, phases, warm, storage: { before, afterActivation, afterRepeat, afterHistory } };
