@@ -11,6 +11,13 @@ import {FormRepository} from './repository';
 const catalogPath=path.resolve(__dirname,'../../../docs/evidence/real-food-catalog/usda-foundation-2026-10-29/normalized.jsonl');
 const rows=fs.readFileSync(catalogPath,'utf8').trim().split('\n').map(line=>JSON.parse(line) as unknown);
 
+
+let cachedJsonl:string|null=null;
+function jsonlStatic():string{
+ if(cachedJsonl===null)cachedJsonl=gunzipSync(fs.readFileSync(path.resolve(__dirname,'../../../apps/web/public/catalog/usda-fdc-core-2026-01.jsonl.gz'))).toString('utf8');
+ return cachedJsonl;
+}
+
 describe('real USDA Foundation catalog release gate',()=>{
  const foods=rows.map((row,index)=>{
   const parsed=foodVersionSchema.safeParse(row);
@@ -187,6 +194,41 @@ describe('real USDA Foundation catalog release gate',()=>{
    expect(await repo.verifiedActiveCatalogPackage('usda-fdc')).toMatchObject({status:'active',rowCount:13649});
   }finally{await repo.db.delete();}
  },40000);
+
+ it('recipe engine numerical regression against real USDA rows with independent calculation',async()=>{
+  const repo=new FormRepository(new FormDatabase('real-usda-recipe-regression'),()=>new Date('2026-01-02T10:00:00Z'));
+  try{
+   await repo.activateCatalogPackage(jsonlStatic(),'usda-fdc-core-2026-01');
+   const foods=await repo.listFoods();
+   const hummus=foods.find(row=>row.source.externalId==='321358'&&row.sourceVersion==='2026-10-29');
+   const chicken=foods.find(row=>/chicken, broiler or fryers, breast/i.test(row.name)&&row.preparationState==='cooked');
+   expect(hummus&&chicken).toBeTruthy();
+   const hummusEntry=await repo.addFoodEntry({localDate:'2026-01-02',mealType:'lunch',foodVersionId:hummus!.id,quantity:200,unit:'g'});
+   const chickenEntry=await repo.addFoodEntry({localDate:'2026-01-02',mealType:'lunch',foodVersionId:chicken!.id,quantity:150,unit:'g'});
+   const recipe=await repo.saveRecipeFromEntries({
+    name:'חומוס עם עוף',yieldG:320,servingCount:2,
+    ingredients:[
+     {entryId:hummusEntry.id,expectedVersion:1,quantityG:200,preparationState:hummus!.preparationState},
+     {entryId:chickenEntry.id,expectedVersion:1,quantityG:150,preparationState:chicken!.preparationState}
+    ]
+   });
+   // Independent calculation: totals are exact per-100g scaling of immutable source rows.
+   const expectedKcal100=(hummus!.nutrients.kcal!*2+chicken!.nutrients.kcal!*1.5);
+   const portion=await repo.addRecipePortionToDiary(recipe.id,'2026-01-02','dinner',{grams:80});
+   const factor=80/320;
+   expect(portion.nutrientSnapshot.kcal).toBeCloseTo(expectedKcal100*factor,6);
+   expect(portion.nutrientSnapshot.proteinG).toBeCloseTo((hummus!.nutrients.proteinG!*2+chicken!.nutrients.proteinG!*1.5)*factor,6);
+   expect(portion.nutrientSnapshot.fatG).toBeCloseTo((hummus!.nutrients.fatG!*2+chicken!.nutrients.fatG!*1.5)*factor,6);
+   // Serving-based portion: 1 of 2 servings is exactly half the total.
+   const servingPortion=await repo.addRecipePortionToDiary(recipe.id,'2026-01-02','dinner',{servings:1});
+   expect(servingPortion.nutrientSnapshot.kcal).toBeCloseTo(expectedKcal100/2,6);
+   // Editing the recipe creates a new immutable version; history never mutates.
+   const v2=await repo.saveRecipeFromEntries({name:'חומוס עם עוף מעודכן',yieldG:320,servingCount:2,previousVersionId:recipe.id});
+   expect(v2.revision?.number).toBe(2);
+   expect((await repo.db.foodEntries.get(portion.id))?.nutrientSnapshot).toEqual(portion.nutrientSnapshot);
+   expect((await repo.listRecipeVersions(recipe.id)).map(row=>row.id)).toEqual([v2.id,recipe.id]);
+  }finally{await repo.db.delete();}
+ },30000);
 
  it('imports, activates, searches and rolls back the real package in IndexedDB without losing references',async()=>{
   const repo=new FormRepository(new FormDatabase('real-usda-catalog-a'),()=>new Date('2026-01-02T10:00:00Z'));
