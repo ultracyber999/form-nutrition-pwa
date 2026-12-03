@@ -475,6 +475,21 @@ describe('catalog package activation quarantine and rollback',()=>{
   expect(visible.some((row)=>row.id===original.id)).toBe(false);
   expect(await repo.db.foodVersions.get(original.id)).toBeTruthy();
  });
+ it('verified reactivation of the same package is idempotent and does not rewrite rows or rollback snapshots',async()=>{
+  const repo=repository();
+  const row={...cookedChicken100g,id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',foodId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',source:{...cookedChicken100g.source,id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',provider:'synthetic',license:'synthetic-fixture',externalId:'repeatable'},sourceVersion:'v1'};
+  const jsonl=`${JSON.stringify(row)}\n`;
+  const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(jsonl)))].map((byte)=>byte.toString(16).padStart(2,'0')).join('');
+  const verification={normalizedSha256:hash,rowCount:1,provider:'synthetic',license:'synthetic-fixture',sourceVersions:['v1'],maxQuarantined:0};
+  await repo.activateCatalogPackage(jsonl,'pkg-repeat',verification);
+  const beforeRows=await repo.db.foodVersions.where('source.provider').equals('synthetic').toArray();
+  const beforeSnapshot=(await repo.db.meta.get('catalog-rollback-synthetic-v1'))?.value;
+  const repeated=await repo.activateCatalogPackage(jsonl,'pkg-repeat',verification);
+  expect(repeated).toMatchObject({activated:1,quarantined:0});
+  expect(await repo.db.foodVersions.where('source.provider').equals('synthetic').toArray()).toEqual(beforeRows);
+  expect((await repo.db.meta.get('catalog-rollback-synthetic-v1'))?.value).toEqual(beforeSnapshot);
+  expect((beforeSnapshot as {rows:unknown[]}).rows).toHaveLength(0);
+ });
  it('trusted catalog verification enforces exact hash row count releases license and catastrophic-loss gates before activation',async()=>{
   const repo=repository();
   const row={...cookedChicken100g,id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',foodId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',source:{...cookedChicken100g.source,id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',provider:'synthetic',license:'synthetic-fixture',externalId:'verified'},sourceVersion:'v1',nutrients:{...cookedChicken100g.nutrients,proteinG:null}};

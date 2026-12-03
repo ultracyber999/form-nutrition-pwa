@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import nutrientRegistryJson from './nutrient-registry.json';
+
+export const nutrientRegistry = nutrientRegistryJson;
+export type NutrientRegistry = typeof nutrientRegistry;
 
 export const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
   const date = new Date(`${value}T00:00:00Z`);
@@ -124,7 +128,7 @@ export type FoodVersion = z.infer<typeof foodVersionSchema>;
 export const entryBasisSchema = z.enum(['mass-grams', 'serving-count', 'consumed-total']);
 export const confidenceSchema = z.enum(['verified-label', 'provider', 'generic-estimate', 'manual-estimate']);
 
-export const micronutrientKeySchema = z.enum(['calcium', 'iron', 'magnesium', 'potassium', 'sodium', 'vitaminC', 'vitaminB12']);
+export const micronutrientKeySchema = z.enum(['calcium', 'iron', 'magnesium', 'potassium', 'sodium', 'zinc', 'vitaminD', 'vitaminC', 'vitaminB12']);
 export type MicronutrientKey = z.infer<typeof micronutrientKeySchema>;
 
 export const micronutrientSnapshotSchema = z.object({

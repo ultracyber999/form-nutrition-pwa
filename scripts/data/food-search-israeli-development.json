@@ -1,0 +1,293 @@
+{
+  "description": "Curated Israeli daily-food development corpus; realistic bilingual queries.",
+  "groups": [
+    {
+      "id": "hummus-israeli",
+      "acceptable": [
+        "^hummus"
+      ],
+      "forbidden": [
+        "flavored|sandwich|salad"
+      ],
+      "status": "resolved",
+      "preparation": null,
+      "queries": [
+        {
+          "en": "hummus",
+          "he": "חומוס"
+        },
+        {
+          "en": "hummus spread",
+          "he": "ממרח חומוס"
+        },
+        {
+          "en": "100 g hummus",
+          "he": "100 גרם חומוס"
+        }
+      ]
+    },
+    {
+      "id": "whole-pita",
+      "acceptable": [
+        "^bread, pita, whole"
+      ],
+      "forbidden": [
+        "chips|white"
+      ],
+      "status": "resolved",
+      "preparation": null,
+      "queries": [
+        {
+          "en": "whole wheat pita",
+          "he": "פיתה מלאה"
+        },
+        {
+          "en": "whole grain pita",
+          "he": "פיתה מקמח מלא"
+        },
+        {
+          "en": "80 g whole wheat pita",
+          "he": "80 גרם פיתה מלאה"
+        }
+      ]
+    },
+    {
+      "id": "chickpeas-cooked",
+      "acceptable": [
+        "^chickpeas.*cooked"
+      ],
+      "forbidden": [
+        "flour|pasta|salad|puffed"
+      ],
+      "status": "resolved",
+      "preparation": "cooked",
+      "queries": [
+        {
+          "en": "cooked chickpeas",
+          "he": "גרגרי חומוס מבושלים"
+        },
+        {
+          "en": "boiled chickpeas",
+          "he": "חומוס גרגרי מבושל"
+        },
+        {
+          "en": "150 g cooked chickpeas",
+          "he": "150 גרם גרגרי חומוס מבושלים"
+        }
+      ]
+    },
+    {
+      "id": "lentils-cooked",
+      "acceptable": [
+        "^lentils.*cooked"
+      ],
+      "forbidden": [
+        "soup|flour|pasta|sprouted"
+      ],
+      "status": "resolved",
+      "preparation": "cooked",
+      "queries": [
+        {
+          "en": "cooked lentils",
+          "he": "עדשים מבושלות"
+        },
+        {
+          "en": "cooked red lentils",
+          "he": "עדשים כתומות מבושלות"
+        },
+        {
+          "en": "180 g cooked lentils",
+          "he": "180 גרם עדשים מבושלות"
+        }
+      ]
+    },
+    {
+      "id": "quinoa-cooked",
+      "acceptable": [
+        "^quinoa, cooked"
+      ],
+      "forbidden": [
+        "flour|salad|pasta|cereal"
+      ],
+      "status": "resolved",
+      "preparation": "cooked",
+      "queries": [
+        {
+          "en": "cooked quinoa",
+          "he": "קינואה מבושלת"
+        },
+        {
+          "en": "quinoa after cooking",
+          "he": "קינואה אחרי בישול"
+        },
+        {
+          "en": "150 g cooked quinoa",
+          "he": "150 גרם קינואה מבושלת"
+        }
+      ]
+    },
+    {
+      "id": "boiled-egg",
+      "acceptable": [
+        "^egg, whole, (?:cooked, hard-boiled|boiled or poached)"
+      ],
+      "forbidden": [
+        "omelet|salad|fried|scrambled"
+      ],
+      "status": "resolved",
+      "preparation": "boiled",
+      "queries": [
+        {
+          "en": "hard boiled egg",
+          "he": "ביצה קשה"
+        },
+        {
+          "en": "egg boiled hard",
+          "he": "ביצה מבושלת קשה"
+        },
+        {
+          "en": "2 hard boiled eggs",
+          "he": "2 ביצים קשות"
+        }
+      ]
+    },
+    {
+      "id": "chicken-breast-cooked-israeli",
+      "acceptable": [
+        "chicken.*breast.*(?:cooked|rotisserie|sauteed|stewed|braised)"
+      ],
+      "forbidden": [
+        "breaded|tenders|nuggets|skin eaten|skin or coating|meat and skin"
+      ],
+      "status": "resolved",
+      "preparation": "cooked",
+      "queries": [
+        {
+          "en": "cooked chicken breast",
+          "he": "חזה עוף מבושל"
+        },
+        {
+          "en": "skinless cooked chicken breast",
+          "he": "חזה עוף בלי עור מבושל"
+        },
+        {
+          "en": "150 g cooked chicken breast",
+          "he": "150 גרם חזה עוף מבושל"
+        }
+      ]
+    },
+    {
+      "id": "salmon-raw-israeli",
+      "acceptable": [
+        "salmon.*raw"
+      ],
+      "forbidden": [
+        "cooked|smoked|canned|patty"
+      ],
+      "status": "resolved",
+      "preparation": "raw",
+      "queries": [
+        {
+          "en": "raw salmon",
+          "he": "סלמון נא"
+        },
+        {
+          "en": "120 g raw salmon",
+          "he": "120 גרם סלמון נא"
+        }
+      ]
+    },
+    {
+      "id": "avocado-israeli",
+      "acceptable": [
+        "^avocado"
+      ],
+      "forbidden": [
+        "oil|dip|spread|salad"
+      ],
+      "status": "resolved",
+      "preparation": "raw",
+      "queries": [
+        {
+          "en": "avocado",
+          "he": "אבוקדו"
+        },
+        {
+          "en": "half avocado",
+          "he": "חצי אבוקדו"
+        },
+        {
+          "en": "100 g avocado",
+          "he": "100 גרם אבוקדו"
+        }
+      ]
+    },
+    {
+      "id": "banana-israeli",
+      "acceptable": [
+        "^bananas?, raw|^banana"
+      ],
+      "forbidden": [
+        "chips|bread|pudding|dried|shake"
+      ],
+      "status": "resolved",
+      "preparation": "raw",
+      "queries": [
+        {
+          "en": "banana",
+          "he": "בננה"
+        },
+        {
+          "en": "fresh banana",
+          "he": "בננה טרייה"
+        },
+        {
+          "en": "120 g banana",
+          "he": "בננה 120 גרם"
+        }
+      ]
+    },
+    {
+      "id": "dates-israeli",
+      "acceptable": [
+        "^dates?(?:,|$)"
+      ],
+      "forbidden": [
+        "paste|syrup|bread|cookies|bar"
+      ],
+      "status": "resolved",
+      "preparation": null,
+      "queries": [
+        {
+          "en": "dates",
+          "he": "תמרים"
+        },
+        {
+          "en": "medjool date",
+          "he": "תמר מגהול"
+        },
+        {
+          "en": "3 dates",
+          "he": "3 תמרים"
+        }
+      ]
+    },
+    {
+      "id": "salmon-fresh-ambiguous",
+      "acceptable": [
+        "salmon.*raw"
+      ],
+      "forbidden": [
+        "cooked|smoked|canned|patty"
+      ],
+      "status": "ambiguous",
+      "preparation": null,
+      "queries": [
+        {
+          "en": "fresh salmon fillet",
+          "he": "פילה סלמון טרי"
+        }
+      ]
+    }
+  ]
+}

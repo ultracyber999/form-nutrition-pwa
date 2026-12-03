@@ -29,7 +29,7 @@ USDA/FDC data is used as the initial CC0-style unrestricted data foundation, wit
 
 ## Verified nutrient identity mapping
 
-The adapters use FDC nutrient IDs, not nutrient numbers:
+The adapters use FDC nutrient IDs, not nutrient numbers. The compact projection is governed by `packages/contracts/src/nutrient-registry.json`; analytics keys currently cover calcium, iron, magnesium, potassium, sodium, zinc, vitamin D, vitamin C and vitamin B12:
 
 | Nutrient | ID | Number |
 |---|---:|---:|
@@ -40,6 +40,10 @@ The adapters use FDC nutrient IDs, not nutrient numbers:
 | Fiber, total dietary | 1079 | 291 |
 | Atwater general energy | 2047 | 957 |
 | Atwater specific energy | 2048 | 958 |
+| Zinc | 1095 | 309 |
+| Vitamin D (D2 + D3) | 1114 | 328 |
+| Vitamin C, total ascorbic acid | 1162 | 401 |
+| Vitamin B-12 | 1178 | 418 |
 
 Energy selection is explicit: prefer traditional FDC energy 1008; fall back to Atwater specific 2048, then Atwater general 2047. Missing energy is never invented. Both Atwater values are preserved when present.
 
@@ -84,5 +88,5 @@ python3 scripts/validate_usda_core_quality.py
 ## Artifact policy
 
 - Full compressed adapter and normalized evidence artifacts live under `docs/evidence/real-food-catalog/`.
-- The browser-installable compact package is `apps/web/public/catalog/usda-fdc-core-2026-01.jsonl.gz`; it retains macro details plus selected micronutrient/provenance fields for runtime size control. Full evidence artifacts remain separate.
+- The browser-installable compact package is `apps/web/public/catalog/usda-fdc-core-2026-01.jsonl.gz`; it retains macro details plus registry-selected micronutrient/provenance fields for runtime size control. Full evidence artifacts remain separate.
 - Synthetic catalog rows remain fixtures/benchmarks only and are not represented as real source data.

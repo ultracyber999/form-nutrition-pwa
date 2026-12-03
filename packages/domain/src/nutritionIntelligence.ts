@@ -13,6 +13,8 @@ export const trackedMicronutrients = {
   magnesium: { id: 1090, unit: 'mg' },
   potassium: { id: 1092, unit: 'mg' },
   sodium: { id: 1093, unit: 'mg' },
+  zinc: { id: 1095, unit: 'mg' },
+  vitaminD: { id: 1114, unit: 'µg' },
   vitaminC: { id: 1162, unit: 'mg' },
   vitaminB12: { id: 1178, unit: 'µg' }
 } as const satisfies Record<MicronutrientKey, { id: number; unit: string }>;

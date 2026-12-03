@@ -1,0 +1,455 @@
+{
+  "description": "Held-out Israeli daily-food corpus containing independently reported failure cases and realistic variations.",
+  "groups": [
+    {
+      "id": "israeli-milk-3",
+      "acceptable": [
+        "^milk, whole"
+      ],
+      "forbidden": [
+        "chocolate|almond|soy|oat|rice|coconut"
+      ],
+      "status": "ambiguous",
+      "preparation": null,
+      "queries": [
+        {
+          "en": "milk 3%",
+          "he": "חלב 3%"
+        },
+        {
+          "en": "200 g milk 3%",
+          "he": "אכלתי 200 גרם חלב 3%"
+        },
+        {
+          "en": "whole milk 3 percent",
+          "he": "חלב שלושה אחוז"
+        }
+      ]
+    },
+    {
+      "id": "israeli-cottage-5",
+      "acceptable": [
+        "cottage cheese, full fat"
+      ],
+      "forbidden": [
+        "gelatin|fruit|vegetables"
+      ],
+      "status": "ambiguous",
+      "preparation": null,
+      "queries": [
+        {
+          "en": "cottage cheese 5%",
+          "he": "קוטג׳ 5%"
+        },
+        {
+          "en": "5% cottage cheese",
+          "he": "קוטג 5 אחוז"
+        },
+        {
+          "en": "250 g cottage cheese 5%",
+          "he": "250 גרם קוטג׳ 5%"
+        }
+      ]
+    },
+    {
+      "id": "israeli-yogurt-0",
+      "acceptable": [
+        "^yogurt(?:, greek)?, (?:nonfat milk, plain|plain, (?:nonfat|skim milk))"
+      ],
+      "forbidden": [
+        "chocolate|fruit|vanilla|parfait|dessert"
+      ],
+      "status": "resolved",
+      "preparation": null,
+      "queries": [
+        {
+          "en": "yogurt 0%",
+          "he": "יוגורט 0%"
+        },
+        {
+          "en": "nonfat plain yogurt",
+          "he": "יוגורט אפס אחוז"
+        },
+        {
+          "en": "150 g yogurt 0%",
+          "he": "150 גרם יוגורט 0%"
+        }
+      ]
+    },
+    {
+      "id": "israeli-yogurt-3",
+      "acceptable": [
+        "^yogurt(?:, greek)?, .*whole milk.*plain|^yogurt, plain, whole milk"
+      ],
+      "forbidden": [
+        "chocolate|fruit|vanilla|parfait|dessert"
+      ],
+      "status": "ambiguous",
+      "preparation": null,
+      "queries": [
+        {
+          "en": "yogurt 3%",
+          "he": "יוגורט 3%"
+        },
+        {
+          "en": "plain yogurt 3 percent",
+          "he": "יוגורט טבעי 3 אחוז"
+        },
+        {
+          "en": "200 g yogurt 3%",
+          "he": "200 גרם יוגורט 3%"
+        }
+      ]
+    },
+    {
+      "id": "tuna-in-water",
+      "acceptable": [
+        "tuna.*canned in water"
+      ],
+      "forbidden": [
+        "canned in oil|salad|sandwich"
+      ],
+      "status": "resolved",
+      "preparation": null,
+      "queries": [
+        {
+          "en": "tuna in water",
+          "he": "טונה במים"
+        },
+        {
+          "en": "canned tuna in water",
+          "he": "טונה שימורים במים"
+        },
+        {
+          "en": "120 g tuna in water",
+          "he": "120 גרם טונה במים"
+        }
+      ]
+    },
+    {
+      "id": "tuna-in-oil",
+      "acceptable": [
+        "tuna.*canned in oil"
+      ],
+      "forbidden": [
+        "canned in water|salad|sandwich"
+      ],
+      "status": "resolved",
+      "preparation": null,
+      "queries": [
+        {
+          "en": "tuna in oil",
+          "he": "טונה בשמן"
+        },
+        {
+          "en": "canned tuna in oil",
+          "he": "טונה שימורים בשמן"
+        },
+        {
+          "en": "100 g tuna in oil",
+          "he": "100 גרם טונה בשמן"
+        }
+      ]
+    },
+    {
+      "id": "white-cheese",
+      "acceptable": [
+        "cheese, (?:feta|ricotta|white|fresh|dry white|queso)|^cream cheese"
+      ],
+      "forbidden": [
+        "spread|frosting|dip|restaurant"
+      ],
+      "status": "ambiguous",
+      "preparation": null,
+      "queries": [
+        {
+          "en": "white cheese",
+          "he": "גבינה לבנה"
+        },
+        {
+          "en": "white cheese spread",
+          "he": "ממרח גבינה לבנה"
+        },
+        {
+          "en": "100 g white cheese",
+          "he": "100 גרם גבינה לבנה"
+        }
+      ]
+    },
+    {
+      "id": "yellow-cheese",
+      "acceptable": [
+        "cheese, (?:cheddar|swiss|gouda|edam)"
+      ],
+      "forbidden": [
+        "snack|cracker|pretzel|babyfood|spread"
+      ],
+      "status": "ambiguous",
+      "preparation": null,
+      "queries": [
+        {
+          "en": "yellow cheese",
+          "he": "גבינה צהובה"
+        },
+        {
+          "en": "slice of yellow cheese",
+          "he": "פרוסת גבינה צהובה"
+        },
+        {
+          "en": "30 g yellow cheese",
+          "he": "30 גרם גבינה צהובה"
+        }
+      ]
+    },
+    {
+      "id": "tahini",
+      "acceptable": [
+        "^(?:tahini|seeds, sesame butter, tahini|sesame butter)"
+      ],
+      "forbidden": [
+        "dressing|sauce|dip|cookie|halva"
+      ],
+      "status": "resolved",
+      "preparation": null,
+      "queries": [
+        {
+          "en": "tahini",
+          "he": "טחינה"
+        },
+        {
+          "en": "raw tahini",
+          "he": "טחינה גולמית"
+        },
+        {
+          "en": "30 g tahini",
+          "he": "30 גרם טחינה"
+        }
+      ]
+    },
+    {
+      "id": "pita",
+      "acceptable": [
+        "^bread, pita"
+      ],
+      "forbidden": [
+        "chips|crackers|fruit|pizza"
+      ],
+      "status": "resolved",
+      "preparation": null,
+      "queries": [
+        {
+          "en": "pita",
+          "he": "פיתה"
+        },
+        {
+          "en": "white pita",
+          "he": "פיתה לבנה"
+        },
+        {
+          "en": "80 g pita",
+          "he": "פיתה 80 גרם"
+        }
+      ]
+    },
+    {
+      "id": "tofu-plain",
+      "acceptable": [
+        "^tofu, (?:raw|firm|extra firm|hard|soft)"
+      ],
+      "forbidden": [
+        "fried|yogurt|mayonnaise"
+      ],
+      "status": "resolved",
+      "preparation": null,
+      "queries": [
+        {
+          "en": "tofu",
+          "he": "טופו"
+        },
+        {
+          "en": "plain tofu",
+          "he": "טופו טבעי"
+        },
+        {
+          "en": "150 g tofu",
+          "he": "150 גרם טופו"
+        }
+      ]
+    },
+    {
+      "id": "tomato-fresh",
+      "acceptable": [
+        "^tomato(?:es)?(?:, raw|, roma)?$"
+      ],
+      "forbidden": [
+        "juice|sauce|paste|canned|scalloped|pickled"
+      ],
+      "status": "ambiguous",
+      "preparation": "raw",
+      "queries": [
+        {
+          "en": "tomato",
+          "he": "עגבניה"
+        },
+        {
+          "en": "fresh tomato",
+          "he": "עגבניה טרייה"
+        },
+        {
+          "en": "2 tomatoes",
+          "he": "2 עגבניות"
+        }
+      ]
+    },
+    {
+      "id": "cucumber-fresh",
+      "acceptable": [
+        "^cucumber(?:, raw|, peeled, raw|, with peel, raw)?$"
+      ],
+      "forbidden": [
+        "pickles|salad|cooked|dressing"
+      ],
+      "status": "resolved",
+      "preparation": "raw",
+      "queries": [
+        {
+          "en": "cucumber",
+          "he": "מלפפון"
+        },
+        {
+          "en": "fresh cucumber",
+          "he": "מלפפון טרי"
+        },
+        {
+          "en": "120 g cucumber",
+          "he": "מלפפון 120 גרם"
+        }
+      ]
+    },
+    {
+      "id": "black-coffee",
+      "acceptable": [
+        "^coffee, (?:brewed|espresso|turkish|instant)"
+      ],
+      "forbidden": [
+        "creamer|substitute|cake|ice cream|sweetened"
+      ],
+      "status": "resolved",
+      "preparation": null,
+      "queries": [
+        {
+          "en": "black coffee",
+          "he": "קפה שחור"
+        },
+        {
+          "en": "cup of black coffee",
+          "he": "כוס קפה שחור"
+        },
+        {
+          "en": "black instant coffee",
+          "he": "קפה נמס שחור"
+        }
+      ]
+    },
+    {
+      "id": "rice-no-salt",
+      "acceptable": [
+        "^rice, white, long-grain, regular, unenriched, cooked without salt$"
+      ],
+      "forbidden": [
+        "with salt|fried|cereal"
+      ],
+      "status": "resolved",
+      "preparation": "cooked",
+      "queries": [
+        {
+          "en": "cooked rice without salt",
+          "he": "אורז מבושל ללא מלח"
+        },
+        {
+          "en": "white rice cooked no salt",
+          "he": "אורז לבן מבושל בלי מלח"
+        },
+        {
+          "en": "150 g cooked rice without salt",
+          "he": "150 גרם אורז מבושל ללא מלח"
+        }
+      ]
+    },
+    {
+      "id": "rice-no-oil",
+      "acceptable": [
+        "^rice, (?:white|brown), .*cooked(?:, no added fat)?"
+      ],
+      "forbidden": [
+        "fried|fat added|cereal"
+      ],
+      "status": "resolved",
+      "preparation": "cooked",
+      "queries": [
+        {
+          "en": "cooked rice without oil",
+          "he": "אורז מבושל בלי שמן"
+        },
+        {
+          "en": "white rice cooked with no oil",
+          "he": "אורז לבן מבושל ללא שמן"
+        },
+        {
+          "en": "180 g cooked rice without oil",
+          "he": "180 גרם אורז מבושל בלי שמן"
+        }
+      ]
+    },
+    {
+      "id": "dark-chocolate",
+      "acceptable": [
+        "^chocolate, dark, (?:45|60|70)"
+      ],
+      "forbidden": [
+        "coffee beans|with nuts|covered"
+      ],
+      "status": "resolved",
+      "preparation": null,
+      "queries": [
+        {
+          "en": "dark chocolate",
+          "he": "שוקולד מריר"
+        },
+        {
+          "en": "70 percent dark chocolate",
+          "he": "שוקולד מריר 70 אחוז"
+        },
+        {
+          "en": "20 g dark chocolate",
+          "he": "20 גרם שוקולד מריר"
+        }
+      ]
+    },
+    {
+      "id": "peanut-butter",
+      "acceptable": [
+        "^peanut butter(?:, creamy)?$"
+      ],
+      "forbidden": [
+        "cookie|candy|cereal|granola|jelly|snack|bar"
+      ],
+      "status": "resolved",
+      "preparation": null,
+      "queries": [
+        {
+          "en": "peanut butter",
+          "he": "חמאת בוטנים"
+        },
+        {
+          "en": "peanut butter spread",
+          "he": "ממרח חמאת בוטנים"
+        },
+        {
+          "en": "20 g peanut butter",
+          "he": "20 גרם חמאת בוטנים"
+        }
+      ]
+    }
+  ]
+}

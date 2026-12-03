@@ -8,7 +8,7 @@ const preparationAliases = {
   raw: 'raw uncooked unprepared נא נאה גולמי גולמית',
   cooked: 'cooked מבושל מבושלת מבושלים מבושלות',
   boiled: 'boiled מורתח מורתחת מורתחים מורתחות',
-  hardboiled: 'hardboiled קשה',
+  hardboiled: 'hardboiled קשה קשות קשים',
   softboiled: 'softboiled',
   baked: 'baked אפוי אפויה אפויים אפויות',
   fried: 'fried מטוגן מטוגנת מטוגנים מטוגנות',
@@ -96,7 +96,7 @@ const identities: IdentityRule[] = [
   },
   {
     key: 'chickpea',
-    aliases: 'chickpea|chickpeas|garbanzo|garbanzo beans|גרגירי חומוס|גרגרי חומוס',
+    aliases: 'chickpea|chickpeas|garbanzo|garbanzo beans|גרגירי חומוס|גרגרי חומוס|חומוס גרגרי',
     starts: /^chickpeas?\b|^garbanzo\b|^גרגי?רי חומוס(?: |$)/,
     exclude: /\b(puffed|flour|pasta|salad)\b/,
   },
@@ -235,9 +235,60 @@ const identities: IdentityRule[] = [
     starts: /^pasta\b|^פסטה(?: |$)/,
     exclude: /\b(salad|sauce|cheese|meat|vegetables|soup|filled|stuffed|chicken)\b/,
   },
+  {
+    key: 'tahini', aliases: 'tahini|sesame butter|sesame paste|טחינה|טחינה גולמית',
+    starts: /^tahini\b|^seeds sesame butter tahini\b|^sesame butter\b|^טחינה(?: |$)/,
+    exclude: /\b(dressing|sauce|dip|cookie|cookies|candy|halva)\b/,
+  },
+  {
+    key: 'pita', aliases: 'pita|פיתה|פיטה',
+    starts: /^bread pita\b|^pita\b|^פיתה(?: |$)/,
+    exclude: /\b(chips?|crackers?|fruit|sandwich|pizza|filling)\b/,
+  },
+  {
+    key: 'tofu', aliases: 'tofu|טופו',
+    starts: /^tofu\b|^טופו(?: |$)/,
+    exclude: /\b(yogurt|mayonnaise|sauce|dressing|sandwich|jerky)\b/,
+  },
+  {
+    key: 'tomato', aliases: 'tomato|tomatoes|עגבניה|עגבניות',
+    starts: /^tomato(?:es)?\b|^עגבניות?(?: |$)/,
+    exclude: /\b(juice|sauce|paste|puree|ketchup|canned|sun.?dried|soup|salad|stewed|scalloped|pickled|with green chilies|vegetable juice)\b/,
+    preparationSensitive: true,
+  },
+  {
+    key: 'cucumber', aliases: 'cucumber|cucumbers|מלפפון|מלפפונים',
+    starts: /^cucumbers?\b|^מלפפונים?(?: |$)/,
+    exclude: /\b(pickles?|salad|namasu|sandwich|cooked|dressing)\b/,
+  },
+  {
+    key: 'coffee', aliases: 'coffee|black coffee|קפה|קפה שחור',
+    starts: /^coffee\b|^קפה(?: |$)/,
+    exclude: /\b(creamer|substitute|cake|candies?|ice cream|liqueur|flavored|instant with|sweetened|dessert|shake|beans?)\b/,
+  },
+  {
+    key: 'dark-chocolate', aliases: 'dark chocolate|שוקולד מריר',
+    starts: /^chocolate dark\b|^dark chocolate\b|^candies.*dark chocolate\b|^שוקולד מריר(?: |$)/,
+    exclude: /\b(coffee beans|covered|with nuts|candy.*other|filled|bar with)\b/,
+  },
+  {
+    key: 'peanut-butter', aliases: 'peanut butter|חמאת בוטנים|ממרח בוטנים',
+    starts: /^peanut butter\b|^חמאת בוטנים(?: |$)/,
+    exclude: /\b(cookie|cookies|candy|candies|cereal|granola|bar|bars|snacks?|fudge|cups?|wafers?|filled|coating|pretzel|cracker|jelly)\b/,
+  },
+  {
+    key: 'white-cheese', aliases: 'white cheese|גבינה לבנה|גבינות לבנות',
+    starts: /^cheese (?:feta|ricotta|white|fresh|dry white|queso fresco|queso blanco)\b|^cream cheese\b|^גבינה לבנה(?: |$)/,
+    exclude: /\b(spread|frosting|dip|sauce|restaurant|dessert|with fruit)\b/,
+  },
+  {
+    key: 'yellow-cheese', aliases: 'yellow cheese|גבינה צהובה|גבינות צהובות',
+    starts: /^cheese (?:cheddar|swiss|gouda|edam|american cheddar)\b|^גבינה צהובה(?: |$)/,
+    exclude: /\b(snacks?|crackers?|pretzel|spread|imitation|babyfood|potatoes|pasteurized process)\b/,
+  },
 ];
 
-const fillers = new Set(['אכלתי', 'הוסף', 'ate', 'add', 'gram', 'grams', 'גרם', 'גר', 'g', 'of', 'the', 'a', 'an', 'של']);
+const fillers = new Set(['אכלתי', 'הוסף', 'ate', 'add', 'gram', 'grams', 'גרם', 'גר', 'g', 'of', 'the', 'a', 'an', 'של', 'in', 'cup', 'slice', 'piece', 'pieces', 'serving', 'servings', 'spread', 'half', 'fresh', 'fillet', 'טרי', 'טרייה', 'טריה', 'after', 'cooking', 'percent', 'כוס', 'פרוסת', 'פרוסה', 'חצי', 'ממרח', 'פילה', 'אחוז', 'אחרי', 'בישול', 'עם', 'ב']);
 const modifierAliases = new Map<string, string>(Object.entries({
   חזה: 'breast', חזות: 'breast', breasts: 'breast', ירך: 'thigh', ירכיים: 'thigh', thighs: 'thigh',
   כנפיים: 'wing', כנפי: 'wing', wings: 'wing', שוק: 'drumstick', drumsticks: 'drumstick',
@@ -251,6 +302,7 @@ const modifierAliases = new Map<string, string>(Object.entries({
   רזה: 'skim', nonfat: 'skim', lowfat: 'lowfat', ללא: 'without',
   skinless: 'skinless', skinned: 'skinless', chickpea: 'chickpeas',
   מקולף: 'peeled', מקולפת: 'peeled', מקולפים: 'peeled',
+  במים: 'water', בשמן: 'oil', שחור: 'black', מריר: 'dark', נטול: 'without', שימורים: 'canned', מקמח: 'wheat', נמס: 'instant', כתומות: 'red', כתום: 'red',
 }));
 const chickenCuts = ['breast', 'thigh', 'wing', 'drumstick'];
 const defineSeparators = /[^\p{L}\p{N}%]+/gu;
@@ -279,6 +331,7 @@ type Query = {
   terms: string[];
   preparation: PreparationMethod[];
   valid: boolean;
+  percentSpecified: boolean;
 };
 
 function indexedConcept(tokens: string[], start: number): [identity: string, length: number] | undefined {
@@ -293,15 +346,34 @@ function parseQuery(input: string): Query {
     .replace(/-?\d+(?:[.,]\d+)?\s*(?:grams?\b|g\b|גרם|גר[׳'])/giu, ' ')
     .replace(/לא\s+מבושל(?:ת|ים|ות)?(?=$|\s)|\bnot\s+cooked\b/giu, ' raw ')
     .replace(/(?:בלי|ללא)\s+עור(?=$|\s)/g, ' skinless ')
+    .replace(/(?:בלי|ללא)\s+שמן(?=$|\s)/g, ' plain ')
+    .replace(/\b(?:without|with no|no)\s+oil\b/gi, ' plain ')
+    .replace(/(?:בלי|ללא)\s+מלח(?=$|\s)/g, ' without salt ')
+    .replace(/\b(?:without|with no|no)\s+salt\b/gi, ' without salt ')
+    .replace(/\bafter cooking\b/gi, ' cooked ')
+    .replace(/(?:אחרי|לאחר)\s+בישול/g, ' מבושל ')
+    .replace(/(?:^|\s)(?:0|zero|אפס)\s+(?:percent|אחוז)(?=$|\s)/gi, ' nonfat ')
+    .replace(/(?:^|\s)(?:3|three|שלושה|שלוש)\s+(?:percent|אחוז)(?=$|\s)/gi, ' whole ')
+    .replace(/(?:^|\s)(?:5|five|חמישה|חמש)\s+(?:percent|אחוז)(?=$|\s)/gi, ' full ')
+    .replace(/(?:^|\s)(?:70|שבעים)\s+(?:percent|אחוז)(?=$|\s)/gi, ' ')
+    .replace(/^\s*\d+\s+(?!\S*(?:%|percent|אחוז))/i, ' ')
+    .replace(/(?<!\d)0%(?!\d)/g, ' nonfat ')
+    .replace(/(?<!\d)3%(?!\d)/g, ' whole ')
+    .replace(/(?<!\d)5%(?!\d)/g, ' full ')
     .replace(/\b(hard|soft)[\s-]+boiled\b/gi, '$1boiled'));
   const tokens = words(text);
   const terms: string[] = [];
   const preparation = new Set<PreparationMethod>();
   let identity: string | null = null;
   let valid = tokens.length <= 16 && input.length <= MAX_QUERY_LENGTH;
+  const percentSpecified = /(?:\d+(?:[.,]\d+)?\s*%|(?<!\d)(?:0|3|5|zero|three|five)\s+percent\b|(?<!\d)(?:0|3|5|אפס|שלושה|שלוש|חמישה|חמש)\s+אחוז)/i.test(input);
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
     if (!token || fillers.has(token)) continue;
+    if (identity === 'tuna' && token === 'oil') {
+      terms.push('oil');
+      continue;
+    }
     // Match longer bilingual food names before single words, e.g. תפוח אדמה and olive oil.
     const alias = indexedConcept(tokens, i);
     if (alias) {
@@ -320,7 +392,10 @@ function parseQuery(input: string): Query {
   if (identity === 'bread' && tokens.some(token => /^מלא(?:ה|ים|ות)?$/.test(token)) && !terms.includes('grain')) terms.push('wheat');
   if (identity === 'bread' && !terms.includes('whole') && terms.includes('wheat')) valid = false;
   if (identity === 'egg' && terms.includes('whole')) terms.splice(terms.indexOf('whole'), 1);
-  return { text, identity, terms: [...new Set(terms)], preparation: [...preparation], valid };
+  if (identity === 'coffee' && terms.includes('black')) terms.splice(terms.indexOf('black'), 1);
+  if ((identity === 'rice' || identity === 'tofu') && terms.includes('plain')) terms.splice(terms.indexOf('plain'), 1);
+  if (identity === 'lentil' && terms.includes('red')) terms.splice(terms.indexOf('red'), 1);
+  return { text, identity, terms: [...new Set(terms)], preparation: [...preparation], valid, percentSpecified };
 }
 
 export type FoodQueryAnalysis = { tokens: string[]; preparation: 'raw' | 'cooked' | null; hasPreparationEvidence: boolean };
@@ -393,7 +468,7 @@ function describeFood(food: FoodVersion): IndexedFood {
   if (identity === 'chicken' && preparation.includes('fried')) baseScore += 0.8;
   if (identity === 'rice' && /\b(?:glutinous|wild)\b/.test(name)) baseScore += 1;
   if (identity === 'rice' && /\bas ingredient\b/.test(name)) baseScore += 0.7;
-  if (['apple', 'banana', 'peach', 'fig', 'avocado', 'carrot', 'broccoli', 'onion', 'garlic'].includes(identity ?? '')) {
+  if (['apple', 'banana', 'peach', 'fig', 'avocado', 'carrot', 'broccoli', 'onion', 'garlic', 'salmon'].includes(identity ?? '')) {
     if (preparation.length && !preparation.includes('raw')) baseScore += 1;
   }
   if (identity === 'egg' && /\bwhole\b/.test(name)) baseScore -= 0.5;
@@ -401,6 +476,25 @@ function describeFood(food: FoodVersion): IndexedFood {
   if (identity === 'milk' && /\bwhole\b/.test(name)) baseScore -= 0.6;
   if (identity === 'milk' && /\blactose free\b/.test(name)) baseScore += 1;
   if (identity === 'hummus' && /\bcommercial\b/.test(name)) baseScore -= 0.15;
+  if (identity === 'milk' && /3 25% milkfat/.test(name)) baseScore -= 2.0;
+  if (identity === 'cottage-cheese' && /\bfull fat\b/.test(name)) baseScore -= 0.7;
+  if (identity === 'yogurt') {
+    if (/\bplain\b/.test(name)) baseScore -= 0.75;
+    if (/\b(?:chocolate|fruit|vanilla|strawberry|flavored|parfait)\b/.test(name)) baseScore += 2.4;
+    if (/\bgreek\b/.test(name)) baseScore += 0.2;
+  }
+  if (identity === 'tofu') {
+    if (/\bfried\b/.test(name)) baseScore += 2.2;
+    if (/\b(?:raw|regular|firm)\b/.test(name)) baseScore -= 0.35;
+  }
+  if (identity === 'coffee' && /\b(?:cappuccino|latte|cuban|macchiato|mocha)\b/.test(name)) baseScore += 2.5;
+  if (identity === 'dark-chocolate') {
+    if (/\bcacao solids\b/.test(name)) baseScore -= 0.6;
+    if (/^dark chocolate candy/.test(name)) baseScore += 0.8;
+  }
+  if (identity === 'salmon' && /\b(?:smoked|canned)\b/.test(name)) baseScore += 3;
+  if (identity === 'peanut-butter' && /^peanut butter(?:, creamy)?$/.test(name)) baseScore -= 0.5;
+  if (identity === 'tomato' && /\braw\b/.test(name)) baseScore -= 0.5;
   return {
     food, name, names, tokens, identity, preparation, baseScore,
     chickenCut: identity === 'chicken' ? chickenCuts.find(cut => tokens.has(cut)) ?? null : null,
@@ -565,9 +659,16 @@ export class FoodDiscoveryService {
     const best = rows[0];
     if (!best) return noMatch();
     const matchedPreparations = new Set(rows.map(({ row }) => row.preparation.includes('raw') ? 'raw' : row.preparation.includes('cooked') ? 'cooked' : 'unknown'));
-    const ambiguous = weak || truncated
+    const requestedPercent = raw.match(/(\d+(?:[.,]\d+)?)\s*%/)?.[1]?.replace(',', '.') ?? (intent.percentSpecified ? 'semantic' : undefined);
+    const percentExact = !requestedPercent || (requestedPercent === '0'
+      ? /\b(?:nonfat|non fat|fat free|skim)\b/.test(best.row.name)
+      : requestedPercent === 'semantic'
+        ? (/(?:^|\s)(?:0|zero|אפס)\s+(?:percent|אחוז)(?=$|\s)/i.test(raw) && /\b(?:nonfat|non fat|fat free|skim)\b/.test(best.row.name))
+        : best.row.name.includes(`${requestedPercent}%`));
+    const ambiguous = weak || truncated || !percentExact
       || (intent.identity === 'chicken' && !intent.terms.some(term => chickenCuts.includes(term)))
       || (!intent.preparation.length && !!ruleByKey.get(intent.identity ?? '')?.preparationSensitive && matchedPreparations.size > 1)
+      || ((intent.identity === 'white-cheese' || intent.identity === 'yellow-cheese') && intent.terms.length === 0)
       || (!intent.identity && (!best.row.names.has(intent.text)
         || rows.slice(1).some(({ row }) => row.names.has(intent.text))));
     return {

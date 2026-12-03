@@ -18,6 +18,10 @@ try{
  const page=await context.newPage();
  await page.goto(`http://localhost:${port}/settings`,{waitUntil:'domcontentloaded'});
  await page.addScriptTag({url:'/test-utils.js'});await page.waitForFunction(()=>window.formTest);
+ const crossTab=await context.newPage();
+ await crossTab.goto(`http://localhost:${port}/settings`,{waitUntil:'domcontentloaded'});
+ await crossTab.addScriptTag({url:'/test-utils.js'});await crossTab.waitForFunction(()=>window.formTest);
+ const crossTabBefore=await crossTab.evaluate(async()=>({primed:(await window.formTest.repo.listFoods()).length}));
  const first=await page.evaluate(async()=>{
   const repo=window.formTest.repo;await repo.clearLocalData();
   const compressed=await fetch('/catalog/usda-fdc-core-2026-01.jsonl.gz').then(r=>r.arrayBuffer());
@@ -31,6 +35,14 @@ try{
   return{activation,activationMs,rowCount:foods.length,manifestRows:manifest.rowCount,hummus:{name:hummus.name,macros:hummus.nutrients},entryId:entry.id};
  });
  check('runtimeImportActivatedExactRowsAndHummusMacros',first.activation.activated===first.manifestRows&&first.activation.quarantined===0&&first.rowCount===first.manifestRows&&Boolean(first.hummus)&&Math.round(first.hummus?.macros.kcal)===229&&Math.abs(first.hummus?.macros.proteinG-7.35)<0.01,first);
+ let crossTabAfter={count:-1,expected:first.manifestRows};
+ for(let attempt=0;attempt<20;attempt++){
+  const count=await crossTab.evaluate(async()=>(await window.formTest.repo.listFoods()).filter(row=>row.source.provider==='usda-fdc').length);
+  crossTabAfter={count,expected:first.manifestRows};
+  if(count===first.manifestRows)break;
+  await new Promise(resolve=>setTimeout(resolve,250));
+ }
+ check('crossTabCatalogCacheInvalidation',crossTabAfter.count===first.manifestRows,{primedBefore:crossTabBefore,crossTabAfter});
  const searches=await page.evaluate(async()=>{
   const rows=[];
   for(const query of ['חומוס','chicken breast','rice','שמן זית','hummus']){

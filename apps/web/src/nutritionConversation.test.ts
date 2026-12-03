@@ -74,6 +74,18 @@ describe('conversational nutrition parsing',()=>{
   ]);
  });
 
+ it('RC3 multi-item scenarios split Hebrew conjunctions and preserve fail-closed ambiguity',()=>{
+  const draft=parseConversationalMeal('אכלתי 150 גרם אורז מבושל עם 180 גרם חזה עוף מבושל ו-2 ביצים קשות',runtimeFoods);
+  expect(draft.items).toHaveLength(3);
+  expect(draft.items[0]).toMatchObject({quantityG:150,identityStatus:'resolved'});
+  expect(draft.items[1]?.quantityG).toBe(180);
+  expect(draft.items[2]?.quantityG).toBeNull();
+  expect(draft.items[0]?.food?.name.toLowerCase()).toContain('rice');
+  expect(getMealDraftCommitItems(draft)).toBeNull();
+  const english=parseConversationalMeal('150g cooked rice with 180g cooked chicken breast and 100g cucumber',runtimeFoods);
+  expect(english.items).toHaveLength(3);
+  expect(english.items[0]?.food?.name.toLowerCase()).toContain('rice');
+ });
  it('requires an explicit catalog selection for named suggestions from meal images',()=>{
   const draft=buildMealDraftFromNamedItems([{name:'cooked chicken breast',quantityG:120,sourceText:'cooked chicken breast'}],'lunch',[cookedChicken100g],true);
   expect(draft.items[0]).toMatchObject({identityStatus:'ambiguous',food:null,alternatives:[cookedChicken100g]});

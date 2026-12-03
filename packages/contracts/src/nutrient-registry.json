@@ -1,0 +1,11 @@
+{
+  "calcium": { "canonicalUnit": "mg", "usdaFdc": { "id": 1087, "number": "301", "name": "Calcium, Ca" }, "projection": true },
+  "iron": { "canonicalUnit": "mg", "usdaFdc": { "id": 1089, "number": "303", "name": "Iron, Fe" }, "projection": true },
+  "magnesium": { "canonicalUnit": "mg", "usdaFdc": { "id": 1090, "number": "304", "name": "Magnesium, Mg" }, "projection": true },
+  "potassium": { "canonicalUnit": "mg", "usdaFdc": { "id": 1092, "number": "306", "name": "Potassium, K" }, "projection": true },
+  "sodium": { "canonicalUnit": "mg", "usdaFdc": { "id": 1093, "number": "307", "name": "Sodium, Na" }, "projection": true },
+  "zinc": { "canonicalUnit": "mg", "usdaFdc": { "id": 1095, "number": "309", "name": "Zinc, Zn" }, "projection": true },
+  "vitaminD": { "canonicalUnit": "µg", "usdaFdc": { "id": 1114, "number": "328", "name": "Vitamin D (D2 + D3)" }, "projection": true },
+  "vitaminC": { "canonicalUnit": "mg", "usdaFdc": { "id": 1162, "number": "401", "name": "Vitamin C, total ascorbic acid" }, "projection": true },
+  "vitaminB12": { "canonicalUnit": "µg", "usdaFdc": { "id": 1178, "number": "418", "name": "Vitamin B-12" }, "projection": true }
+}

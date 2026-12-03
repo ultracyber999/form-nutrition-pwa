@@ -125,11 +125,17 @@ export class FormRepository {
   private foodSearchIndex:FoodSearchIndex|null=null;
   private allFoodsCache:FoodVersion[]|null=null;
   private catalogCacheEpoch = 0;
+  private readonly catalogChannel: BroadcastChannel | null;
 
   constructor(
     readonly db: FormDatabase = new FormDatabase(),
     private readonly clock: Clock = defaultClock
-  ) {}
+  ) {
+    this.catalogChannel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(`form-catalog-${db.name}`);
+    this.catalogChannel?.addEventListener('message', (event) => {
+      if ((event as MessageEvent<{type?:unknown}>).data?.type === 'catalog-invalidated') this.invalidateCatalogCache(false);
+    });
+  }
 
   setTimeZone(timezone: string): void {
     this.timezone = timezone;
@@ -153,7 +159,7 @@ export class FormRepository {
       }
       await this.db.meta.put({ key: 'catalog-seeded-v1', value: true });
     });
-    this.foodSearchIndex=null;this.allFoodsCache=null;
+    this.invalidateCatalogCache();
   }
 
   private async queueOutbox(operation: Omit<OutboxOperation, 'mutationId' | 'createdAt' | 'sentAt' | 'localSequence'>): Promise<void> {
@@ -250,10 +256,11 @@ export class FormRepository {
     return plan;
   }
 
-  invalidateCatalogCache(): void {
+  invalidateCatalogCache(broadcast = true): void {
     this.catalogCacheEpoch += 1;
     this.foodSearchIndex = null;
     this.allFoodsCache = null;
+    if (broadcast) this.catalogChannel?.postMessage({ type: 'catalog-invalidated' });
   }
 
   async listFoods(): Promise<FoodVersion[]> {
@@ -290,6 +297,17 @@ export class FormRepository {
   async activateCatalogPackage(jsonl:string,packageId:string,verification?:{normalizedSha256?:string;rowCount?:number;provider?:string;license?:string;sourceVersions?:string[];minMacroKnown?:Partial<Record<keyof NutrientProfile,number>>;maxQuarantined?:number}):Promise<{activated:number;quarantined:number;rollbackKey:string}> {
     if(!/^[\w.-]{1,80}$/.test(packageId))throw new RepositoryError('invalid-catalog-package','Catalog package id is invalid');
     if(jsonl.length>100_000_000)throw new RepositoryError('catalog-package-too-large','Catalog package exceeds the bounded import size');
+    const packageHash=await sha256Text(jsonl);
+    if (verification?.provider) {
+      const active = (await this.db.meta.get(`catalog-active-${verification.provider}`))?.value as Record<string,unknown>|undefined;
+      if (active?.status === 'active' && active.packageId === packageId && active.packageHash === packageHash
+        && (verification.rowCount === undefined || active.rowCount === verification.rowCount)) {
+        const storedRows = await this.db.foodVersions.where('source.provider').equals(verification.provider).count();
+        if (storedRows === verification.rowCount) {
+          return { activated: storedRows, quarantined: typeof active.quarantined === 'number' ? active.quarantined : 0, rollbackKey: `catalog-rollback-${verification.provider}-v1` };
+        }
+      }
+    }
     const rows=jsonl.split(/\n/).filter(Boolean).map((line,index)=>{
       try{return {index,row:JSON.parse(line) as unknown,error:null as string|null};}catch{return {index,row:null,error:'malformed_json'};}
     });
@@ -330,7 +348,6 @@ export class FormRepository {
     if(!['synthetic','usda-fdc','builtin-generic'].includes(provider))throw new RepositoryError('provider-not-catalog-managed','User-created, vision-derived or immutable legacy provider rows cannot be replaced by catalog activation');
     if(verification?.maxQuarantined!==undefined&&quarantine.length>verification.maxQuarantined)throw new RepositoryError('catalog-quarantine-threshold-exceeded','Catalog package exceeds the trusted quarantine threshold');
     const rollbackKey=`catalog-rollback-${provider}-v1`;
-    const packageHash=await sha256Text(jsonl);
     const semantic=(row:FoodVersion)=>stableStringify({name:row.name,brand:row.brand,aliases:row.aliases,preparationState:row.preparationState,basis:row.basis,nutrients:row.nutrients,servingGrams:row.servingGrams,micronutrients:row.micronutrients,gtin:row.gtin,qualityIssues:row.qualityIssues,householdServings:row.householdServings,sourcePublicationDate:row.sourcePublicationDate,sourceRelease:row.sourceRelease,category:row.category,localizedNames:row.localizedNames,energySelection:row.energySelection,projection:row.projection,source:row.source,sourceVersion:row.sourceVersion});
     await inTransaction(this.db,[this.db.foodVersions,this.db.foodEntries,this.db.mealTemplates,this.db.recipes,this.db.meta],async()=>{
       const existing = await this.db.foodVersions.where('source.provider').equals(provider).toArray();
@@ -359,7 +376,7 @@ export class FormRepository {
       await this.db.meta.put({key:`catalog-active-${provider}`,value:{packageId,packageHash,activatedAt:this.now(),rowCount:valid.length,quarantined:quarantine.length,nullNutrientCount,sourceVersions:[...new Set(valid.map((row)=>row.sourceVersion??null))].slice(0,20),status:'active'}});
       await this.db.meta.put({key:`catalog-quarantine-${provider}-${packageId}`,value:{packageId,createdAt:this.now(),rows:quarantine.slice(0,1000),total:quarantine.length}});
     });
-    this.foodSearchIndex=null;this.allFoodsCache=null;
+    this.invalidateCatalogCache();
     return {activated:valid.length,quarantined:quarantine.length,rollbackKey};
   }
 
@@ -386,7 +403,7 @@ export class FormRepository {
       restored=parsedRows.length;
       await this.db.meta.put({key:`catalog-active-${provider}`,value:{...(active??{}),status:'rolled-back',rolledBackAt:this.now(),restoredRows:restored,rollbackPackageId:rollback.packageId}});
     });
-    this.foodSearchIndex=null;this.allFoodsCache=null;
+    this.invalidateCatalogCache();
     return {restored};
   }
 
@@ -422,7 +439,7 @@ export class FormRepository {
       await this.db.foodVersions.add(food);
       await this.queueOutbox({ entityType: 'foodVersion', entityId: food.id, operation: 'create', baseVersion: 0, schemaVersion: 1, payloadJson: JSON.stringify(food) });
     });
-    this.foodSearchIndex=null;this.allFoodsCache=null;
+    this.invalidateCatalogCache();
     return food;
   }
 
@@ -1376,7 +1393,7 @@ export class FormRepository {
         }
       }
     });
-    this.foodSearchIndex=null;this.allFoodsCache=null;
+    this.invalidateCatalogCache();
     return { backup, counts: preview.counts };
   }
 
@@ -1614,7 +1631,7 @@ export class FormRepository {
       await this.applyPulledRowsInTransaction([{entity_type:entityType,entity_id:entityId,version:remoteVersion,schema_version:1,payload:conflict.remotePayload,deleted_at:typeof conflict.deletedAt==='string'?conflict.deletedAt:null,change_sequence:typeof conflict.changeSequence==='number'&&Number.isSafeInteger(conflict.changeSequence)?conflict.changeSequence:0}],accountId,{advanceCursor:false,forceApply:true});
       await this.db.meta.put({key:'nivne-sync-local-conflicts-v1',value:rows.map((row)=>row===conflict?{...row,resolvedAt:this.now(),resolution:'remote-accepted'}:row)});
     });
-    this.foodSearchIndex=null;this.allFoodsCache=null;
+    this.invalidateCatalogCache();
   }
 
   async applyPulledEntities(rows: Array<{entity_type:string;entity_id:string;version:number;schema_version:number;payload:unknown;deleted_at:string|null;change_sequence:number}>, accountId: string, binding?:{accountId:string;generation:string}): Promise<{applied:number;conflicts:number;cursor:string}> {
@@ -1625,7 +1642,7 @@ export class FormRepository {
     await inTransaction(this.db,[...tables,this.db.meta,this.db.outbox],async()=>{
       result=await this.applyPulledRowsInTransaction(ordered,accountId,{advanceCursor:true,binding});
     });
-    this.foodSearchIndex=null;this.allFoodsCache=null;
+    this.invalidateCatalogCache();
     return result;
   }
 
@@ -1634,7 +1651,7 @@ export class FormRepository {
     await inTransaction(this.db, tables, async () => {
       for (const table of tables) await table.clear();
     });
-    this.foodSearchIndex=null;this.allFoodsCache=null;
+    this.invalidateCatalogCache();
   }
 
   async tableCounts(): Promise<Record<string, number>> {

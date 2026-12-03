@@ -1,23 +1,23 @@
 {
   "clean": true,
   "forbidden": [],
-  "totalBytes": 4548142,
-  "totalGzipBytes": 3661374,
+  "totalBytes": 4710150,
+  "totalGzipBytes": 3814006,
   "largestAssets": [
     {
       "file": "catalog/usda-fdc-core-2026-01.jsonl.gz",
-      "bytes": 3282666,
-      "gzipBytes": 3281012
+      "bytes": 3431054,
+      "gzipBytes": 3429290
     },
     {
-      "file": "assets/index-DxfUvxJn.js",
-      "bytes": 612605,
-      "gzipBytes": 189455
+      "file": "assets/index-DU2AHdvf.js",
+      "bytes": 618577,
+      "gzipBytes": 191348
     },
     {
-      "file": "assets/bundled-catalog.worker-gerwY-Mn.js",
-      "bytes": 310403,
-      "gzipBytes": 92960
+      "file": "assets/bundled-catalog.worker-DeJs-uSn.js",
+      "bytes": 317155,
+      "gzipBytes": 95080
     },
     {
       "file": "assets/index-DkqPCF6W.css",
@@ -25,9 +25,9 @@
       "gzipBytes": 11533
     },
     {
-      "file": "assets/Nutrition-CGVHF5K-.js",
-      "bytes": 47593,
-      "gzipBytes": 14142
+      "file": "assets/Nutrition-BXoB1PYx.js",
+      "bytes": 47690,
+      "gzipBytes": 14189
     },
     {
       "file": "icons/icon-512.png",
@@ -35,32 +35,32 @@
       "gzipBytes": 1030
     },
     {
-      "file": "assets/Live-C-JJ2maF.js",
+      "file": "assets/Live-D1JyNEeT.js",
       "bytes": 31696,
-      "gzipBytes": 10204
+      "gzipBytes": 10205
     },
     {
-      "file": "assets/Training-B4l3l2wn.js",
+      "file": "assets/Training-XDJkSiu1.js",
       "bytes": 25214,
-      "gzipBytes": 7221
+      "gzipBytes": 7222
     },
     {
-      "file": "assets/Settings--ghRqupX.js",
+      "file": "assets/Settings-1DjOUVay.js",
       "bytes": 23334,
-      "gzipBytes": 7200
+      "gzipBytes": 7203
     },
     {
-      "file": "assets/Progress-BfDHCpZq.js",
+      "file": "assets/Progress-D-8u5thb.js",
       "bytes": 18924,
-      "gzipBytes": 6258
+      "gzipBytes": 6257
     },
     {
-      "file": "assets/Coach-skNk0hGC.js",
+      "file": "assets/Coach-C-WFZyWK.js",
       "bytes": 15163,
-      "gzipBytes": 5617
+      "gzipBytes": 5619
     },
     {
-      "file": "assets/Today-wJSYLoSs.js",
+      "file": "assets/Today-Liu7NgOw.js",
       "bytes": 14227,
       "gzipBytes": 4639
     }

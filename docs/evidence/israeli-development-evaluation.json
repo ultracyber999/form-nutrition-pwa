@@ -1,0 +1,68 @@
+{
+  "node": "v24.22.2",
+  "packageId": "usda-fdc-core-2026-01",
+  "corpus": "Curated Israeli daily-food development corpus; realistic bilingual queries.",
+  "corpusPath": "./data/food-search-israeli-development.json",
+  "catalogRows": 13649,
+  "counts": {
+    "all": {
+      "queries": 66,
+      "positive": 66,
+      "top1": 66,
+      "top5": 66,
+      "preparationQueries": 46,
+      "preparationCorrect": 46,
+      "ambiguityQueries": 2,
+      "ambiguityDetected": 2,
+      "falseAmbiguity": 0,
+      "statusCorrect": 66,
+      "negativeQueries": 0,
+      "negativeWithMatches": 0,
+      "falsePreselection": 0,
+      "forbiddenInTop5": 0,
+      "maxCandidates": 54
+    },
+    "en": {
+      "queries": 33,
+      "positive": 33,
+      "top1": 33,
+      "top5": 33,
+      "preparationQueries": 23,
+      "preparationCorrect": 23,
+      "ambiguityQueries": 1,
+      "ambiguityDetected": 1,
+      "falseAmbiguity": 0,
+      "statusCorrect": 33,
+      "negativeQueries": 0,
+      "negativeWithMatches": 0,
+      "falsePreselection": 0,
+      "forbiddenInTop5": 0,
+      "maxCandidates": 54
+    },
+    "he": {
+      "queries": 33,
+      "positive": 33,
+      "top1": 33,
+      "top5": 33,
+      "preparationQueries": 23,
+      "preparationCorrect": 23,
+      "ambiguityQueries": 1,
+      "ambiguityDetected": 1,
+      "falseAmbiguity": 0,
+      "statusCorrect": 33,
+      "negativeQueries": 0,
+      "negativeWithMatches": 0,
+      "falsePreselection": 0,
+      "forbiddenInTop5": 0,
+      "maxCandidates": 54
+    }
+  },
+  "indexMs": 207.093,
+  "warmMs": {
+    "p50": 0.0091,
+    "p95": 0.0304,
+    "p99": 0.0428,
+    "max": 0.0428
+  },
+  "failures": []
+}

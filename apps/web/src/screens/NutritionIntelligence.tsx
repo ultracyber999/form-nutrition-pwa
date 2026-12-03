@@ -15,7 +15,7 @@ const preparationLabels = {
 
 const micronutrientLabels = {
   calcium: 'סידן', iron: 'ברזל', magnesium: 'מגנזיום', potassium: 'אשלגן',
-  sodium: 'נתרן', vitaminC: 'ויטמין C', vitaminB12: 'ויטמין B12'
+  sodium: 'נתרן', zinc: 'אבץ', vitaminD: 'ויטמין D', vitaminC: 'ויטמין C', vitaminB12: 'ויטמין B12'
 } satisfies Record<MicronutrientKey, string>;
 const nutrientLabels = { kcal: 'קלוריות', proteinG: 'חלבון', carbG: 'פחמימות', fatG: 'שומן', fiberG: 'סיבים' };
 

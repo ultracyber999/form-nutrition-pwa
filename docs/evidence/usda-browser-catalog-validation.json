@@ -8,7 +8,7 @@
         "quarantined": 0,
         "rollbackKey": "catalog-rollback-usda-fdc-v1"
       },
-      "activationMs": 2042.9000000953674,
+      "activationMs": 2250.899999976158,
       "rowCount": 13649,
       "manifestRows": 13649,
       "hummus": {
@@ -21,36 +21,46 @@
           "fiberG": 5.4
         }
       },
-      "entryId": "2cafed5b-c43f-465b-9e41-5babd41e525c"
+      "entryId": "cd0c9715-5fa2-4a1e-9023-1ec652876380"
+    },
+    "crossTabCatalogCacheInvalidation": {
+      "status": "PASS",
+      "primedBefore": {
+        "primed": 32
+      },
+      "crossTabAfter": {
+        "count": 13649,
+        "expected": 13649
+      }
     },
     "hebrewAndEnglishSearchOperationalInBrowser": {
       "0": {
         "query": "חומוס",
-        "ms": 114.39999997615814,
+        "ms": 127.09999990463257,
         "count": 4,
         "first": "Hummus, commercial"
       },
       "1": {
         "query": "chicken breast",
-        "ms": 0.20000004768371582,
+        "ms": 0.6000000238418579,
         "count": 26,
         "first": "Chicken breast, rotisserie, skin not eaten"
       },
       "2": {
         "query": "rice",
-        "ms": 0,
+        "ms": 0.10000002384185791,
         "count": 30,
         "first": "Rice, black, unenriched, raw"
       },
       "3": {
         "query": "שמן זית",
-        "ms": 0.10000002384185791,
+        "ms": 0,
         "count": 4,
         "first": "Olive oil"
       },
       "4": {
         "query": "hummus",
-        "ms": 0,
+        "ms": 0.10000002384185791,
         "count": 4,
         "first": "Hummus, commercial"
       },
@@ -72,8 +82,8 @@
     }
   },
   "summary": {
-    "total": 4,
-    "passed": 4,
+    "total": 5,
+    "passed": 5,
     "failed": 0
   }
 }

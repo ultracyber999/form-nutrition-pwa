@@ -54,7 +54,8 @@ function unresolvedItems(items: MealDraftItem[]): string[] {
 export function parseConversationalMeal(text: string, foods: readonly FoodVersion[]): MealDraft {
   const cleaned = text.trim();
   const meal = mealType(cleaned);
-  const pieces = cleaned.split(/\n|\+|,| וגם | and also /i).map(part => part.trim()).filter(Boolean);
+  const conjunctionNormalized = cleaned.replace(/\s+ו-?(?=\S)/g, ' וגם ');
+  const pieces = conjunctionNormalized.split(/\n|\+|,| וגם | עם | and also | and | with /i).map(part => part.trim()).filter(Boolean);
   if (cleaned.length > 1000 || pieces.length > 12) {
     return { items: [], mealType: meal, unresolved: ['הטיוטה ארוכה מדי. אפשר לנתח עד 12 רכיבים ועד 1,000 תווים בכל פעם.'] };
   }

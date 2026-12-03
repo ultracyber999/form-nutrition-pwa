@@ -1,9 +1,9 @@
 {
   "packageId": "usda-fdc-core-2026-01",
   "rowCount": 13649,
-  "normalizedSha256": "e75076fb4fcf9ea6cbd83a5453423b686189b0dba957decfb075f4153b58b540",
-  "gzipSha256": "9a85c0dcca58812facacb7bbfde52304bc89044b1413da020d59de0e6cc07532",
-  "compressedBytes": 3282666,
+  "normalizedSha256": "11ef496432188135b8ad78c81bbea9461678bcbcd234c9acbe220761b7fcab8c",
+  "gzipSha256": "4799440f50996c07e0e95f243bd25a80f4ce39953ce1fe9300eea7caf2a54d7e",
+  "compressedBytes": 3431054,
   "provider": "usda-fdc",
   "license": "CC0-1.0",
   "sourceVersions": [
@@ -35,6 +35,6 @@
       "rows": 5432
     }
   },
-  "compactMicronutrientPolicy": "retains macro details plus selected sodium/potassium/calcium/iron/vitamin-D/magnesium/zinc/saturated-fat/sugar/Atwater details; full provenance artifacts are separate",
+  "compactMicronutrientPolicy": "retains macro details plus selected sodium/potassium/calcium/iron/vitamin-D/vitamin-C/vitamin-B12/magnesium/zinc/saturated-fat/sugar/Atwater details; full provenance artifacts are separate",
   "identityPolicy": "foodId is stable for provider plus external FDC ID across source releases; immutable compact row IDs are derived from complete projected semantic content and link to fullVersionId; raw external IDs are preserved without treating them as GTINs"
 }

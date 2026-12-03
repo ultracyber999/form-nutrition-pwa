@@ -1,0 +1,68 @@
+{
+  "node": "v24.22.2",
+  "packageId": "usda-fdc-core-2026-01",
+  "corpus": "Held-out Israeli daily-food corpus containing independently reported failure cases and realistic variations.",
+  "corpusPath": "./data/food-search-israeli-holdout.json",
+  "catalogRows": 13649,
+  "counts": {
+    "all": {
+      "queries": 108,
+      "positive": 108,
+      "top1": 108,
+      "top5": 108,
+      "preparationQueries": 24,
+      "preparationCorrect": 24,
+      "ambiguityQueries": 36,
+      "ambiguityDetected": 36,
+      "falseAmbiguity": 0,
+      "statusCorrect": 108,
+      "negativeQueries": 0,
+      "negativeWithMatches": 0,
+      "falsePreselection": 0,
+      "forbiddenInTop5": 0,
+      "maxCandidates": 54
+    },
+    "en": {
+      "queries": 54,
+      "positive": 54,
+      "top1": 54,
+      "top5": 54,
+      "preparationQueries": 12,
+      "preparationCorrect": 12,
+      "ambiguityQueries": 18,
+      "ambiguityDetected": 18,
+      "falseAmbiguity": 0,
+      "statusCorrect": 54,
+      "negativeQueries": 0,
+      "negativeWithMatches": 0,
+      "falsePreselection": 0,
+      "forbiddenInTop5": 0,
+      "maxCandidates": 54
+    },
+    "he": {
+      "queries": 54,
+      "positive": 54,
+      "top1": 54,
+      "top5": 54,
+      "preparationQueries": 12,
+      "preparationCorrect": 12,
+      "ambiguityQueries": 18,
+      "ambiguityDetected": 18,
+      "falseAmbiguity": 0,
+      "statusCorrect": 54,
+      "negativeQueries": 0,
+      "negativeWithMatches": 0,
+      "falsePreselection": 0,
+      "forbiddenInTop5": 0,
+      "maxCandidates": 54
+    }
+  },
+  "indexMs": 206.211,
+  "warmMs": {
+    "p50": 0.013,
+    "p95": 0.0359,
+    "p99": 0.0851,
+    "max": 0.1539
+  },
+  "failures": []
+}
