@@ -1,0 +1,27 @@
+Removing node_modules
+Removing apps/web/node_modules
+Removing packages/contracts/node_modules
+Removing packages/data/node_modules
+Removing packages/design/node_modules
+Removing packages/domain/node_modules
+Removing packages/test-data/node_modules
+? Verifying lockfile against supply-chain policies (375 entries)...
+Packages are hard linked from the content-addressable store to the virtual store.
+  Content-addressable store is at: /home/ubuntu/.local/share/pnpm/store/v11
+  Virtual store is at:             node_modules/.pnpm
+✓ Lockfile passes supply-chain policies (375 entries in 2.1s)
+Lockfile is up to date, resolution step is skipped
+Packages: +323
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Progress: resolved 323, reused 323, downloaded 0, added 323, done
+
+devDependencies:
++ @eslint/js 9.39.1
++ @types/node 24.10.1
++ eslint 9.39.1
++ eslint-plugin-react-hooks 7.0.1
++ prettier 3.7.4
++ typescript 5.9.3
++ typescript-eslint 8.48.1
+
+Done in 2.3s using pnpm v12.16.1

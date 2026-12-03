@@ -125,3 +125,100 @@ describe('assistant evidence and confirmation', () => {
     expect(commit).not.toHaveBeenCalled();
   });
 });
+
+
+describe('RC4 expanded assistant intelligence tools', () => {
+  const recipe = {
+    id: '11111111-1111-4111-8111-111111111111',
+    name: 'תבשיל עוף ואורז',
+    ingredients: [{
+      id: '22222222-2222-4222-8222-222222222222',
+      foodVersionId: chicken.id,
+      labelSnapshot: 'חזה עוף מבושל',
+      quantityG: 300,
+      nutrientSnapshotPer100g: chicken.nutrients,
+      sortOrder: 0
+    }],
+    yieldG: 450,
+    servingCount: 2,
+    revision: { recipeId: '33333333-3333-4333-8333-333333333333', number: 1, previousVersionId: null },
+    createdAt: '2026-01-01T10:00:00.000Z',
+    updatedAt: '2026-01-01T10:00:00.000Z',
+    deletedAt: null,
+    version: 1
+  };
+  function fullContext() {
+    return {
+      ...localContext(),
+      readRecipes: () => Promise.resolve([recipe]),
+      readEntriesRange: () => Promise.resolve([]),
+      readDiaryDays: () => Promise.resolve([]),
+      readNutritionPlan: () => Promise.resolve(null),
+      readCanonicalWorkouts: () => Promise.resolve([]),
+      readMeasurements: () => Promise.resolve([]),
+      readCheckins: () => Promise.resolve([])
+    } as unknown as Parameters<typeof askAssistant>[2];
+  }
+
+  it('recipe.lookup finds latest recipe versions without mutating history', async () => {
+    const result = await askAssistant('חפשו מתכון עוף', today, fullContext());
+    expect(result).toMatchObject({ kind: 'recipes' });
+    if (result.kind !== 'recipes') throw new Error('unexpected');
+    expect(result.recipes[0]?.name).toBe('תבשיל עוף ואורז');
+    expect(result.recipes[0]?.versionId).toBe(recipe.id);
+  });
+
+  it('recipe.calculatePortion uses exact yield fractions and never infers missing data', async () => {
+    const result = await runAssistantTool({ tool: 'recipe.calculatePortion', recipeVersionId: recipe.id, servings: 1 }, fullContext());
+    expect(result.kind).toBe('recipe-portion');
+    if (result.kind !== 'recipe-portion') throw new Error('unexpected');
+    // 300g chicken × per-100g nutrients, half the recipe (1 of 2 servings).
+    expect(result.portion.nutrientSnapshot.kcal).toBeCloseTo((chicken.nutrients.kcal ?? 0) * 3 * 0.5, 5);
+  });
+
+  it('rejects portion calculation for unknown recipe versions', async () => {
+    const result = await runAssistantTool({ tool: 'recipe.calculatePortion', recipeVersionId: '99999999-9999-4999-8999-999999999999', servings: 1 }, fullContext());
+    expect(result).toMatchObject({ kind: 'clarify', reason: 'no-match' });
+  });
+
+  it('missing context readers produce explicit missing-data instead of fabrication', async () => {
+    const context = localContext();
+    expect(await runAssistantTool({ tool: 'recipe.lookup', query: 'עוף' }, context)).toMatchObject({ kind: 'unavailable', reason: 'missing-data' });
+    expect(await runAssistantTool({ tool: 'training.getConsistency', days: 90 }, context)).toMatchObject({ kind: 'unavailable', reason: 'missing-data' });
+    expect(await runAssistantTool({ tool: 'body.getWeightTrend', days: 90, referenceDate: today }, context)).toMatchObject({ kind: 'unavailable', reason: 'missing-data' });
+    expect(await runAssistantTool({ tool: 'coach.weeklyReview', referenceDate: today }, context)).toMatchObject({ kind: 'weekly-review', nutrition: null, training: null, weight: null });
+  });
+
+  it('training tools validate inputs and report empty deterministic evidence', async () => {
+    const context = fullContext();
+    const prs = await runAssistantTool({ tool: 'training.getPersonalRecords', days: 90 }, context);
+    expect(prs).toMatchObject({ kind: 'personal-records', records: [] });
+    const consistency = await runAssistantTool({ tool: 'training.getConsistency', days: 90 }, context);
+    expect(consistency).toMatchObject({ kind: 'consistency', consistency: { completedSessions: 0, totalSessions: 0 } });
+    expect(await runAssistantTool({ tool: 'training.getPersonalRecords', days: 3 }, context)).toEqual({ kind: 'unavailable', reason: 'invalid-data' });
+  });
+
+  it('Hebrew natural-language routes reach the new tools', async () => {
+    const context = fullContext();
+    expect(await askAssistant('שיאים אישיים', today, context)).toMatchObject({ kind: 'personal-records' });
+    expect(await askAssistant('עקביות אימונים', today, context)).toMatchObject({ kind: 'consistency' });
+    expect(await askAssistant('מגמת משקל', today, context)).toMatchObject({ kind: 'weight-trend' });
+    expect(await askAssistant('תצפיות התאוששות', today, context)).toMatchObject({ kind: 'recovery' });
+    expect(await askAssistant('סיכום שבועי', today, context)).toMatchObject({ kind: 'weekly-review' });
+    expect(await askAssistant('מה נותר היום', today, context)).toMatchObject({ kind: 'nutrition-remaining' });
+  });
+
+  it('recovery observations require sufficient independent evidence days', async () => {
+    const sparse = {
+      ...fullContext(),
+      readCheckins: () => Promise.resolve([
+        { id: 'c1', localDate: '2026-01-01', steps: null, waterMl: null, sleepMinutes: 400, trainingStatus: 'rest', hunger1to5: null, energy1to5: 3, notes: null, createdAt: '', updatedAt: '', version: 1 }
+      ])
+    } as unknown as Parameters<typeof askAssistant>[2];
+    const result = await runAssistantTool({ tool: 'recovery.getObservations', days: 28, referenceDate: today }, sparse);
+    if (result.kind !== 'recovery') throw new Error('unexpected');
+    expect(result.observations[0]).toContain('אין מספיק ימי תיעוד');
+    // The only mention of a score is the explicit statement that none is calculated.
+    expect(result.observations.join()).toContain('לא מחושב ציון');
+  });
+});

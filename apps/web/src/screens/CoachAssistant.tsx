@@ -33,7 +33,34 @@ function Answer({ result }: { result: AssistantResult }) {
         {result.reason === 'no-active-workout' ? <Link to="/live">מעבר לאימון חי</Link> : null}
       </>;
     case 'unavailable':
-      return <p className="notice warn">{result.reason === 'food-discovery' ? 'החיפוש המקומי אינו זמין כרגע.' : 'אין אפשרות להציג תשובה מהנתונים הזמינים.'}</p>;
+      return <p className="notice warn">{result.reason === 'food-discovery' ? 'החיפוש המקומי אינו זמין כרגע.' : result.reason === 'missing-data' ? 'הנתונים הנדרשים לתשובה אינם זמינים במכשיר.' : 'אין אפשרות להציג תשובה מהנתונים הזמינים.'}</p>;
+    case 'recipes':
+      return <ul>{result.recipes.map((recipe) => <li key={recipe.versionId}>{recipe.name}{recipe.servings ? ` · ${recipe.servings} מנות` : ''}{recipe.totalGrams ? ` · ${fmt(recipe.totalGrams, 0)} גרם` : ''}</li>)}</ul>;
+    case 'recipe-portion':
+      return <p>ערכים למנה: <bdi>{result.portion.nutrientSnapshot.kcal === null ? 'קלוריות לא ידועות' : `${fmt(result.portion.nutrientSnapshot.kcal, 1)} קל׳`}</bdi> · חלבון <bdi>{result.portion.nutrientSnapshot.proteinG === null ? 'לא ידוע' : fmt(result.portion.nutrientSnapshot.proteinG, 1)}</bdi> גרם</p>;
+    case 'nutrition-period':
+      return <p>ימים מתועדים: {result.insights.weekly.loggedDays} · ימים שלמים: {result.insights.weekly.confirmedDays}. {result.insights.weekly.confirmedDays === 0 ? 'אין ימים שלמים מאושרים — אין ממוצעים מהימנים.' : ''}</p>;
+    case 'nutrition-remaining':
+      return <ul>{nutrientKeys.map((key) => <li key={key}>{nutrientLabels[key]} · <bdi>{result.remaining[key] === null ? 'לא ידוע' : fmt(result.remaining[key] ?? 0, 1)}</bdi>{result.incomplete ? ' (סכום חלקי)' : ''}</li>)}</ul>;
+    case 'exercise-comparison':
+      return <>{result.timelines.map((row) => <p key={row.key}>{row.exerciseName} · {row.points.length} תצפיות כשירות{row.repetitionProgression ? ` · חזרות באותו משקל: ${row.repetitionProgression.firstReps} ← ${row.repetitionProgression.latestReps}` : ''}</p>)}<p className="notice">השוואה לפי סט העבודה הטוב ביותר הכשיר בלבד; רשומות מוחרגות אינן מוחלפות באפס.</p></>;
+    case 'personal-records':
+      return result.records.length === 0 ? <p>אין שיאים כשירים מתועדים בטווח. רשומות משוערות או חלקיות אינן נספרות.</p> : <ul>{result.records.slice(0, 8).map((record, index) => <li key={index}>{record.exerciseName ?? 'תרגיל'} · <bdi>{record.loadKg} ק״ג × {record.reps}</bdi></li>)}</ul>;
+    case 'consistency':
+      return <p>אימונים שהושלמו: {result.consistency.completedSessions} מתוך {result.consistency.totalSessions} ב-{result.consistency.rangeDays} ימים{result.consistency.completionRate !== null ? ` (${Math.round(result.consistency.completionRate * 100)}%)` : ''}.</p>;
+    case 'weight-trend':
+      return <p>{result.points.length} נקודות שקילה. ממוצע שבועי נייד: <bdi>{result.weeklyAverage === null ? 'אין כיסוי מספיק' : `${fmt(result.weeklyAverage, 1)} ק״ג`}</bdi>{result.weeklyAverage !== null ? ` (כיסוי ${result.coverage} ימים)` : ''}.</p>;
+    case 'recovery':
+      return <ul>{result.observations.map((line, index) => <li key={index}>{line}</li>)}</ul>;
+    case 'weekly-review':
+      return <>
+        <p>סקירה שבועית מהנתונים המקומיים בלבד:</p>
+        <ul>
+          <li>תזונה: {result.nutrition ? `${result.nutrition.weekly.loggedDays} ימים מתועדים, ${result.nutrition.weekly.confirmedDays} שלמים` : 'אין נתונים'}</li>
+          <li>אימונים: {result.training ? `${result.training.consistency.completedSessions} הושלמו מתוך ${result.training.consistency.totalSessions}` : 'אין נתונים'}</li>
+          <li>משקל: {result.weight?.weeklyAverage != null ? `${fmt(result.weight.weeklyAverage, 1)} ק״ג ממוצע שבועי` : 'אין כיסוי מספיק'}</li>
+        </ul>
+      </>;
     case 'foods':
       return <FoodCandidates candidates={result.candidates} />;
     case 'nutrition':
@@ -78,7 +105,18 @@ export function CoachAssistant() {
         readActiveWorkout: async () => {
           const state = await repo.getLiveState();
           return state?.activeSessionId ? repo.getCanonicalWorkout(state.activeSessionId) : null;
-        }
+        },
+        readRecipes: () => repo.listRecipes(),
+        readEntriesRange: async (startDate, endDate) => (await repo.listFoodEntries()).filter((entry) => entry.localDate >= startDate && entry.localDate <= endDate),
+        readDiaryDays: () => repo.listDiaryDays(),
+        readNutritionPlan: async () => {
+          const plans = await repo.listPlans();
+          const today = todayInTimeZone(timezone);
+          return [...plans].reverse().find((plan) => plan.effectiveFrom <= today) ?? null;
+        },
+        readCanonicalWorkouts: () => repo.listCanonicalWorkouts(),
+        readMeasurements: () => repo.listMeasurements(),
+        readCheckins: () => repo.listCheckins()
       };
       if (discoveryRepo.discoverFoods) context.foodDiscovery = { discover: discoveryRepo.discoverFoods.bind(discoveryRepo) };
       setResult(await askAssistant(text, todayInTimeZone(timezone), context));

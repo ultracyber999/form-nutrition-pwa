@@ -1,9 +1,12 @@
 import {
   foodEntrySchema, foodVersionSchema, isoDateSchema, mealTypeSchema, nutrientProfileSchema, uuidSchema,
-  type CanonicalWorkoutSession, type FoodEntry, type FoodVersion, type MealType
+  type CanonicalWorkoutSession, type DailyCheckin, type DiaryDay, type FoodEntry, type FoodVersion, type MealType, type Measurement, type NutritionPlan, type Recipe
 } from '@form/contracts';
 import { z } from 'zod';
 import { canonicalWorkoutMetrics } from './canonicalTraining';
+import { canonicalPerformanceIntelligence } from './performanceIntelligence';
+import { nutritionInsights, recipePortionSnapshot } from './nutritionIntelligence';
+import { preferredDailyMeasurements, trailingAverage } from './analytics';
 import { calculateConsumed, sumEntryNutrients } from './nutrition';
 
 export const MAX_ASSISTANT_TEXT = 600;
@@ -23,7 +26,17 @@ export const assistantIntentSchema = z.discriminatedUnion('tool', [
   z.object({ tool: z.literal('food.discover'), query: querySchema }).strict(),
   z.object({ tool: z.literal('food.draftMeal'), ...mealInput, items: mealItemsSchema }).strict(),
   z.object({ tool: z.literal('nutrition.summarizeDay'), localDate: isoDateSchema }).strict(),
-  z.object({ tool: z.literal('training.summarizeActive') }).strict()
+  z.object({ tool: z.literal('training.summarizeActive') }).strict(),
+  z.object({ tool: z.literal('recipe.lookup'), query: querySchema }).strict(),
+  z.object({ tool: z.literal('recipe.calculatePortion'), recipeVersionId: uuidSchema, portionGrams: z.number().positive().max(10000).optional(), servings: z.number().positive().max(100).optional() }).strict(),
+  z.object({ tool: z.literal('nutrition.analyzePeriod'), startDate: isoDateSchema, endDate: isoDateSchema }).strict(),
+  z.object({ tool: z.literal('nutrition.remainingTargets'), localDate: isoDateSchema }).strict(),
+  z.object({ tool: z.literal('training.compareExercise'), exerciseQuery: querySchema, days: z.number().int().min(7).max(730).default(90) }).strict(),
+  z.object({ tool: z.literal('training.getPersonalRecords'), days: z.number().int().min(7).max(730).default(90) }).strict(),
+  z.object({ tool: z.literal('training.getConsistency'), days: z.number().int().min(7).max(730).default(90) }).strict(),
+  z.object({ tool: z.literal('body.getWeightTrend'), days: z.number().int().min(7).max(730).default(90), referenceDate: isoDateSchema }).strict(),
+  z.object({ tool: z.literal('recovery.getObservations'), days: z.number().int().min(7).max(730).default(28), referenceDate: isoDateSchema }).strict(),
+  z.object({ tool: z.literal('coach.weeklyReview'), referenceDate: isoDateSchema }).strict()
 ]);
 type AssistantIntent = z.infer<typeof assistantIntentSchema>;
 
@@ -37,6 +50,13 @@ export interface AssistantContext {
   foodDiscovery?: AssistantFoodDiscovery;
   readDay(localDate: string): Promise<ReadonlyArray<Pick<FoodEntry, 'localDate' | 'nutrientSnapshot' | 'deletedAt'>>>;
   readActiveWorkout(): Promise<CanonicalWorkoutSession | null>;
+  readRecipes?(): Promise<Recipe[]>;
+  readEntriesRange?(startDate: string, endDate: string): Promise<FoodEntry[]>;
+  readDiaryDays?(): Promise<DiaryDay[]>;
+  readNutritionPlan?(): Promise<NutritionPlan | null>;
+  readCanonicalWorkouts?(): Promise<CanonicalWorkoutSession[]>;
+  readMeasurements?(): Promise<Measurement[]>;
+  readCheckins?(): Promise<DailyCheckin[]>;
 }
 
 const foodCandidateSchema = foodVersionSchema.pick({
@@ -63,8 +83,20 @@ type Clarification = {
   query?: string;
   candidates?: FoodCandidate[];
 };
+type MissingData = { kind: 'unavailable'; reason: 'missing-data'; tool: string };
 export type AssistantResult =
   | Clarification
+  | MissingData
+  | { kind: 'recipes'; recipes: Array<{ id: string; versionId: string; name: string; servings: number | null; totalGrams: number | null }> }
+  | { kind: 'recipe-portion'; portion: ReturnType<typeof recipePortionSnapshot> }
+  | { kind: 'nutrition-period'; insights: ReturnType<typeof nutritionInsights> }
+  | { kind: 'nutrition-remaining'; localDate: string; consumed: ReturnType<typeof sumEntryNutrients>; remaining: Record<string, number | null>; incomplete: boolean }
+  | { kind: 'exercise-comparison'; timelines: ReturnType<typeof canonicalPerformanceIntelligence>['timelines']; uncertainty: string[] }
+  | { kind: 'personal-records'; records: ReturnType<typeof canonicalPerformanceIntelligence>['qualifiedPRs']; exclusions: Record<string, number> }
+  | { kind: 'consistency'; consistency: ReturnType<typeof canonicalPerformanceIntelligence>['consistency'] }
+  | { kind: 'weight-trend'; points: Array<{ localDate: string; weightKg: number }>; weeklyAverage: number | null; coverage: number }
+  | { kind: 'recovery'; observations: string[]; evidenceDays: number }
+  | { kind: 'weekly-review'; nutrition: ReturnType<typeof nutritionInsights> | null; training: ReturnType<typeof canonicalPerformanceIntelligence> | null; weight: { weeklyAverage: number | null; coverage: number } | null }
   | { kind: 'unavailable'; reason: 'food-discovery' | 'context-limit' | 'invalid-data' }
   | { kind: 'foods'; candidates: FoodCandidate[] }
   | { kind: 'nutrition'; localDate: string; summary: ReturnType<typeof sumEntryNutrients> }
@@ -90,6 +122,16 @@ function localIntent(text: string, localDate: string): AssistantIntent | Clarifi
   if (/^(?:סיכום אימון(?: פעיל)?|מה הנפח(?: באימון)?|כמה נפח|(?:active )?workout summary|session volume)$/i.test(input)) {
     return { tool: 'training.summarizeActive' };
   }
+  const recipe = input.match(/^(?:חפש(?:ו)? מתכון|מצא(?:ו)? מתכון|find recipe|search recipe)[:\s]+(.+)$/i);
+  if (recipe?.[1]) return { tool: 'recipe.lookup', query: recipe[1] };
+  if (/^(?:משקל(?: עדכני)?|מגמת משקל|weight trend)$/i.test(input)) return { tool: 'body.getWeightTrend', days: 90, referenceDate: localDate };
+  if (/^(?:שיאים אישיים|שיאים|personal records|pr[’']?s)$/i.test(input)) return { tool: 'training.getPersonalRecords', days: 90 };
+  if (/^(?:עקביות אימונים|עקביות|training consistency)$/i.test(input)) return { tool: 'training.getConsistency', days: 90 };
+  if (/^(?:התאוששות|תצפיות התאוששות|recovery observations)$/i.test(input)) return { tool: 'recovery.getObservations', days: 28, referenceDate: localDate };
+  if (/^(?:סיכום שבועי|סקירה שבועית|weekly review)$/i.test(input)) return { tool: 'coach.weeklyReview', referenceDate: localDate };
+  const compare = input.match(/^(?:השוואת|התקדמות(?: בעילוי)?|compare|progress (?:in|on))[:\s]+(.+)$/i);
+  if (compare?.[1]) return { tool: 'training.compareExercise', exerciseQuery: compare[1], days: 90 };
+  if (/^(?:מה נותר היום|יעדים נותרים|נותר לי לאכול|remaining targets)$/i.test(input)) return { tool: 'nutrition.remainingTargets', localDate };
   const food = input.match(/^(?:חפש(?:ו)?(?: מזון)?|מצא(?:ו)?(?: מזון)?|find food|search food)[:\s]+(.+)$/i);
   if (food?.[1]) return { tool: 'food.discover', query: food[1] };
 
@@ -149,6 +191,119 @@ export async function runAssistantTool(call: unknown, context: AssistantContext)
       }
     }
     return { kind: 'training', summary: canonicalWorkoutMetrics(workout) };
+  }
+  // Recipe and intelligence tools: deterministic domain authority, validated inputs,
+  // explicit missing-data results instead of fabrication.
+  if (intent.tool === 'recipe.lookup') {
+    if (!context.readRecipes) return { kind: 'unavailable', reason: 'missing-data', tool: intent.tool };
+    const recipes = await context.readRecipes();
+    const query = intent.query.trim().toLowerCase();
+    const latest = new Map<string, Recipe>();
+    for (const recipe of recipes) {
+      if (recipe.deletedAt !== null) continue;
+      const groupKey = recipe.revision?.recipeId ?? recipe.id;
+      const prior = latest.get(groupKey);
+      const number = recipe.revision?.number ?? 1;
+      if (!prior || number > (prior.revision?.number ?? 1)) latest.set(groupKey, recipe);
+    }
+    const matches = [...latest.values()]
+      .filter((recipe) => recipe.name.toLowerCase().includes(query))
+      .sort((a, b) => a.name.localeCompare(b.name, 'he-IL'))
+      .slice(0, MAX_FOOD_MATCHES)
+      .map((recipe) => ({ id: recipe.revision?.recipeId ?? recipe.id, versionId: recipe.id, name: recipe.name, servings: recipe.servingCount, totalGrams: recipe.yieldG }));
+    if (!matches.length) return { kind: 'clarify', reason: 'no-match', query: intent.query };
+    return { kind: 'recipes', recipes: matches };
+  }
+  if (intent.tool === 'recipe.calculatePortion') {
+    if (!context.readRecipes) return { kind: 'unavailable', reason: 'missing-data', tool: intent.tool };
+    if (intent.portionGrams === undefined && intent.servings === undefined) return { kind: 'unavailable', reason: 'invalid-data' };
+    const recipes = await context.readRecipes();
+    const recipe = recipes.find((row) => row.id === intent.recipeVersionId && row.deletedAt === null);
+    if (!recipe) return { kind: 'clarify', reason: 'no-match', query: intent.recipeVersionId };
+    const portion: { grams?: number; servings?: number } = {};
+    if (intent.portionGrams !== undefined) portion.grams = intent.portionGrams;
+    if (intent.servings !== undefined) portion.servings = intent.servings;
+    return { kind: 'recipe-portion', portion: recipePortionSnapshot(recipe, portion) };
+  }
+  if (intent.tool === 'nutrition.analyzePeriod') {
+    if (!context.readEntriesRange || !context.readDiaryDays) return { kind: 'unavailable', reason: 'missing-data', tool: intent.tool };
+    if (intent.endDate < intent.startDate) return { kind: 'unavailable', reason: 'invalid-data' };
+    const entries = await context.readEntriesRange(intent.startDate, intent.endDate);
+    if (entries.length > 5000) return { kind: 'unavailable', reason: 'context-limit' };
+    const diaryDays = await context.readDiaryDays();
+    return { kind: 'nutrition-period', insights: nutritionInsights(intent.endDate, entries, diaryDays) };
+  }
+  if (intent.tool === 'nutrition.remainingTargets') {
+    if (!context.readNutritionPlan) return { kind: 'unavailable', reason: 'missing-data', tool: intent.tool };
+    const rows = await context.readDay(intent.localDate);
+    if (rows.length > MAX_DAY_ENTRIES) return { kind: 'unavailable', reason: 'context-limit' };
+    const summary = sumEntryNutrients([...rows]);
+    const plan = await context.readNutritionPlan();
+    const remaining: Record<string, number | null> = {};
+    const planTargets: Record<string, number | null | undefined> = { kcal: plan?.kcal, proteinG: plan?.proteinG, carbG: plan?.carbG, fatG: plan?.fatG, fiberG: plan?.fiberG };
+    for (const key of ['kcal', 'proteinG', 'carbG', 'fatG', 'fiberG'] as const) {
+      const target = planTargets[key];
+      remaining[key] = typeof target === 'number' && summary.complete[key] ? Math.max(0, target - summary.totals[key]) : null;
+    }
+    return { kind: 'nutrition-remaining', localDate: intent.localDate, consumed: summary, remaining, incomplete: Object.values(remaining).some((value) => value === null) };
+  }
+  if (intent.tool === 'training.compareExercise' || intent.tool === 'training.getPersonalRecords' || intent.tool === 'training.getConsistency') {
+    if (!context.readCanonicalWorkouts) return { kind: 'unavailable', reason: 'missing-data', tool: intent.tool };
+    const sessions = await context.readCanonicalWorkouts();
+    const referenceDate = sessions.map((row) => row.localDate).sort().at(-1) ?? new Date().toISOString().slice(0, 10);
+    const intelligence = canonicalPerformanceIntelligence(sessions, { referenceDate, days: intent.days });
+    if (intent.tool === 'training.getConsistency') return { kind: 'consistency', consistency: intelligence.consistency };
+    if (intent.tool === 'training.getPersonalRecords') return { kind: 'personal-records', records: intelligence.qualifiedPRs, exclusions: intelligence.exclusions };
+    const query = intent.exerciseQuery.trim().toLowerCase();
+    const timelines = intelligence.timelines.filter((row) => row.exerciseName.toLowerCase().includes(query) || row.key.toLowerCase().includes(query));
+    if (!timelines.length) return { kind: 'clarify', reason: 'no-match', query: intent.exerciseQuery };
+    return { kind: 'exercise-comparison', timelines, uncertainty: intelligence.uncertainty };
+  }
+  if (intent.tool === 'body.getWeightTrend') {
+    if (!context.readMeasurements) return { kind: 'unavailable', reason: 'missing-data', tool: intent.tool };
+    const measurements = await context.readMeasurements();
+    const points = preferredDailyMeasurements(measurements, 'weight')
+      .filter((point) => point.localDate <= intent.referenceDate)
+      .slice(-intent.days);
+    const trailing = trailingAverage(points, intent.referenceDate, 7, 4);
+    return { kind: 'weight-trend', points: points.map((point) => ({ localDate: point.localDate, weightKg: point.valueKg })), weeklyAverage: trailing.average, coverage: trailing.coverage };
+  }
+  if (intent.tool === 'recovery.getObservations') {
+    if (!context.readCheckins) return { kind: 'unavailable', reason: 'missing-data', tool: intent.tool };
+    const checkins = (await context.readCheckins()).filter((row) => row.localDate <= intent.referenceDate).slice(-intent.days);
+    const observations: string[] = [];
+    const MIN_RECOVERY_DAYS = 4;
+    const sleepRows = checkins.filter((row) => typeof row.sleepMinutes === 'number');
+    if (sleepRows.length >= MIN_RECOVERY_DAYS) {
+      const meanSleep = sleepRows.reduce((sum, row) => sum + (row.sleepMinutes ?? 0), 0) / sleepRows.length;
+      observations.push(`ממוצע שינה ב-${sleepRows.length} ימים מתועדים: ${Math.round(meanSleep)} דקות`);
+    }
+    const energyRows = checkins.filter((row) => typeof row.energy1to5 === 'number');
+    if (energyRows.length >= MIN_RECOVERY_DAYS) {
+      const meanEnergy = energyRows.reduce((sum, row) => sum + (row.energy1to5 ?? 0), 0) / energyRows.length;
+      observations.push(`ממוצע אנרגיה מדווחת (1-5) ב-${energyRows.length} ימים מתועדים: ${meanEnergy.toFixed(1)}`);
+    }
+    if (!observations.length) observations.push('אין מספיק ימי תיעוד עצמאיים לתצפיות התאוששות; לא מחושב ציון או תחזית');
+    return { kind: 'recovery', observations, evidenceDays: checkins.length };
+  }
+  if (intent.tool === 'coach.weeklyReview') {
+    const weekStart = (() => { const d = new Date(`${intent.referenceDate}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 6); return d.toISOString().slice(0, 10); })();
+    let nutrition: ReturnType<typeof nutritionInsights> | null = null;
+    if (context.readEntriesRange && context.readDiaryDays) {
+      const entries = await context.readEntriesRange(weekStart, intent.referenceDate);
+      nutrition = nutritionInsights(intent.referenceDate, entries, await context.readDiaryDays());
+    }
+    let training: ReturnType<typeof canonicalPerformanceIntelligence> | null = null;
+    if (context.readCanonicalWorkouts) {
+      training = canonicalPerformanceIntelligence(await context.readCanonicalWorkouts(), { referenceDate: intent.referenceDate, days: 7 });
+    }
+    let weight: { weeklyAverage: number | null; coverage: number } | null = null;
+    if (context.readMeasurements) {
+      const points = preferredDailyMeasurements(await context.readMeasurements(), 'weight').filter((point) => point.localDate <= intent.referenceDate);
+      const trailing = trailingAverage(points, intent.referenceDate, 7, 4);
+      weight = { weeklyAverage: trailing.average, coverage: trailing.coverage };
+    }
+    return { kind: 'weekly-review', nutrition, training, weight };
   }
   const service = context.foodDiscovery;
   if (!service) return { kind: 'unavailable', reason: 'food-discovery' };
