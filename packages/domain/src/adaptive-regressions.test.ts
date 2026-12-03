@@ -89,7 +89,7 @@ describe('Milestone 7 cache invalidation + additional regressions (directive §4
     const sessions: CanonicalWorkoutSession[] = base.map((session, sessionIndex) => {
       const exercise = session.exercises[0];
       if (!exercise) return session;
-      const deteriorate = (load: number) => (session.localDate < '2026-02-16' ? load : load * 0.8);
+      const deteriorateReps = (reps: number) => (session.localDate < '2026-02-09' ? reps : Math.max(1, Math.round(reps * 0.6)));
       const variant = (suffix: string, name: string) => ({
         ...exercise,
         id: stableUuid(`${suffix}-${sessionIndex}`),
@@ -97,7 +97,7 @@ describe('Milestone 7 cache invalidation + additional regressions (directive §4
         aliases: [name.toLowerCase()],
         sets: exercise.sets.map((set) => ({
           ...set,
-          segments: set.segments.map((seg) => ({ ...seg, loadValue: deteriorate(seg.loadValue ?? 0) }))
+          segments: set.segments.map((seg) => ({ ...seg, fullReps: deteriorateReps(seg.fullReps ?? 0) }))
         }))
       });
       return {
@@ -106,7 +106,7 @@ describe('Milestone 7 cache invalidation + additional regressions (directive §4
       };
     });
     const assessment = assessAdaptivePerformance(sessions, { referenceDate: '2026-03-01' });
-    const decision = unifiedAdaptiveDecision({ referenceDate: '2026-03-01', assessment, recoveryEvidenceSufficient: true, minDeterioratedGroupsForDeload: 3 });
+    const decision = unifiedAdaptiveDecision({ referenceDate: '2026-03-01', assessment, recoveryEvidenceSufficient: true, recoveryImpaired: true, minDeterioratedGroupsForDeload: 3 });
     expect(decision.deloadProposal.proposed).toBe(true);
     expect(decision.exerciseDecisions.every((d) => d.decision !== 'overload')).toBe(true);
   });

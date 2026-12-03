@@ -10,6 +10,7 @@ import { preferredDailyMeasurements, trailingAverage } from './analytics';
 import { addDays } from './dates';
 import { parseQuantityAndName, splitMealItems } from './mealParsing';
 import { assessAdaptivePerformance, unifiedAdaptiveDecision } from './adaptiveTraining';
+import { resolveRecoveryContext } from './recoveryContext';
 import { compareWeeks } from './weeklyPerformance';
 import { generateDeloadProposal } from './deloadEngine';
 import { calculateConsumed, sumEntryNutrients } from './nutrition';
@@ -65,6 +66,7 @@ export interface AssistantContext {
   readNutritionPlan?(localDate: string): Promise<NutritionPlan | null>;
   readCurrentLocalDate?(): string;
   readCanonicalWorkouts?(): Promise<CanonicalWorkoutSession[]>;
+  readCheckins?(): Promise<DailyCheckin[]>;
   readMeasurements?(): Promise<Measurement[]>;
   readCheckins?(): Promise<DailyCheckin[]>;
 }
@@ -107,7 +109,7 @@ export type AssistantResult =
   | { kind: 'weight-trend'; points: Array<{ localDate: string; weightKg: number }>; weeklyAverage: number | null; coverage: number }
   | { kind: 'recovery'; observations: string[]; evidenceDays: number }
   | { kind: 'weekly-review'; nutrition: ReturnType<typeof nutritionInsights> | null; training: ReturnType<typeof canonicalPerformanceIntelligence> | null; weight: { weeklyAverage: number | null; coverage: number } | null }
-  | { kind: 'adaptive-status'; assessment: ReturnType<typeof assessAdaptivePerformance>; decision: ReturnType<typeof unifiedAdaptiveDecision> }
+  | { kind: 'adaptive-status'; assessment: ReturnType<typeof assessAdaptivePerformance>; decision: ReturnType<typeof unifiedAdaptiveDecision>; recovery: ReturnType<typeof resolveRecoveryContext> }
   | { kind: 'weekly-comparison'; comparison: ReturnType<typeof compareWeeks> }
   | { kind: 'deload-proposal-result'; proposal: ReturnType<typeof generateDeloadProposal> }
   | { kind: 'unavailable'; reason: 'food-discovery' | 'context-limit' | 'invalid-data' }
@@ -283,10 +285,13 @@ export async function runAssistantTool(call: unknown, context: AssistantContext)
     if (!referenceDate) return { kind: 'unavailable', reason: 'missing-data', tool: intent.tool };
     const intelligence = canonicalPerformanceIntelligence(sessions, { referenceDate, days: 'days' in intent ? intent.days : 90 });
     if (intent.tool === 'training.getConsistency') return { kind: 'consistency', consistency: intelligence.consistency };
+    const checkins = context.readCheckins ? await context.readCheckins() : [];
+    const recovery = resolveRecoveryContext(checkins, referenceDate);
     if (intent.tool === 'training.adaptiveStatus') {
       const assessment = assessAdaptivePerformance(sessions, { referenceDate });
-      const decision = unifiedAdaptiveDecision({ referenceDate, assessment });
-      return { kind: 'adaptive-status', assessment, decision };
+      // AT-01: shared recovery context passed into every adaptive decision consumer.
+      const decision = unifiedAdaptiveDecision({ referenceDate, assessment, recoveryEvidenceSufficient: recovery.evidenceSufficient === true, recoveryImpaired: recovery.impairedRecovery, painOrRecoveryConcern: recovery.explicitConcern || undefined });
+      return { kind: 'adaptive-status', assessment, decision, recovery };
     }
     if (intent.tool === 'training.weeklyComparison') {
       return { kind: 'weekly-comparison', comparison: compareWeeks(sessions, referenceDate) };

@@ -32,155 +32,170 @@ function session(date: string, sets: Array<{ load: number; reps: number; role?: 
   } as CanonicalWorkoutSession;
 }
 
-// Independently calculated fixtures: expectations derived by hand, not from the implementation.
-// e1rm via Epley: load * (1 + reps/30).
-// 100kg x 8 = 100*(1+8/30) = 126.667; 100kg x 6 = 120.0; 100kg x 10 = 133.333
+// Independently calculated fixtures for adaptive-baseline-v2 (spec AT-02):
+// recent window 21 days, baseline 42 days preceding it, non-overlapping.
+// REFERENCE 2026-03-01 → recent 2026-02-09..2026-03-01; baseline 2025-12-29..2026-02-08.
+// Baseline fixture dates: Jan 5/12/19/26 (4 distinct). Recent fixture dates: Feb 10/17/24 (3 distinct).
 const REFERENCE = '2026-03-01';
-// policy default: baseline 8 weeks, recent 2 weeks, non-overlapping.
-// recent window: 2026-02-16..2026-03-01 (14 days); baseline window: 2025-12-22..2026-02-15 (56 days inclusive: 10+31+15).
+const B = ['2026-01-05', '2026-01-12', '2026-01-19', '2026-01-26'];
+const R = ['2026-02-10', '2026-02-17', '2026-02-24'];
 
-describe('Milestone 1 adaptive baselines — independent numerical fixtures', () => {
-  it('computes non-overlapping baseline and recent windows with exact boundaries', () => {
+function history(baselineReps: number[], recentReps: number[], load = 100): CanonicalWorkoutSession[] {
+  return [
+    ...baselineReps.map((reps, i) => session(B[i]!, [{ load, reps }])),
+    ...recentReps.map((reps, i) => session(R[i]!, [{ load, reps }]))
+  ];
+}
+
+describe('AT-02 adaptive baselines v2 — independent numerical fixtures', () => {
+  it('computes non-overlapping 42-day baseline and 21-day recent windows with exact boundaries', () => {
     const result = assessAdaptivePerformance([session('2026-02-20', [{ load: 100, reps: 8 }])], { referenceDate: REFERENCE });
-    expect(result.exercises[0]?.window).toEqual({ baselineStart: '2025-12-22', baselineEnd: '2026-02-15', recentStart: '2026-02-16', recentEnd: REFERENCE });
+    expect(result.exercises[0]?.window).toEqual({ baselineStart: '2025-12-29', baselineEnd: '2026-02-08', recentStart: '2026-02-09', recentEnd: REFERENCE });
+    expect(result.policy.version).toBe('adaptive-baseline-v2');
+    expect(result.policy.baselineDays).toBe(42);
+    expect(result.policy.recentDays).toBe(21);
+    expect(result.policy.minBaselineDistinctDates).toBe(4);
+    expect(result.policy.minRecentDistinctDates).toBe(3);
   });
 
-  it('median baseline with deterioration classification: 8 reps baseline dropping to 6 reps recent', () => {
-    const sessions = [
-      session('2026-01-05', [{ load: 100, reps: 8 }]),  // baseline e1rm 126.67
-      session('2026-01-19', [{ load: 100, reps: 8 }]),  // baseline
-      session('2026-02-02', [{ load: 100, reps: 8 }]),  // baseline
-      session('2026-02-18', [{ load: 100, reps: 6 }]),  // recent e1rm 120.0
-      session('2026-02-25', [{ load: 100, reps: 6 }])   // recent
-    ];
-    const result = assessAdaptivePerformance(sessions, { referenceDate: REFERENCE });
+  it('directive example: baseline reps 8,9,8,9 vs recent 7,6,5 at same load — direct repetition metrics', () => {
+    const result = assessAdaptivePerformance(history([8, 9, 8, 9], [7, 6, 5]), { referenceDate: REFERENCE });
     const ex = result.exercises[0]!;
-    expect(ex.baselineMedian1RmKg).toBeCloseTo(126.6667, 3);
-    expect(ex.recentMedian1RmKg).toBeCloseTo(120, 3);
-    // pctChange = (120 - 126.667)/126.667 * 100 = -5.263% ≤ -5 threshold → deteriorating
-    expect(ex.pctChange).toBeCloseTo(-5.263, 2);
+    // Independently calculated: baseline median of [8,9,8,9] = 8.5; recent median of [7,6,5] = 6.
+    expect(ex.sameLoadRepetitions.matched).toBe(true);
+    expect(ex.sameLoadRepetitions.baselineMedian).toBe(8.5);
+    expect(ex.sameLoadRepetitions.recentMedian).toBe(6);
+    expect(ex.sameLoadRepetitions.absoluteChange).toBe(-2.5);
+    // -2.5/8.5 = -29.411...% — a repetition change at the same load, NOT a strength decline.
+    expect(ex.sameLoadRepetitions.pctChange).toBeCloseTo(-29.41, 1);
     expect(ex.classification).toBe('deteriorating');
-    expect(ex.baselineDistinctDates).toBe(3);
-    expect(ex.recentDistinctDates).toBe(2);
+    expect(ex.deterioratingRecentObservations).toBe(3);
+    expect(ex.classificationBasis).toBe('direct-same-load');
   });
 
-  it('progression classification: repetitions improving at same load', () => {
-    const sessions = [
-      session('2026-01-05', [{ load: 100, reps: 6 }]),   // 120.0
-      session('2026-01-19', [{ load: 100, reps: 6 }]),
-      session('2026-02-02', [{ load: 100, reps: 6 }]),
-      session('2026-02-18', [{ load: 100, reps: 10 }]),  // 133.33 (+11.1%)
-      session('2026-02-25', [{ load: 100, reps: 10 }])
-    ];
-    const ex = assessAdaptivePerformance(sessions, { referenceDate: REFERENCE }).exercises[0]!;
-    expect(ex.classification).toBe('progressing');
-    expect(ex.pctChange).toBeCloseTo(11.111, 1);
+  it('deterioration requires at least 2 of 3 recent observations meeting the condition', () => {
+    // Only ONE recent observation deteriorates (5 reps); the other two match baseline (8,9 vs baseline median 8.5):
+    // 8 → -0.5 reps (-5.9%) no; 8 → no; 5 → -3.5 (-41%) yes → count 1 < 2 → NOT deteriorating.
+    const result = assessAdaptivePerformance(history([8, 9, 8, 9], [8, 8, 5]), { referenceDate: REFERENCE });
+    expect(result.exercises[0]?.deterioratingRecentObservations).toBe(1);
+    expect(result.exercises[0]?.classification).not.toBe('deteriorating');
   });
 
-  it('insufficient evidence with sparse baseline — no fabricated classification', () => {
+  it('deterioration threshold requires both ≥10% and ≥1 full repetition', () => {
+    // baseline reps 20 → median 20; recent 18,18,18: delta -2 reps but -10% exactly boundary;
+    // use 19: delta -1 rep = -5% — fails the 10% leg despite full repetition.
+    const result = assessAdaptivePerformance(history([20, 20, 20, 20], [19, 19, 19]), { referenceDate: REFERENCE });
+    expect(result.exercises[0]?.classification).not.toBe('deteriorating');
+    // And 18: delta -2 = -10% exactly — meets both legs (≤ -10 AND ≤ -1) → deteriorating.
+    const result2 = assessAdaptivePerformance(history([20, 20, 20, 20], [18, 18, 18]), { referenceDate: REFERENCE });
+    expect(result2.exercises[0]?.classification).toBe('deteriorating');
+  });
+
+  it('progression classification: repetitions improving at same load in at least 2 recent observations', () => {
+    const result = assessAdaptivePerformance(history([6, 6, 6, 6], [8, 8, 6]), { referenceDate: REFERENCE });
+    expect(result.exercises[0]?.classification).toBe('progressing');
+    expect(result.exercises[0]?.progressingRecentObservations).toBe(2);
+  });
+
+  it('stable classification when repetitions unchanged', () => {
+    const result = assessAdaptivePerformance(history([8, 8, 8, 8], [8, 8, 8]), { referenceDate: REFERENCE });
+    expect(result.exercises[0]?.classification).toBe('stable');
+  });
+
+  it('insufficient evidence with fewer than 4 baseline distinct dates — no fabricated classification', () => {
     const sessions = [
-      session('2026-02-02', [{ load: 100, reps: 8 }]),   // only 1 baseline date
-      session('2026-02-18', [{ load: 100, reps: 6 }]),
-      session('2026-02-25', [{ load: 100, reps: 6 }])
+      session('2026-01-05', [{ load: 100, reps: 8 }]),
+      session('2026-02-10', [{ load: 100, reps: 6 }]),
+      session('2026-02-17', [{ load: 100, reps: 6 }]),
+      session('2026-02-24', [{ load: 100, reps: 6 }])
     ];
     expect(assessAdaptivePerformance(sessions, { referenceDate: REFERENCE }).exercises[0]?.classification).toBe('insufficient-evidence');
   });
 
-  it('multiple observations per date are median-combined, never double-counted', () => {
+  it('insufficient evidence with fewer than 3 recent distinct dates', () => {
+    const sessions = [
+      ...B.map((date) => session(date, [{ load: 100, reps: 8 }])),
+      session('2026-02-10', [{ load: 100, reps: 5 }]),
+      session('2026-02-17', [{ load: 100, reps: 5 }])
+    ];
+    expect(assessAdaptivePerformance(sessions, { referenceDate: REFERENCE }).exercises[0]?.classification).toBe('insufficient-evidence');
+  });
+
+  it('same-repetition load change is tracked as an independent direct dimension', () => {
+    // baseline: 100kg x 8; recent: 105kg x 8 — load up at same reps.
+    const sessions = [
+      ...B.map((date) => session(date, [{ load: 100, reps: 8 }])),
+      ...R.map((date) => session(date, [{ load: 105, reps: 8 }]))
+    ];
+    const ex = assessAdaptivePerformance(sessions, { referenceDate: REFERENCE }).exercises[0]!;
+    expect(ex.sameRepetitionLoad.matched).toBe(true);
+    expect(ex.sameRepetitionLoad.baselineMedian).toBe(100);
+    expect(ex.sameRepetitionLoad.recentMedian).toBe(105);
+    expect(ex.sameRepetitionLoad.absoluteChange).toBe(5);
+  });
+
+  it('estimated 1RM is labeled supplementary and never presented as exact strength', () => {
+    const ex = assessAdaptivePerformance(history([8, 9, 8, 9], [7, 6, 5]), { referenceDate: REFERENCE }).exercises[0]!;
+    expect(ex.estimated1RmSupplementary.label).toBe('supplementary-estimate-not-exact-strength');
+    // 100x8.5ish baseline vs 100x6 recent — exists but is not the classification basis.
+    expect(ex.estimated1RmSupplementary.baselineMedian).toBeGreaterThan(0);
+    expect(ex.classificationBasis).toBe('direct-same-load');
+  });
+
+  it('multiple observations per date use the best set, never double-counted', () => {
     const sessions = [
       session('2026-01-05', [{ load: 100, reps: 8 }]),
-      session('2026-01-05', [{ load: 100, reps: 6 }]),   // same date: median of 126.67,120 = 123.33
+      session('2026-01-05', [{ load: 100, reps: 6 }]),   // same date — best (8 reps) wins
+      session('2026-01-12', [{ load: 100, reps: 8 }]),
       session('2026-01-19', [{ load: 100, reps: 8 }]),
-      session('2026-02-02', [{ load: 100, reps: 8 }]),
-      session('2026-02-18', [{ load: 100, reps: 8 }]),
-      session('2026-02-25', [{ load: 100, reps: 8 }])
+      session('2026-01-26', [{ load: 100, reps: 8 }]),
+      ...R.map((date) => session(date, [{ load: 100, reps: 8 }]))
     ];
     const ex = assessAdaptivePerformance(sessions, { referenceDate: REFERENCE }).exercises[0]!;
-    expect(ex.baselineDistinctDates).toBe(3);
-    // baseline values: 123.33, 126.67, 126.67 → median 126.67
-    expect(ex.baselineMedian1RmKg).toBeCloseTo(126.6667, 3);
+    expect(ex.baselineDistinctDates).toBe(4);
+    expect(ex.sameLoadRepetitions.baselineMedian).toBe(8);
   });
 
-  it('drop-set segments never inflate exact primary performance', () => {
-    const { observations, exclusions } = eligibleExerciseObservations([
-      session('2026-02-20', [{ load: 100, reps: 6 }, { load: 80, reps: 12, role: 'drop' }])
-    ], REFERENCE);
-    expect(observations).toHaveLength(1);
-    expect(observations[0]?.loadKg).toBe(100);
-    expect(exclusions['drop_or_backoff_segment']).toBe(1);
+  it('planned deload dates are excluded from unexplained deterioration analysis (AT-04)', () => {
+    const sessions = history([8, 8, 8, 8], [5, 5, 5]);
+    const withExclusion = assessAdaptivePerformance(sessions, { referenceDate: REFERENCE, deloadPlannedDates: [...R] });
+    // all recent sessions were deliberate deload — no recent evidence remains.
+    expect(withExclusion.exercises[0]?.recentDistinctDates ?? 0).toBe(0);
+    expect(withExclusion.exercises[0]?.classification ?? 'insufficient-evidence').not.toBe('deteriorating');
+    expect(withExclusion.exclusions.planned_deload_session_excluded).toBeGreaterThan(0);
+    const without = assessAdaptivePerformance(sessions, { referenceDate: REFERENCE });
+    expect(without.exercises[0]?.classification).toBe('deteriorating');
   });
 
-  it('excludes future-dated evidence relative to the reference date', () => {
-    const { observations, exclusions } = eligibleExerciseObservations([
-      session('2026-03-15', [{ load: 100, reps: 8 }]),
-      session('2026-02-20', [{ load: 100, reps: 8 }])
-    ], REFERENCE);
-    expect(observations).toHaveLength(1);
-    expect(exclusions['future_dated_evidence']).toBe(1);
-  });
-
-  it('excludes inexact repetitions, approximate loads and incomplete sets', () => {
-    const partial = session('2026-02-20', [{ load: 100, reps: 8 }]);
-    partial.exercises[0]!.sets[0]!.segments[0]!.repStatus = 'approximate';
-    const { observations, exclusions } = eligibleExerciseObservations([partial], REFERENCE);
-    expect(observations).toHaveLength(0);
-    expect(exclusions['inexact_repetitions']).toBe(1);
-  });
-
-  it('best-set selection is deterministic and independent of array ordering', () => {
-    const a = session('2026-02-20', [{ load: 100, reps: 6 }, { load: 100, reps: 8 }]);
-    const shuffled = session('2026-02-20', [{ load: 100, reps: 8 }, { load: 100, reps: 6 }]);
-    const first = eligibleExerciseObservations([a], REFERENCE).observations[0]!;
-    const second = eligibleExerciseObservations([shuffled], REFERENCE).observations[0]!;
-    // best set = highest load, tie → highest reps: both orderings select 100x8
-    expect(first.reps).toBe(8);
-    expect(second.reps).toBe(8);
-  });
-
-  it('zero baseline never fabricates a percentage change', () => {
-    // No baseline observations at all → baselineMedian null → pctChange null, insufficient evidence.
+  it('eligibility: future-dated, inexact, approximate, drop-segment evidence excluded', () => {
     const sessions = [
-      session('2026-02-18', [{ load: 100, reps: 8 }]),
-      session('2026-02-25', [{ load: 100, reps: 8 }])
+      session('2026-03-05', [{ load: 100, reps: 8 }]),  // future
+      session('2026-01-05', [{ load: 100, reps: 8, role: 'drop' }]),
+      session('2026-01-06', [{ load: 100, reps: 8 }], {}),
     ];
-    const ex = assessAdaptivePerformance(sessions, { referenceDate: REFERENCE }).exercises[0]!;
-    expect(ex.baselineMedian1RmKg).toBeNull();
-    expect(ex.pctChange).toBeNull();
-    expect(ex.classification).toBe('insufficient-evidence');
-  });
-
-  it('policy is versioned and configurable', () => {
-    const result = assessAdaptivePerformance([], { referenceDate: REFERENCE });
-    expect(result.policy.version).toBe('adaptive-baseline-v1');
-    expect(result.policy).toEqual(defaultBaselinePolicy);
+    sessions[2]!.exercises[0]!.sets[0]!.segments[0]!.repStatus = 'approximate';
+    const { observations, exclusions } = eligibleExerciseObservations(sessions, REFERENCE);
+    expect(observations.length).toBe(0);
+    expect(exclusions.future_dated_evidence).toBeGreaterThan(0);
+    expect(exclusions.drop_or_backoff_segment).toBeGreaterThan(0);
+    expect(exclusions.inexact_repetitions).toBeGreaterThan(0);
   });
 });
 
-describe('Milestone 1 unified adaptive decisions — directive §55 regressions', () => {
-  const deterioratingHistory = [
-    session('2026-01-05', [{ load: 100, reps: 8 }]),
-    session('2026-01-19', [{ load: 100, reps: 8 }]),
-    session('2026-02-02', [{ load: 100, reps: 8 }]),
-    session('2026-02-18', [{ load: 100, reps: 6 }]),
-    session('2026-02-25', [{ load: 100, reps: 6 }])
-  ];
+describe('AT unified adaptive decisions — §55 regressions on v2', () => {
+  const deterioratingHistory = history([8, 8, 8, 8], [5, 5, 5]);
 
-  it('single poor workout never triggers deload — median window requires distinct dates', () => {
-    const sessions = [
-      session('2026-01-05', [{ load: 100, reps: 8 }]),
-      session('2026-01-19', [{ load: 100, reps: 8 }]),
-      session('2026-02-02', [{ load: 100, reps: 8 }]),
-      session('2026-02-18', [{ load: 100, reps: 8 }]),
-      session('2026-02-25', [{ load: 100, reps: 2 }])  // one terrible day; median of [8,2] reps window = 120.0? median of e1rm values
-    ];
+  it('single poor workout never triggers deload — needs 2 of 3 deteriorating recent observations plus breadth', () => {
+    const sessions = history([8, 8, 8, 8], [8, 8, 2]);
     const assessment = assessAdaptivePerformance(sessions, { referenceDate: REFERENCE });
+    expect(assessment.exercises[0]?.classification).not.toBe('deteriorating');
     const decision = unifiedAdaptiveDecision({ referenceDate: REFERENCE, assessment });
     expect(decision.deloadProposal.proposed).toBe(false);
   });
 
   it('localized deterioration in one exercise does not propose deload', () => {
     const assessment = assessAdaptivePerformance(deterioratingHistory, { referenceDate: REFERENCE });
-    const decision = unifiedAdaptiveDecision({ referenceDate: REFERENCE, assessment, recoveryEvidenceSufficient: true });
+    const decision = unifiedAdaptiveDecision({ referenceDate: REFERENCE, assessment, recoveryEvidenceSufficient: true, recoveryImpaired: true });
     expect(decision.deloadProposal.proposed).toBe(false);
     expect(decision.deloadProposal.reasons).toContain('deterioration_localized_insufficient_breadth_for_whole_body_fatigue');
     expect(decision.exerciseDecisions[0]?.decision).toBe('monitor');
@@ -188,59 +203,56 @@ describe('Milestone 1 unified adaptive decisions — directive §55 regressions'
 
   it('missing recovery evidence remains unknown — never establishes fatigue', () => {
     const assessment = assessAdaptivePerformance(deterioratingHistory, { referenceDate: REFERENCE });
-    // even with fabricated breadth, unknown recovery blocks
-    // breadth requirement met artificially so the recovery gate is the deciding factor
     const decision = unifiedAdaptiveDecision({ referenceDate: REFERENCE, assessment, minDeterioratedGroupsForDeload: 1 });
     expect(decision.deloadProposal.proposed).toBe(false);
     expect(decision.deloadProposal.reasons.some((r) => r.includes('recovery'))).toBe(true);
   });
 
+  it('sufficient coverage without impairment evidence never proposes deload (AT-01)', () => {
+    const assessment = assessAdaptivePerformance(deterioratingHistory, { referenceDate: REFERENCE });
+    // coverage sufficient but recovery NORMAL (impaired=false) — normal check-ins do not establish fatigue.
+    const normal = unifiedAdaptiveDecision({ referenceDate: REFERENCE, assessment, minDeterioratedGroupsForDeload: 1, recoveryEvidenceSufficient: true, recoveryImpaired: false });
+    expect(normal.deloadProposal.proposed).toBe(false);
+    expect(normal.deloadProposal.reasons).toContain('recorded_recovery_normal_no_impairment_evidence');
+    // coverage sufficient but impairment unknown (null) — unknown stays unknown.
+    const unknown = unifiedAdaptiveDecision({ referenceDate: REFERENCE, assessment, minDeterioratedGroupsForDeload: 1, recoveryEvidenceSufficient: true, recoveryImpaired: null });
+    expect(unknown.deloadProposal.proposed).toBe(false);
+    // only positive impairment evidence qualifies.
+    const impaired = unifiedAdaptiveDecision({ referenceDate: REFERENCE, assessment, minDeterioratedGroupsForDeload: 1, recoveryEvidenceSufficient: true, recoveryImpaired: true });
+    expect(impaired.deloadProposal.proposed).toBe(true);
+  });
+
   it('pain or recovery concern blocks overload even with measured progression', () => {
-    const progressing = [
-      session('2026-01-05', [{ load: 100, reps: 6 }]),
-      session('2026-01-19', [{ load: 100, reps: 6 }]),
-      session('2026-02-02', [{ load: 100, reps: 6 }]),
-      session('2026-02-18', [{ load: 100, reps: 10 }]),
-      session('2026-02-25', [{ load: 100, reps: 10 }])
-    ];
-    const assessment = assessAdaptivePerformance(progressing, { referenceDate: REFERENCE });
+    const assessment = assessAdaptivePerformance(history([6, 6, 6, 6], [8, 8, 8]), { referenceDate: REFERENCE });
     const decision = unifiedAdaptiveDecision({ referenceDate: REFERENCE, assessment, painOrRecoveryConcern: true });
     expect(decision.exerciseDecisions[0]?.decision).toBe('hold');
     expect(decision.exerciseDecisions[0]?.reasons).toContain('pain_or_recovery_concern_blocks_overload');
   });
 
   it('stable strength during cutting is retention success, not failed progression', () => {
-    const stable = [
-      session('2026-01-05', [{ load: 100, reps: 8 }]),
-      session('2026-01-19', [{ load: 100, reps: 8 }]),
-      session('2026-02-02', [{ load: 100, reps: 8 }]),
-      session('2026-02-18', [{ load: 100, reps: 8 }]),
-      session('2026-02-25', [{ load: 100, reps: 8 }])
-    ];
-    const assessment = assessAdaptivePerformance(stable, { referenceDate: REFERENCE });
+    const assessment = assessAdaptivePerformance(history([8, 8, 8, 8], [8, 8, 8]), { referenceDate: REFERENCE });
     const decision = unifiedAdaptiveDecision({ referenceDate: REFERENCE, assessment, phase: 'cut' });
     expect(decision.exerciseDecisions[0]?.decision).toBe('hold');
     expect(decision.exerciseDecisions[0]?.reasons).toContain('stable_strength_during_cut_is_successful_retention');
   });
 
   it('conflicting overload and deload recommendations are structurally impossible', () => {
-    // Construct broad deterioration across 3+ groups by giving the exercise distinct semantics keys.
     const make = (date: string, reps: number, loadBasis: 'external_load' | 'machine_stack') => {
       const s = session(date, [{ load: 100, reps }]);
       s.exercises[0]!.sets[0]!.segments[0]!.loadBasis = loadBasis;
       return s;
     };
     const sessions: CanonicalWorkoutSession[] = [];
-    for (const [d1, d2] of [['2026-01-05', '2026-01-06'], ['2026-01-19', '2026-01-20'], ['2026-02-02', '2026-02-03'], ['2026-02-18', '2026-02-19'], ['2026-02-25', '2026-02-26']] as const) {
-      sessions.push(make(d1, d1.includes('02-1') || d1.includes('02-2') ? 6 : 8, 'external_load'));
-      sessions.push(make(d2, d2.includes('02-1') || d2.includes('02-2') ? 6 : 8, 'machine_stack'));
+    for (const date of [...B, ...R]) {
+      const reps = R.includes(date) ? 5 : 8;
+      sessions.push(make(date, reps, 'external_load'));
+      sessions.push(make(date, reps, 'machine_stack'));
     }
     const assessment = assessAdaptivePerformance(sessions, { referenceDate: REFERENCE });
-    const decision = unifiedAdaptiveDecision({ referenceDate: REFERENCE, assessment, recoveryEvidenceSufficient: true, minDeterioratedGroupsForDeload: 2 });
+    const decision = unifiedAdaptiveDecision({ referenceDate: REFERENCE, assessment, recoveryEvidenceSufficient: true, recoveryImpaired: true, minDeterioratedGroupsForDeload: 2 });
+    expect(!(decision.deloadProposal.proposed && decision.exerciseDecisions.some((row) => row.decision === 'overload'))).toBe(true);
     if (decision.deloadProposal.proposed) {
       expect(decision.exerciseDecisions.every((row) => row.decision !== 'overload')).toBe(true);
     }
-    // Either way: no exercise may simultaneously carry overload while a deload is proposed.
-    expect(!(decision.deloadProposal.proposed && decision.exerciseDecisions.some((row) => row.decision === 'overload'))).toBe(true);
   });
 });

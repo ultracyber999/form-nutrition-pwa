@@ -35,3 +35,11 @@ Frozen RC4 baseline: build `form-shell-build-57ed70eb782a`, evidence commit `448
 
 ## Science
 Bell 2023 Delphi, Coleman 2024, Bell 2026 practical — research-informed principles vs configurable engineering heuristics; never claim studies validate exact thresholds.
+
+## AT-remediation status (directive pasted-1796338762417.txt, 12 findings)
+- AT-01 COMPLETE: recoveryContext.ts resolver (evidenceSufficient vs impairedRecovery separated; concerningSymptoms=explicit concern; unknown stays unknown); strict impairment gate in unifiedAdaptiveDecision; wired into Progress + assistantTools + CoachAssistant context.
+- AT-02 COMPLETE: adaptive-baseline-v2 — 42d baseline/21d recent non-overlapping, 4+3 distinct dates, same-load direct metrics authoritative (≥10% AND ≥1 rep in ≥2 of 3 recent), same-rep load + RIR effort dimensions, e1RM supplementary-labeled; directive example fixture exact (8.5→6, -2.5 reps, -29.41%); 20/20 fixtures.
+- AT-03 PENDING: progressionAdvice integration for overload authority.
+- AT-04 PARTIAL: deloadPlannedDates exclusion done; canonicalComparableExercise reuse, movement-pattern independence breadth PENDING.
+- AT-07/08/09/10/11/12 PENDING. QA regressions partially covered (1,2,3,4,5,8 in domain tests).
+- Key files: recoveryContext.ts new; adaptiveTraining.ts v2 rewritten; tests rewritten.

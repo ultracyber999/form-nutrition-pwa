@@ -7,23 +7,35 @@ import { canonicalIdentityKey, canonicalSegmentSemanticsKey, normalizeLoadKg } f
 // scientifically validated by those studies; they are documented, versioned policy.
 
 export type BaselinePolicy = {
-  version: 'adaptive-baseline-v1';
-  baselineWeeks: number;
-  recentWeeks: number;
-  minBaselineDistinctDates: number;
-  minRecentDistinctDates: number;
-  deteriorationPctThreshold: number;
-  progressionPctThreshold: number;
+  version: 'adaptive-baseline-v2';
+  baselineDays: number;          // 42 days preceding the recent window (spec AT-02)
+  recentDays: number;            // 21-day recent window
+  minBaselineDistinctDates: number;  // 4 distinct eligible baseline dates
+  minRecentDistinctDates: number;    // 3 distinct eligible recent observations
+  sameLoadDeteriorationPct: number;      // -10% repetitions at same load
+  sameLoadDeteriorationReps: number;     // AND at least one full repetition
+  minDeterioratingRecentObservations: number;  // at least 2 of the 3 recent observations
+  sameLoadProgressionReps: number;       // +1 full repetition at same load
+  minProgressingRecentObservations: number;
 };
 
 export const defaultBaselinePolicy: BaselinePolicy = {
-  version: 'adaptive-baseline-v1',
-  baselineWeeks: 8,
-  recentWeeks: 2,
-  minBaselineDistinctDates: 3,
-  minRecentDistinctDates: 2,
-  deteriorationPctThreshold: -5,
-  progressionPctThreshold: 2.5
+  version: 'adaptive-baseline-v2',
+  baselineDays: 42,
+  recentDays: 21,
+  minBaselineDistinctDates: 4,
+  minRecentDistinctDates: 3,
+  sameLoadDeteriorationPct: -10,
+  sameLoadDeteriorationReps: -1,
+  minDeterioratingRecentObservations: 2,
+  sameLoadProgressionReps: 1,
+  minProgressingRecentObservations: 2
+};
+
+// v1 kept for migration comparison only — never used as a default.
+export const supersededBaselinePolicyV1 = {
+  version: 'adaptive-baseline-v1' as const, baselineWeeks: 8, recentWeeks: 2,
+  minBaselineDistinctDates: 3, minRecentDistinctDates: 2, deteriorationPctThreshold: -5, progressionPctThreshold: 2.5
 };
 
 export type EligibleObservation = {
@@ -104,53 +116,152 @@ export function eligibleExerciseObservations(
   return { observations, exclusions };
 }
 
+export type DirectMetricComparison = {
+  matched: boolean;
+  baselineMedian: number | null;
+  recentMedian: number | null;
+  absoluteChange: number | null;
+  pctChange: number | null;
+  matchedPairCount: number;
+};
+
 export type ExerciseBaseline = {
   groupKey: string;
+  // Direct authoritative performance dimensions (AT-02) — recorded evidence only.
+  sameLoadRepetitions: DirectMetricComparison;      // repetition change at identical load
+  sameRepetitionLoad: DirectMetricComparison;       // load change at identical repetitions
+  effortRir: { baselineMedian: number | null; recentMedian: number | null; change: number | null; coverageNote: string };
+  // Estimated 1RM is a separately labeled supplementary estimate — never a substitute
+  // for directly recorded repetition or load performance, never presented as exact strength.
+  estimated1RmSupplementary: { baselineMedian: number | null; recentMedian: number | null; pctChange: number | null; label: 'supplementary-estimate-not-exact-strength' };
+  // Legacy compat fields (mirror the supplementary estimate; deprecated).
   baselineMedian1RmKg: number | null;
   recentMedian1RmKg: number | null;
+  pctChange: number | null;
   baselineDistinctDates: number;
   recentDistinctDates: number;
-  pctChange: number | null;
+  deterioratingRecentObservations: number;
+  progressingRecentObservations: number;
   classification: 'progressing' | 'stable' | 'deteriorating' | 'insufficient-evidence';
+  classificationBasis: 'direct-same-load' | 'insufficient-evidence';
   evidenceDates: { baseline: string[]; recent: string[] };
   window: { baselineStart: string; baselineEnd: string; recentStart: string; recentEnd: string };
 };
 
-// Baseline windows are non-overlapping: the baseline window ends the day before the
-// recent window begins. Zero or missing baselines never fabricate a percentage.
+type DatedObservation = { date: string; loadKg: number; reps: number; rir: number | null; estimated1RmKg: number };
+
+// Baseline windows are non-overlapping: the 42-day baseline ends the day before the
+// 21-day recent window begins. Zero or missing baselines never fabricate a percentage.
+// Classification is driven by DIRECT same-load repetition evidence; the e1RM estimate
+// is computed alongside but is supplementary labeling only.
 export function assessAdaptivePerformance(
   sessions: CanonicalWorkoutSession[],
-  input: { referenceDate: string; policy?: BaselinePolicy }
+  input: { referenceDate: string; policy?: BaselinePolicy; deloadPlannedDates?: string[] }
 ): { exercises: ExerciseBaseline[]; exclusions: Record<string, number>; policy: BaselinePolicy } {
   const policy = input.policy ?? defaultBaselinePolicy;
-  const recentStart = addDaysUTC(input.referenceDate, -(policy.recentWeeks * 7 - 1));
+  const recentStart = addDaysUTC(input.referenceDate, -(policy.recentDays - 1));
   const baselineEnd = addDaysUTC(recentStart, -1);
-  const baselineStart = addDaysUTC(baselineEnd, -(policy.baselineWeeks * 7 - 1));
+  const baselineStart = addDaysUTC(baselineEnd, -(policy.baselineDays - 1));
+  const plannedDeload = new Set(input.deloadPlannedDates ?? []);
   const { observations, exclusions } = eligibleExerciseObservations(sessions, input.referenceDate);
+  // AT-04: deliberately reduced (planned deload) sessions are excluded from unexplained
+  // deterioration analysis — the deloadPlannedDates input is no longer unused.
+  const filtered = observations.filter((row) => {
+    if (plannedDeload.has(row.date)) { exclusions.planned_deload_session_excluded = (exclusions.planned_deload_session_excluded ?? 0) + 1; return false; }
+    return true;
+  });
   const groups = new Map<string, EligibleObservation[]>();
-  for (const observation of observations) groups.set(observation.groupKey, [...(groups.get(observation.groupKey) ?? []), observation]);
+  for (const observation of filtered) groups.set(observation.groupKey, [...(groups.get(observation.groupKey) ?? []), observation]);
   const exercises: ExerciseBaseline[] = [];
   for (const [groupKey, rows] of groups) {
-    // One value per date (median across same-day sessions) — multiple observations per date never double-count.
-    const perDate = new Map<string, number[]>();
-    for (const row of rows) perDate.set(row.date, [...(perDate.get(row.date) ?? []), row.estimated1RmKg]);
-    const dailyValues = [...perDate.entries()].flatMap(([date, values]) => { const value = median(values); return value === null ? [] : [{ date, value }]; });
-    const baselineRows = dailyValues.filter((row) => row.date >= baselineStart && row.date <= baselineEnd);
-    const recentRows = dailyValues.filter((row) => row.date >= recentStart && row.date <= input.referenceDate);
-    const baselineMedian = median(baselineRows.map((row) => row.value));
-    const recentMedian = median(recentRows.map((row) => row.value));
-    let pctChange: number | null = null;
-    if (baselineMedian !== null && baselineMedian > 0 && recentMedian !== null) pctChange = ((recentMedian - baselineMedian) / baselineMedian) * 100;
+    // One observation per date: the best eligible set (highest load, then reps) —
+    // multiple same-day sessions never double-count.
+    const perDate = new Map<string, DatedObservation>();
+    for (const row of rows) {
+      const existing = perDate.get(row.date);
+      if (!existing || row.loadKg > existing.loadKg || (row.loadKg === existing.loadKg && row.reps > existing.reps)) {
+        perDate.set(row.date, { date: row.date, loadKg: row.loadKg, reps: row.reps, rir: row.rir, estimated1RmKg: row.estimated1RmKg });
+      }
+    }
+    const daily = [...perDate.values()];
+    const baselineRows = daily.filter((row) => row.date >= baselineStart && row.date <= baselineEnd);
+    const recentRows = daily.filter((row) => row.date >= recentStart && row.date <= input.referenceDate);
+
+    // ——— Direct dimension 1: same-load repetition change ———
+    const baselineLoads = new Set(baselineRows.map((row) => row.loadKg));
+    const matchedLoadRows = {
+      baseline: baselineRows.filter((row) => row.loadKg >= 0 && baselineRows.some((b) => b.loadKg === row.loadKg) && recentRows.some((r) => r.loadKg === row.loadKg)),
+      recent: recentRows.filter((row) => baselineLoads.has(row.loadKg))
+    };
+    const baselineMatched = baselineRows.filter((row) => recentRows.some((r) => r.loadKg === row.loadKg));
+    const recentMatched = recentRows.filter((row) => baselineRows.some((b) => b.loadKg === row.loadKg));
+    void matchedLoadRows;
+    let sameLoad: DirectMetricComparison = { matched: false, baselineMedian: null, recentMedian: null, absoluteChange: null, pctChange: null, matchedPairCount: 0 };
+    let deterioratingCount = 0;
+    let progressingCount = 0;
+    if (baselineMatched.length && recentMatched.length) {
+      const baselineMedianReps = median(baselineMatched.map((row) => row.reps));
+      const recentMedianReps = median(recentMatched.map((row) => row.reps));
+      const absoluteChange = baselineMedianReps !== null && recentMedianReps !== null ? recentMedianReps - baselineMedianReps : null;
+      const pctChange = baselineMedianReps !== null && baselineMedianReps > 0 && recentMedianReps !== null ? (absoluteChange! / baselineMedianReps) * 100 : null;
+      sameLoad = { matched: true, baselineMedian: baselineMedianReps, recentMedian: recentMedianReps, absoluteChange, pctChange, matchedPairCount: Math.min(baselineMatched.length, recentMatched.length) };
+      // Per-observation deterioration: compare each recent observation against the
+      // baseline median repetitions AT THE SAME LOAD.
+      for (const observation of recentMatched) {
+        const baselineAtLoad = median(baselineMatched.filter((row) => row.loadKg === observation.loadKg).map((row) => row.reps));
+        if (baselineAtLoad === null || baselineAtLoad <= 0) continue;
+        const repDelta = observation.reps - baselineAtLoad;
+        const repDeltaPct = (repDelta / baselineAtLoad) * 100;
+        if (repDeltaPct <= policy.sameLoadDeteriorationPct && repDelta <= policy.sameLoadDeteriorationReps) deterioratingCount++;
+        if (repDelta >= policy.sameLoadProgressionReps) progressingCount++;
+      }
+    }
+
+    // ——— Direct dimension 2: same-repetition load change ———
+    const baselineRepCounts = new Set(baselineRows.map((row) => row.reps));
+    const baselineMatchedReps = baselineRows.filter((row) => recentRows.some((r) => r.reps === row.reps));
+    const recentMatchedReps = recentRows.filter((row) => baselineRepCounts.has(row.reps));
+    let sameRep: DirectMetricComparison = { matched: false, baselineMedian: null, recentMedian: null, absoluteChange: null, pctChange: null, matchedPairCount: 0 };
+    if (baselineMatchedReps.length && recentMatchedReps.length) {
+      const baselineMedianLoad = median(baselineMatchedReps.map((row) => row.loadKg));
+      const recentMedianLoad = median(recentMatchedReps.map((row) => row.loadKg));
+      const absoluteChange = baselineMedianLoad !== null && recentMedianLoad !== null ? recentMedianLoad - baselineMedianLoad : null;
+      const pctChange = baselineMedianLoad !== null && baselineMedianLoad > 0 && recentMedianLoad !== null ? (absoluteChange! / baselineMedianLoad) * 100 : null;
+      sameRep = { matched: true, baselineMedian: baselineMedianLoad, recentMedian: recentMedianLoad, absoluteChange, pctChange, matchedPairCount: Math.min(baselineMatchedReps.length, recentMatchedReps.length) };
+    }
+
+    // ——— Direct dimension 3: comparable effort (RIR) — unknown never establishes equivalence ———
+    const baselineRir = baselineRows.map((row) => row.rir).filter((value): value is number => value !== null);
+    const recentRir = recentRows.map((row) => row.rir).filter((value): value is number => value !== null);
+    const effort = {
+      baselineMedian: median(baselineRir), recentMedian: median(recentRir),
+      change: median(baselineRir) !== null && median(recentRir) !== null ? median(recentRir)! - median(baselineRir)! : null,
+      coverageNote: baselineRir.length === 0 && recentRir.length === 0 ? 'rir-unknown-not-assumed-equivalent' : baselineRir.length + recentRir.length < 3 ? 'sparse-rir-coverage' : 'rir-recorded'
+    };
+
+    // ——— Supplementary estimate (never primary) ———
+    const baseline1rm = median(baselineRows.map((row) => row.estimated1RmKg));
+    const recent1rm = median(recentRows.map((row) => row.estimated1RmKg));
+    const pct1rm = baseline1rm !== null && baseline1rm > 0 && recent1rm !== null ? ((recent1rm - baseline1rm) / baseline1rm) * 100 : null;
+
+    // ——— Classification: direct same-load evidence is authoritative ———
     let classification: ExerciseBaseline['classification'] = 'insufficient-evidence';
-    if (baselineRows.length >= policy.minBaselineDistinctDates && recentRows.length >= policy.minRecentDistinctDates && pctChange !== null) {
-      if (pctChange <= policy.deteriorationPctThreshold) classification = 'deteriorating';
-      else if (pctChange >= policy.progressionPctThreshold) classification = 'progressing';
+    const sufficientDates = baselineRows.length >= policy.minBaselineDistinctDates && recentRows.length >= policy.minRecentDistinctDates;
+    if (sufficientDates && sameLoad.matched) {
+      if (deterioratingCount >= policy.minDeterioratingRecentObservations) classification = 'deteriorating';
+      else if (progressingCount >= policy.minProgressingRecentObservations) classification = 'progressing';
       else classification = 'stable';
     }
     exercises.push({
-      groupKey, baselineMedian1RmKg: baselineMedian, recentMedian1RmKg: recentMedian,
+      groupKey,
+      sameLoadRepetitions: sameLoad,
+      sameRepetitionLoad: sameRep,
+      effortRir: effort,
+      estimated1RmSupplementary: { baselineMedian: baseline1rm, recentMedian: recent1rm, pctChange: pct1rm, label: 'supplementary-estimate-not-exact-strength' },
+      baselineMedian1RmKg: baseline1rm, recentMedian1RmKg: recent1rm, pctChange: pct1rm,
       baselineDistinctDates: baselineRows.length, recentDistinctDates: recentRows.length,
-      pctChange, classification,
+      deterioratingRecentObservations: deterioratingCount, progressingRecentObservations: progressingCount,
+      classification, classificationBasis: classification === 'insufficient-evidence' ? 'insufficient-evidence' : 'direct-same-load',
       evidenceDates: { baseline: baselineRows.map((row) => row.date).sort(), recent: recentRows.map((row) => row.date).sort() },
       window: { baselineStart, baselineEnd, recentStart, recentEnd: input.referenceDate }
     });
@@ -179,8 +290,9 @@ export type AdaptiveDecisionInput = {
   persistentDeteriorationWeeks?: number;
   minDeterioratedGroupsForDeload?: number;
   deloadPlannedDates?: string[];
-  painOrRecoveryConcern?: boolean;
-  recoveryEvidenceSufficient?: boolean;
+  painOrRecoveryConcern?: boolean | undefined;
+  recoveryEvidenceSufficient?: boolean | undefined;
+  recoveryImpaired?: boolean | null | undefined;  // AT-01: substance dimension — null unknown, false normal
   phase?: 'neutral' | 'pre-cut' | 'cut' | 'maintenance' | 'other' | 'unknown';
 };
 
@@ -239,10 +351,15 @@ export function unifiedAdaptiveDecision(input: AdaptiveDecisionInput): {
   }
   const broadDeterioration = deteriorated.length >= minGroups;
   const recoverySufficient = input.recoveryEvidenceSufficient === true;
-  const proposeDeload = broadDeterioration && recoverySufficient;
+  // AT-01: coverage is not fatigue. A deload proposal additionally requires positive
+  // evidence of impaired recovery; unknown (null) or evidence-of-normal (false) never qualifies.
+  // No legacy fallback: coverage alone never establishes fatigue (AT-01 / QA regression 2-3).
+  const impairmentEvidence = input.recoveryImpaired === true;
+  const proposeDeload = broadDeterioration && recoverySufficient && impairmentEvidence;
   const reasons: string[] = [];
   if (!broadDeterioration) reasons.push(deteriorated.length === 0 ? 'no_persistent_deterioration_detected' : 'deterioration_localized_insufficient_breadth_for_whole_body_fatigue');
   else if (!recoverySufficient) reasons.push(input.recoveryEvidenceSufficient === undefined ? 'recovery_evidence_unknown_cannot_establish_fatigue' : 'recovery_evidence_insufficient');
+  else if (!impairmentEvidence) reasons.push(input.recoveryImpaired === false ? 'recorded_recovery_normal_no_impairment_evidence' : 'impairment_evidence_unknown_normal_checkins_do_not_establish_fatigue');
   else reasons.push('broad_persistent_deterioration_with_recovery_evidence_supports_deload_consideration');
   // Mutual exclusion is structural: a deload proposal suppresses overload decisions.
   const finalDecisions = proposeDeload

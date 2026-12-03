@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { adaptiveSourceFingerprint, applyNotificationAction, assessAdaptivePerformance, canonicalPerformanceIntelligence, evaluateNotification, generateDeloadProposal, transitionDeload, compareWeeks, completeDayIntakes, filterRange, goalProgress, preferredDailyMeasurements, sleepPerformanceCorrelation, todayInTimeZone, trailingAverage, unifiedAdaptiveDecision, type RangeKey } from '@form/domain';
+import { resolveRecoveryContext, adaptiveSourceFingerprint, applyNotificationAction, assessAdaptivePerformance, canonicalPerformanceIntelligence, evaluateNotification, generateDeloadProposal, transitionDeload, compareWeeks, completeDayIntakes, filterRange, goalProgress, preferredDailyMeasurements, sleepPerformanceCorrelation, todayInTimeZone, trailingAverage, unifiedAdaptiveDecision, type RangeKey } from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, MetricTile, PageHeader } from '../components/common';
@@ -31,7 +31,8 @@ export function ProgressScreen() {
     const nowIso = new Date().toISOString();
     const referenceDate = todayInTimeZone(timezone);
     const assessment = assessAdaptivePerformance(canonicalWorkouts, { referenceDate });
-    const decision = unifiedAdaptiveDecision({ referenceDate, assessment });
+    const recoveryContext = resolveRecoveryContext(checkins, referenceDate);
+    const decision = unifiedAdaptiveDecision({ referenceDate, assessment, recoveryEvidenceSufficient: recoveryContext.evidenceSufficient === true, recoveryImpaired: recoveryContext.impairedRecovery, painOrRecoveryConcern: recoveryContext.explicitConcern || undefined });
     const fingerprint = adaptiveSourceFingerprint(canonicalWorkouts);
     const evaluations: Array<[Parameters<typeof evaluateNotification>[0], string, string[]]> = [];
     if (decision.deloadProposal.proposed) evaluations.push(['deload-proposed', referenceDate, decision.deloadProposal.evidenceDates]);
@@ -70,7 +71,8 @@ export function ProgressScreen() {
   const recovery = sleepPerformanceCorrelation(state.data.checkins, state.data.canonicalWorkouts);
   const weeklyComparison = compareWeeks(state.data.canonicalWorkouts, today);
   const adaptiveAssessment = assessAdaptivePerformance(state.data.canonicalWorkouts, { referenceDate: today });
-  const adaptiveDecision = unifiedAdaptiveDecision({ referenceDate: today, assessment: adaptiveAssessment });
+  const adaptiveRecoveryContext = resolveRecoveryContext(state.data.checkins, today);
+  const adaptiveDecision = unifiedAdaptiveDecision({ referenceDate: today, assessment: adaptiveAssessment, recoveryEvidenceSufficient: adaptiveRecoveryContext.evidenceSufficient === true, recoveryImpaired: adaptiveRecoveryContext.impairedRecovery, painOrRecoveryConcern: adaptiveRecoveryContext.explicitConcern || undefined });
   const deloadDraft = adaptiveDecision.deloadProposal.proposed ? generateDeloadProposal(state.data.canonicalWorkouts, { referenceDate: today }) : null;
   const activeDeload = state.data.adaptiveStore.deloadPlans.find((plan) => plan.state === 'confirmed' || plan.state === 'active') ?? null;
   const measurementCoverage = coverageDays === null ? null : { measured: weights.length, days: coverageDays, percent: Math.round((weights.length / coverageDays) * 100) };

@@ -31,3 +31,4 @@ export * from './adaptiveTraining';
 export * from './weeklyPerformance';
 export * from './deloadEngine';
 export * from './adaptiveNotifications';
+export * from './recoveryContext';
