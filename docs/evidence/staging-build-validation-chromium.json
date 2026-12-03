@@ -6,7 +6,7 @@
     "twoDistinctBuildFingerprints": {
       "status": "PASS",
       "nameA": "form-shell-build-e2ca96c19d5a",
-      "nameB": "form-shell-build-83cdc32cdcc2"
+      "nameB": "form-shell-build-835417863d3d"
     },
     "initialBuildServiceWorkerAndSyntheticState": {
       "status": "PASS",
@@ -32,11 +32,12 @@
     "upgradeToDistinctBuildPreservesExistingUserState": {
       "status": "PASS",
       "keys": [
-        "form-shell-build-83cdc32cdcc2"
+        "form-shell-build-835417863d3d",
+        "form-catalog-build-8092d8f952ee"
       ],
       "rows": 1,
       "kcal": 297,
-      "expected": "form-shell-build-83cdc32cdcc2"
+      "expected": "form-shell-build-835417863d3d"
     },
     "staticArtifactExternalApisAbsentIncludingOpenFoodFacts": {
       "status": "PASS",
@@ -48,7 +49,8 @@
       "status": "PASS",
       "testUtilsCached": false,
       "keys": [
-        "form-shell-build-83cdc32cdcc2"
+        "form-shell-build-835417863d3d",
+        "form-catalog-build-8092d8f952ee"
       ]
     },
     "rollbackToPriorDistinctBuildPreservesExistingUserState": {
