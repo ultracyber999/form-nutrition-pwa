@@ -1,0 +1,265 @@
+$ pnpm lint && pnpm typecheck && pnpm test && pnpm build && node scripts/build-browser-test-utils.mjs && node scripts/validate-usda-browser-catalog.mjs
+$ eslint .
+$ pnpm -r --if-present typecheck && tsc --noEmit -p api/tsconfig.json
+packages/contracts typecheck$ tsc --noEmit
+packages/design typecheck$ tsc --noEmit
+packages/design typecheck: Done
+packages/contracts typecheck: Done
+packages/test-data typecheck$ tsc --noEmit
+packages/test-data typecheck: Done
+packages/domain typecheck$ tsc --noEmit
+packages/domain typecheck: Done
+packages/data typecheck$ tsc --noEmit
+packages/data typecheck: Done
+apps/web typecheck$ tsc --noEmit
+apps/web typecheck: Done
+$ pnpm -r --if-present test && node scripts/validate-api.mjs && node scripts/validate-food-catalog-etl.mjs && node scripts/validate-acceptance-matrix.mjs && node scripts/validate-food-data-quality.mjs && python3 scripts/validate_usda_core_quality.py
+Scope: 6 of 7 workspace projects
+packages/design test$ vitest run
+packages/contracts test$ vitest run
+packages/contracts test: 
+packages/contracts test:  RUN  v3.2.4 /home/ubuntu/repos/form/packages/contracts
+packages/contracts test: 
+packages/design test: 
+packages/design test:  RUN  v3.2.4 /home/ubuntu/repos/form/packages/design
+packages/design test: 
+packages/design test:  ✓ src/index.test.ts (3 tests) 2ms
+packages/design test: 
+packages/design test:  Test Files  1 passed (1)
+packages/design test:       Tests  3 passed (3)
+packages/design test:    Start at  23:29:43
+packages/design test:    Duration  329ms (transform 38ms, setup 0ms, collect 35ms, tests 2ms, environment 0ms, prepare 65ms)
+packages/design test: 
+packages/contracts test:  ✓ src/index.test.ts (5 tests) 9ms
+packages/design test: Done
+packages/contracts test: 
+packages/contracts test:  Test Files  1 passed (1)
+packages/contracts test:       Tests  5 passed (5)
+packages/contracts test:    Start at  23:29:43
+packages/contracts test:    Duration  416ms (transform 71ms, setup 0ms, collect 136ms, tests 9ms, environment 0ms, prepare 109ms)
+packages/contracts test: 
+packages/contracts test: Done
+packages/test-data test$ vitest run
+packages/test-data test: 
+packages/test-data test:  RUN  v3.2.4 /home/ubuntu/repos/form/packages/test-data
+packages/test-data test: 
+packages/test-data test:  ✓ src/index.test.ts (3 tests) 2ms
+packages/test-data test: 
+packages/test-data test:  Test Files  1 passed (1)
+packages/test-data test:       Tests  3 passed (3)
+packages/test-data test:    Start at  23:29:44
+packages/test-data test:    Duration  213ms (transform 35ms, setup 0ms, collect 31ms, tests 2ms, environment 0ms, prepare 51ms)
+packages/test-data test: 
+packages/test-data test: Done
+packages/domain test$ vitest run --coverage
+packages/domain test: 
+packages/domain test:  RUN  v3.2.4 /home/ubuntu/repos/form/packages/domain
+packages/domain test:       Coverage enabled with v8
+packages/domain test: 
+packages/domain test:  ✓ src/dates.test.ts (5 tests) 22ms
+packages/domain test:  ✓ src/hardening.test.ts (6 tests) 22ms
+packages/domain test:  ✓ src/coach.test.ts (14 tests) 44ms
+packages/domain test:  ✓ src/canonicalTraining.test.ts (31 tests) 124ms
+packages/domain test:  ✓ src/liveProvider.test.ts (28 tests) 29ms
+packages/domain test:  ✓ src/assistantTools.test.ts (30 tests) 66ms
+packages/domain test:  ✓ src/adaptiveTraining.test.ts (20 tests) 18ms
+packages/domain test:  ✓ src/progression.test.ts (8 tests) 12ms
+packages/domain test:  ✓ src/adaptiveCoordinator.test.ts (8 tests) 17ms
+packages/domain test:  ✓ src/nutritionIntelligence.test.ts (5 tests) 16ms
+packages/domain test:  ✓ src/adaptive-integration.test.ts (8 tests) 19ms
+packages/domain test:  ✓ src/performanceIntelligence.test.ts (7 tests) 23ms
+packages/domain test:  ✓ src/adaptive-regressions.test.ts (8 tests) 21ms
+packages/domain test:  ✓ src/adaptive-performance.test.ts (1 test) 536ms
+packages/domain test:    ✓ Milestone 7 adaptive performance benchmarks > measures analytics latency on realistic 500-session/10k-set history plus stress scenario  534ms
+packages/domain test:  ✓ src/trainingIntelligence.test.ts (5 tests) 10ms
+packages/domain test:  ✓ src/weeklyPerformance.test.ts (8 tests) 7ms
+packages/domain test:  ✓ src/weeklyExerciseIntelligence.test.ts (7 tests) 5ms
+packages/domain test:  ✓ src/performance.test.ts (7 tests) 13ms
+packages/domain test:  ✓ src/sync.test.ts (6 tests) 10ms
+packages/domain test:  ✓ src/nutrition.test.ts (7 tests) 9ms
+packages/domain test:  ✓ src/golden.test.ts (19 tests) 6ms
+packages/domain test:  ✓ src/foodIntegration.test.ts (3 tests) 6ms
+packages/domain test:  ✓ src/history.test.ts (2 tests) 8ms
+packages/domain test:  ✓ src/adaptiveNotifications.test.ts (7 tests) 3ms
+packages/domain test:  ✓ src/workouts.test.ts (6 tests) 4ms
+packages/domain test:  ✓ src/adaptiveNotificationsQa.test.ts (5 tests) 4ms
+packages/domain test:  ✓ src/exerciseLibrary.test.ts (2 tests) 3ms
+packages/domain test: 
+packages/domain test:  Test Files  27 passed (27)
+packages/domain test:       Tests  263 passed (263)
+packages/domain test:    Start at  23:29:44
+packages/domain test:    Duration  1.66s (transform 819ms, setup 0ms, collect 2.29s, tests 1.06s, environment 4ms, prepare 1.87s)
+packages/domain test: 
+packages/domain test:  % Coverage report from v8
+packages/domain test: -------------------|---------|----------|---------|---------|-------------------
+packages/domain test: File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
+packages/domain test: -------------------|---------|----------|---------|---------|-------------------
+packages/domain test: All files          |   91.14 |    84.52 |   93.68 |   91.14 |                   
+packages/domain test:  ...Coordinator.ts |     100 |    81.48 |     100 |     100 | 42,81-87,103-111  
+packages/domain test:  ...tifications.ts |     100 |    88.23 |     100 |     100 | 48,115-116        
+packages/domain test:  ...iveTraining.ts |   95.74 |    87.07 |     100 |   95.74 | ...25-427,431-433 
+packages/domain test:  analytics.ts      |     100 |    94.54 |     100 |     100 | 22-23,43          
+packages/domain test:  assistantTools.ts |   84.04 |    76.68 |   85.71 |   84.04 | ...54-458,460-462 
+packages/domain test:  ...calTraining.ts |   80.96 |    86.24 |   88.88 |   80.96 | ...66-196,200-235 
+packages/domain test:  coach.ts          |   98.19 |    93.33 |   83.33 |   98.19 | 235-237           
+packages/domain test:  dates.ts          |     100 |    95.65 |     100 |     100 | 30                
+packages/domain test:  deloadEngine.ts   |     100 |    82.69 |     100 |     100 | ...87,207,221-222 
+packages/domain test:  ...ciseLibrary.ts |     100 |      100 |     100 |     100 |                   
+packages/domain test:  ...Integration.ts |     100 |    72.72 |     100 |     100 | 4,8,10            
+packages/domain test:  history.ts        |   97.43 |     75.6 |     100 |   97.43 | 36                
+packages/domain test:  index.ts          |       0 |        0 |       0 |       0 | 1-35              
+packages/domain test:  liveProvider.ts   |   86.04 |    78.78 |   88.88 |   86.04 | 28-36,66,88-89    
+packages/domain test:  mealParsing.ts    |   56.92 |     61.9 |      80 |   56.92 | 8-13,40-51,62-71  
+packages/domain test:  nutrition.ts      |     100 |    96.36 |     100 |     100 | 117,122,140,155   
+packages/domain test:  ...nCorrection.ts |   93.75 |    88.46 |      80 |   93.75 | 10-11             
+packages/domain test:  ...ntelligence.ts |   85.93 |    88.07 |   82.35 |   85.93 | ...91-200,203-212 
+packages/domain test:  performance.ts    |     100 |    81.13 |     100 |     100 | ...33-44,55,64,73 
+packages/domain test:  ...ntelligence.ts |     100 |    75.21 |     100 |     100 | ...08,113,115,118 
+packages/domain test:  plan.ts           |   96.42 |     91.3 |     100 |   96.42 | 19                
+packages/domain test:  progression.ts    |   88.88 |    90.62 |     100 |   88.88 | 47-48,60-61,72-73 
+packages/domain test:  ...tResolution.ts |     100 |     90.9 |     100 |     100 | 11                
+packages/domain test:  ...veryContext.ts |   98.59 |    54.83 |     100 |   98.59 | 91                
+packages/domain test:  sync.ts           |   90.62 |    81.81 |     100 |   90.62 | 36-38             
+packages/domain test:  ...ntelligence.ts |     100 |    77.55 |     100 |     100 | ...39,65,68,75,79 
+packages/domain test:  ...Performance.ts |     100 |    83.15 |     100 |     100 | ...28,238-239,279 
+packages/domain test:  workouts.ts       |     100 |    96.36 |     100 |     100 | 48,58             
+packages/domain test: -------------------|---------|----------|---------|---------|-------------------
+packages/domain test: Done
+packages/data test$ vitest run
+packages/data test: 
+packages/data test:  RUN  v3.2.4 /home/ubuntu/repos/form/packages/data
+packages/data test: 
+packages/data test:  ✓ src/adaptive-persistence.test.ts (2 tests) 69ms
+packages/data test: stderr | src/canonicalWorkouts.test.ts > canonical workout repository > enforces expected revision atomically and survives reopen
+packages/data test: Another connection wants to delete database 'canonical-revision-a'. Closing db now to resume the delete request.
+packages/data test: 
+packages/data test:  ✓ src/nutritionIntelligence.test.ts (3 tests) 98ms
+packages/data test:  ✓ src/canonicalWorkouts.test.ts (12 tests) 216ms
+packages/data test:  ✓ src/workouts.test.ts (1 test) 77ms
+packages/data test:  ✓ src/food-search.test.ts (8 tests) 20ms
+packages/data test:  ✓ src/history.test.ts (1 test) 49ms
+packages/data test: stdout | src/performance.test.ts > realistic local-scale performance smoke > loads and analyzes approximately 10k food entries within local performance budget
+packages/data test: PERF_SCALE entries=9855 bulkWriteMs=298.1 readMs=105.5 analyticsMs=1.8 exportMs=148.2 exportEntries=9855
+packages/data test: 
+packages/data test:  ✓ src/performance.test.ts (1 test) 562ms
+packages/data test:    ✓ realistic local-scale performance smoke > loads and analyzes approximately 10k food entries within local performance budget  561ms
+packages/data test:  ✓ src/repository.test.ts (36 tests) 582ms
+packages/data test:  ↓ src/catalog-benchmark.test.ts (2 tests | 2 skipped)
+packages/data test:  ✓ src/dr-exercise.test.ts (2 tests) 6848ms
+packages/data test:    ✓ RC4 complete disaster-recovery exercise > restores every owner record class exactly and reinstalls the verified catalog  4862ms
+packages/data test:    ✓ RC4 multi-year personal-history backup sizing > measures export size for three synthetic years of daily owner records  1985ms
+packages/data test:  ✓ src/real-food-catalog.test.ts (11 tests) 14291ms
+packages/data test:    ✓ real USDA Foundation catalog release gate > compact runtime rows expose explicit projection identity linked to the full immutable version  505ms
+packages/data test:    ✓ real USDA Foundation catalog release gate >  activates the compressed bundled USDA core catalog artifact with real row counts  2638ms
+packages/data test:    ✓ real USDA Foundation catalog release gate > exports a portable owner backup without unreferenced official catalog rows and restores exact references  3092ms
+packages/data test:    ✓ real USDA Foundation catalog release gate > RC4-R01 replace-all restore degrades incomplete catalog metadata and reinstall recovers exact state  5152ms
+packages/data test:    ✓ real USDA Foundation catalog release gate > recipe engine numerical regression against real USDA rows with independent calculation  2623ms
+packages/data test: 
+packages/data test:  Test Files  10 passed | 1 skipped (11)
+packages/data test:       Tests  77 passed | 2 skipped (79)
+packages/data test:    Start at  23:29:46
+packages/data test:    Duration  15.02s (transform 589ms, setup 0ms, collect 3.26s, tests 22.81s, environment 1ms, prepare 606ms)
+packages/data test: 
+packages/data test: Done
+apps/web test$ vitest run
+apps/web test: 
+apps/web test:  RUN  v3.2.4 /home/ubuntu/repos/form/apps/web
+apps/web test: 
+apps/web test:  ✓ src/dailyFocus.test.ts (14 tests) 6ms
+apps/web test:  ✓ src/lib/auth-client.test.ts (4 tests) 27ms
+apps/web test:  ✓ src/trendGeometry.test.ts (1 test) 8ms
+apps/web test:  ✓ src/utils.test.ts (3 tests) 16ms
+apps/web test:  ✓ src/lib/sync-client.test.ts (5 tests) 111ms
+apps/web test:  ✓ src/nutritionConversation.test.ts (12 tests) 217ms
+apps/web test: 
+apps/web test:  Test Files  6 passed (6)
+apps/web test:       Tests  39 passed (39)
+apps/web test:    Start at  23:30:02
+apps/web test:    Duration  1.34s (transform 492ms, setup 0ms, collect 2.07s, tests 385ms, environment 1ms, prepare 555ms)
+apps/web test: 
+apps/web test: Done
+{"component":"nivne_api","event":"readiness_unavailable"}
+{"component":"nivne_api","event":"login_delivery_failed"}
+{"component":"nivne_api","event":"sync_unavailable"}
+{"total":61,"passed":61,"failed":0}
+{"total":11,"passed":11,"failed":0}
+{"pass":true,"rows":184,"uniqueIds":184}
+{"pass":true,"errors":[],"reportPath":"docs/evidence/real-food-catalog/usda-foundation-2026-10-29/quality-report.json"}
+{"pass": true, "errors": [], "report": "docs/evidence/real-food-catalog/usda-core-2026-01-quality-report.json", "rows": 13649}
+$ pnpm -r --if-present build
+packages/design build$ tsc --noEmit
+packages/contracts build$ tsc --noEmit
+packages/design build: Done
+packages/contracts build: Done
+packages/test-data build$ tsc --noEmit
+packages/test-data build: Done
+packages/domain build$ tsc --noEmit
+packages/domain build: Done
+packages/data build$ tsc --noEmit
+packages/data build: Done
+apps/web build$ node ../../scripts/write-official-catalog-pin.mjs && tsc --noEmit && vite build && node ../../scripts/finalize-sw.mjs
+apps/web build: official-usda-manifest-sha256=c8792a56b99fe5b0f1197d9af40ff3a0016cc302f7ac17f77c36f90d36703f18
+apps/web build: vite v7.2.7 building client environment for production...
+apps/web build: transforming...
+apps/web build: ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js (400:0): A comment
+apps/web build: 
+apps/web build: "// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
+apps/web build: 
+apps/web build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+apps/web build: ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js (74:0): A comment
+apps/web build: 
+apps/web build: "/** Anchors a pattern source. The interpolation lives here rather than at the call site because
+apps/web build:  * esbuild will not drop a `@__PURE__` call whose own argument interpolates a variable, but it
+apps/web build:  * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
+apps/web build: 
+apps/web build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+apps/web build: ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js (74:0): A comment
+apps/web build: 
+apps/web build: "/** Anchors a pattern source. The interpolation lives here rather than at the call site because
+apps/web build:  * esbuild will not drop a `@__PURE__` call whose own argument interpolates a variable, but it
+apps/web build:  * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
+apps/web build: 
+apps/web build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+apps/web build: ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js (400:0): A comment
+apps/web build: 
+apps/web build: "// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
+apps/web build: 
+apps/web build: in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+apps/web build: ✓ 209 modules transformed.
+apps/web build: rendering chunks...
+apps/web build: computing gzip size...
+apps/web build: dist/index.html                                   1.24 kB │ gzip:   0.63 kB
+apps/web build: dist/assets/legacyMigration-CJnjA43I.js           4.74 kB
+apps/web build: dist/assets/bundled-catalog.worker-CL5gRjyd.js  327.57 kB
+apps/web build: dist/assets/index-jPQEfRy8.css                   54.71 kB │ gzip:  11.62 kB
+apps/web build: dist/assets/dailyFocus--nhU1MNp.js                0.96 kB │ gzip:   0.59 kB │ map:     3.47 kB
+apps/web build: dist/assets/imageSanitize-DOWbcn6a.js             1.14 kB │ gzip:   0.64 kB │ map:     3.28 kB
+apps/web build: dist/assets/utils-DfJVhl_o.js                     1.42 kB │ gzip:   0.83 kB │ map:     4.27 kB
+apps/web build: dist/assets/Identity-9hsR-SJf.js                  2.33 kB │ gzip:   1.16 kB │ map:     4.99 kB
+apps/web build: dist/assets/load-bundled-catalog-CaKfATYS.js      2.71 kB │ gzip:   1.25 kB │ map:     7.54 kB
+apps/web build: dist/assets/trainingIntelligence-D9Pq8VCL.js      3.39 kB │ gzip:   1.53 kB │ map:    10.70 kB
+apps/web build: dist/assets/TrendChart-Cmzp8WNQ.js                3.43 kB │ gzip:   1.59 kB │ map:    10.48 kB
+apps/web build: dist/assets/auth-client-Cfiwh4ic.js               3.59 kB │ gzip:   1.47 kB │ map:     9.87 kB
+apps/web build: dist/assets/common-DR-uJwIJ.js                    4.14 kB │ gzip:   1.73 kB │ map:    10.75 kB
+apps/web build: dist/assets/legacyMigration-CpYApsro.js           4.73 kB │ gzip:   2.07 kB │ map:    14.13 kB
+apps/web build: dist/assets/Onboarding-DgHJTZOn.js                7.31 kB │ gzip:   2.44 kB │ map:    16.34 kB
+apps/web build: dist/assets/CheckIn-zZmNYLB2.js                   7.42 kB │ gzip:   2.64 kB │ map:    18.09 kB
+apps/web build: dist/assets/performance-hsKOKbPO.js               8.07 kB │ gzip:   2.81 kB │ map:    24.87 kB
+apps/web build: dist/assets/History-CxrzBxJc.js                  12.56 kB │ gzip:   4.14 kB │ map:    24.85 kB
+apps/web build: dist/assets/Today-DBDeQp56.js                    14.23 kB │ gzip:   4.64 kB │ map:    28.84 kB
+apps/web build: dist/assets/Progress-YmKV-phO.js                 22.41 kB │ gzip:   6.75 kB │ map:    53.86 kB
+apps/web build: dist/assets/Coach-tq3OA7M9.js                    22.52 kB │ gzip:   7.65 kB │ map:    46.11 kB
+apps/web build: dist/assets/Settings-qjiV6iCs.js                 23.33 kB │ gzip:   7.20 kB │ map:    49.15 kB
+apps/web build: dist/assets/Training-Dgpe5W0S.js                 25.21 kB │ gzip:   7.22 kB │ map:    52.17 kB
+apps/web build: dist/assets/Live-DB1LZoMO.js                     31.70 kB │ gzip:  10.21 kB │ map:    76.28 kB
+apps/web build: dist/assets/Nutrition-BHegpeow.js                47.17 kB │ gzip:  13.95 kB │ map:   120.63 kB
+apps/web build: dist/assets/index-CXDngV38.js                   665.55 kB │ gzip: 204.92 kB │ map: 3,108.66 kB
+apps/web build: ✓ built in 3.62s
+apps/web build: service-worker-cache=form-shell-build-6fc5ca269d59 catalog-cache=form-catalog-build-8092d8f952ee
+apps/web build: Done
+
+  .tmp/browser-test-utils.js  1.3mb ⚠️
+
+⚡ Done in 30ms
+.tmp/browser-test-utils.js
+{"total":14,"passed":14,"failed":0}
