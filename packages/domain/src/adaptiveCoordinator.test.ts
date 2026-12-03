@@ -117,7 +117,7 @@ describe('AT-01 recovery context resolution through coordinator', () => {
 describe('AT-04 breadth independence — QA regression 7', () => {
   it('same-exercise segment/configuration variants never inflate whole-body fatigue breadth', () => {
     // one exercise (same names/equipment) across three segment configurations — must count as ONE independent unit.
-    const build = (suffix: string, loadBasis: 'external_load' | 'machine_stack' | 'cable_stack') => {
+    const build = (suffix: string, loadBasis: 'external_load' | 'machine_stack' | 'per_side') => {
       const sessions = [...B.map((d) => session(d, 100, 8)), ...R.map((d) => session(d, 100, 5))];
       return sessions.map((s, i) => {
         const copy = structuredClone(s);
@@ -126,7 +126,7 @@ describe('AT-04 breadth independence — QA regression 7', () => {
         return copy;
       });
     };
-    const sessions = [...build('a', 'external_load'), ...build('b', 'machine_stack'), ...build('c', 'cable_stack')];
+    const sessions = [...build('a', 'external_load'), ...build('b', 'machine_stack'), ...build('c', 'per_side')];
     const impairedRecovery = ['2026-02-16','2026-02-17','2026-02-18','2026-02-19','2026-02-20','2026-02-24'].map((d) => checkin(d, 5, 2));
     const result = coordinatedAdaptiveRecommendations(sessions, { referenceDate: REFERENCE, checkins: impairedRecovery });
     expect(result.decision.deloadProposal.proposed).toBe(false);
