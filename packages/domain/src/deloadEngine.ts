@@ -1,4 +1,5 @@
 import type { CanonicalWorkoutSession } from '@form/contracts';
+import { canonicalIdentityKey, canonicalSegmentSemanticsKey } from './canonicalTraining';
 import { eligibleExerciseObservations } from './adaptiveTraining';
 
 // Deload proposal engine — Milestone 4.
@@ -64,9 +65,25 @@ export function generateDeloadProposal(
     if (!recent.length) continue;
     const best = [...recent].sort((a, b) => b.loadKg - a.loadKg || b.reps - a.reps)[0];
     if (!best) continue;
-    const perDate = new Map<string, number>();
-    for (const row of recent) perDate.set(row.date, (perDate.get(row.date) ?? 0) + 1);
-    const referenceSets = 3; // documented default; session-set counting refined with program data in later milestones
+    // AT-08: no prescribed-program entity exists in the architecture. Reference set counts
+    // are derived from actual observed working-set counts (median across recent sessions)
+    // and labeled as provisional estimates — never represented as the owner's program.
+    const setCounts: number[] = [];
+    for (const session of sessions) {
+      if (!recent.some((row) => row.sessionId === session.id)) continue;
+      for (const exercise of session.exercises) {
+        const workingSets = exercise.sets.filter((set) => set.kind === 'working' && set.status === 'complete').length;
+        // attribute the count to this group only when the exercise participates in it
+        const participates = exercise.sets.some((set) => set.segments.some((seg) => {
+          const key = canonicalIdentityKey(exercise);
+          const semKey = canonicalSegmentSemanticsKey(seg);
+          return semKey !== null && `${key}|${semKey}` === groupKey;
+        }));
+        if (participates && workingSets > 0) setCounts.push(workingSets);
+      }
+    }
+    const sortedCounts = [...setCounts].sort((a, b) => a - b);
+    const referenceSets = sortedCounts.length ? sortedCounts[Math.floor(sortedCounts.length / 2)]! : 3;
     const increment = input.equipmentIncrementsKg?.[groupKey] ?? policy.roundingIncrementKg;
     const rawLoad = best.loadKg * (policy.intensityRetentionPct / 100);
     const proposedLoad = roundToIncrement(rawLoad, increment);
@@ -88,7 +105,8 @@ export function generateDeloadProposal(
     status: 'draft',
     rationale: [
       `volume reduced ${policy.volumeReductionPct}% with intensity retained at ${policy.intensityRetentionPct}% — reduced training preferred over complete cessation`,
-      'research-informed engineering heuristic; exact percentages are configurable policy, not validated scientific constants'
+      'research-informed engineering heuristic; exact percentages are configurable policy, not validated scientific constants',
+      'provisional-estimate: no configured training program exists — references derive from recent observed practice, not from a prescribed program'
     ],
     evidenceDates: [...evidence].sort()
   };

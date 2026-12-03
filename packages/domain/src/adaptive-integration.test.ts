@@ -61,7 +61,7 @@ describe('Milestone 4 deload proposal engine', () => {
     // raw: 100 * 0.9 = 90 → rounded to 2.5 increment = 90
     expect(ex.proposedLoadKg).toBe(90);
     expect(ex.roundingAppliedKg).toBeCloseTo(0, 5);
-    expect(ex.proposedSetsPerSession).toBe(Math.max(1, Math.round(3 * 0.6)));
+    expect(ex.proposedSetsPerSession).toBe(Math.max(1, Math.round(1 * 0.6))); // 1 observed working set in fixture
     expect(proposal.policyVersion).toBe('deload-v1');
     expect(proposal.durationDays).toBe(defaultDeloadPolicy.durationDays);
   });
