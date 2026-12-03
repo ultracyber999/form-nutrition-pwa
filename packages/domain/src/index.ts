@@ -26,3 +26,4 @@ export * from './performanceIntelligence';
 export * from './foodIntegration';
 
 export * from './sync';
+export * from './mealParsing';

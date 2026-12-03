@@ -39,7 +39,7 @@ function Answer({ result }: { result: AssistantResult }) {
     case 'recipe-portion':
       return <p>ערכים למנה: <bdi>{result.portion.nutrientSnapshot.kcal === null ? 'קלוריות לא ידועות' : `${fmt(result.portion.nutrientSnapshot.kcal, 1)} קל׳`}</bdi> · חלבון <bdi>{result.portion.nutrientSnapshot.proteinG === null ? 'לא ידוע' : fmt(result.portion.nutrientSnapshot.proteinG, 1)}</bdi> גרם</p>;
     case 'nutrition-period':
-      return <p>ימים מתועדים: {result.insights.weekly.loggedDays} · ימים שלמים: {result.insights.weekly.confirmedDays}. {result.insights.weekly.confirmedDays === 0 ? 'אין ימים שלמים מאושרים — אין ממוצעים מהימנים.' : ''}</p>;
+      return <p>תקופה <bdi>{result.analysis.startDate}–{result.analysis.endDate}</bdi> ({result.analysis.inclusiveDays} ימים): {result.analysis.summary.loggedDays} מתועדים · {result.analysis.summary.confirmedDays} שלמים · {result.analysis.summary.partialDays} חלקיים · {result.analysis.summary.missingDays} חסרים. {result.analysis.summary.confirmedDays === 0 ? 'אין ימים שלמים מאושרים — אין ממוצעים מהימנים.' : ''}</p>;
     case 'nutrition-remaining':
       return <ul>{nutrientKeys.map((key) => <li key={key}>{nutrientLabels[key]} · <bdi>{result.remaining[key] === null ? 'לא ידוע' : fmt(result.remaining[key] ?? 0, 1)}</bdi>{result.incomplete ? ' (סכום חלקי)' : ''}</li>)}</ul>;
     case 'exercise-comparison':
@@ -109,11 +109,11 @@ export function CoachAssistant() {
         readRecipes: () => repo.listRecipes(),
         readEntriesRange: async (startDate, endDate) => (await repo.listFoodEntries()).filter((entry) => entry.localDate >= startDate && entry.localDate <= endDate),
         readDiaryDays: () => repo.listDiaryDays(),
-        readNutritionPlan: async () => {
+        readNutritionPlan: async (date) => {
           const plans = await repo.listPlans();
-          const today = todayInTimeZone(timezone);
-          return [...plans].reverse().find((plan) => plan.effectiveFrom <= today) ?? null;
+          return [...plans].reverse().find((plan) => plan.effectiveFrom <= date) ?? null;
         },
+        readCurrentLocalDate: () => todayInTimeZone(timezone),
         readCanonicalWorkouts: () => repo.listCanonicalWorkouts(),
         readMeasurements: () => repo.listMeasurements(),
         readCheckins: () => repo.listCheckins()

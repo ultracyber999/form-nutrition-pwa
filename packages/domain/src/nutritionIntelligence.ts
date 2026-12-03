@@ -93,6 +93,46 @@ function micronutrientCoverage(entries: FoodEntry[]) {
   });
 }
 
+// Authoritative arbitrary-period analysis with explicit inclusive date boundaries.
+// nutritionInsights remains the 7-day specialization used by existing screens.
+export function nutritionPeriodAnalysis(startDate: string, endDate: string, entries: FoodEntry[], diaryDays: DiaryDay[]) {
+  const lengthDays = Math.round((Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86_400_000) + 1;
+  const dates = dateRange(endDate, lengthDays);
+  const grouped = new Map(dates.map((date) => [date, [] as FoodEntry[]]));
+  for (const entry of entries) {
+    if (entry.deletedAt === null && entry.localDate >= startDate && entry.localDate <= endDate) grouped.get(entry.localDate)?.push(entry);
+  }
+  const diaryByDate = new Map(diaryDays.map((day) => [day.localDate, day]));
+  function summarize(date: string) {
+    const active = grouped.get(date) ?? [];
+    const diary = diaryByDate.get(date);
+    const completion: DiaryDay['completionState'] = !active.length ? 'missing' : diary?.completionState === 'complete'
+      && diary.completionRevision === diary.foodRevision ? 'complete' : 'partial';
+    return { date, completion, totals: sumEntryNutrients(active), micronutrients: micronutrientCoverage(active) };
+  }
+  const days = dates.map(summarize);
+  const completeDays = days.filter((day) => day.completion === 'complete');
+  const averages = nutrientKeys.map((key) => {
+    const eligible = completeDays.filter((day) => day.totals.complete[key]);
+    return { key, dayCount: eligible.length, average: eligible.length
+      ? eligible.reduce((sum, day) => sum + day.totals.totals[key], 0) / eligible.length : null };
+  });
+  return {
+    startDate,
+    endDate,
+    inclusiveDays: lengthDays,
+    days,
+    summary: {
+      loggedDays: days.filter((day) => day.completion !== 'missing').length,
+      confirmedDays: completeDays.length,
+      partialDays: days.filter((day) => day.completion === 'partial').length,
+      missingDays: days.filter((day) => day.completion === 'missing').length,
+      averages,
+      micronutrients: micronutrientCoverage(days.flatMap((day) => grouped.get(day.date) ?? []))
+    }
+  };
+}
+
 export function nutritionInsights(asOf: string, entries: FoodEntry[], diaryDays: DiaryDay[]) {
   const dates = dateRange(asOf, 7);
   const grouped = new Map(dates.map((date) => [date, [] as FoodEntry[]]));

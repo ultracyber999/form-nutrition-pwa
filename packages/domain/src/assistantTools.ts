@@ -5,8 +5,10 @@ import {
 import { z } from 'zod';
 import { canonicalWorkoutMetrics } from './canonicalTraining';
 import { canonicalPerformanceIntelligence } from './performanceIntelligence';
-import { nutritionInsights, recipePortionSnapshot } from './nutritionIntelligence';
+import { nutritionInsights, nutritionPeriodAnalysis, recipePortionSnapshot } from './nutritionIntelligence';
 import { preferredDailyMeasurements, trailingAverage } from './analytics';
+import { addDays } from './dates';
+import { parseQuantityAndName, splitMealItems } from './mealParsing';
 import { calculateConsumed, sumEntryNutrients } from './nutrition';
 
 export const MAX_ASSISTANT_TEXT = 600;
@@ -28,12 +30,13 @@ export const assistantIntentSchema = z.discriminatedUnion('tool', [
   z.object({ tool: z.literal('nutrition.summarizeDay'), localDate: isoDateSchema }).strict(),
   z.object({ tool: z.literal('training.summarizeActive') }).strict(),
   z.object({ tool: z.literal('recipe.lookup'), query: querySchema }).strict(),
-  z.object({ tool: z.literal('recipe.calculatePortion'), recipeVersionId: uuidSchema, portionGrams: z.number().positive().max(10000).optional(), servings: z.number().positive().max(100).optional() }).strict(),
+  z.object({ tool: z.literal('recipe.calculatePortion'), recipeVersionId: uuidSchema, portionGrams: z.number().positive().max(20000).optional(), servings: z.number().positive().max(100).optional() }).strict()
+    .refine((value) => (value.portionGrams === undefined) !== (value.servings === undefined), { message: 'exactly one of portionGrams or servings' }),
   z.object({ tool: z.literal('nutrition.analyzePeriod'), startDate: isoDateSchema, endDate: isoDateSchema }).strict(),
   z.object({ tool: z.literal('nutrition.remainingTargets'), localDate: isoDateSchema }).strict(),
-  z.object({ tool: z.literal('training.compareExercise'), exerciseQuery: querySchema, days: z.number().int().min(7).max(730).default(90) }).strict(),
-  z.object({ tool: z.literal('training.getPersonalRecords'), days: z.number().int().min(7).max(730).default(90) }).strict(),
-  z.object({ tool: z.literal('training.getConsistency'), days: z.number().int().min(7).max(730).default(90) }).strict(),
+  z.object({ tool: z.literal('training.compareExercise'), exerciseQuery: querySchema, days: z.number().int().min(7).max(730).default(90), referenceDate: isoDateSchema.optional() }).strict(),
+  z.object({ tool: z.literal('training.getPersonalRecords'), days: z.number().int().min(7).max(730).default(90), referenceDate: isoDateSchema.optional() }).strict(),
+  z.object({ tool: z.literal('training.getConsistency'), days: z.number().int().min(7).max(730).default(90), referenceDate: isoDateSchema.optional() }).strict(),
   z.object({ tool: z.literal('body.getWeightTrend'), days: z.number().int().min(7).max(730).default(90), referenceDate: isoDateSchema }).strict(),
   z.object({ tool: z.literal('recovery.getObservations'), days: z.number().int().min(7).max(730).default(28), referenceDate: isoDateSchema }).strict(),
   z.object({ tool: z.literal('coach.weeklyReview'), referenceDate: isoDateSchema }).strict()
@@ -53,7 +56,8 @@ export interface AssistantContext {
   readRecipes?(): Promise<Recipe[]>;
   readEntriesRange?(startDate: string, endDate: string): Promise<FoodEntry[]>;
   readDiaryDays?(): Promise<DiaryDay[]>;
-  readNutritionPlan?(): Promise<NutritionPlan | null>;
+  readNutritionPlan?(localDate: string): Promise<NutritionPlan | null>;
+  readCurrentLocalDate?(): string;
   readCanonicalWorkouts?(): Promise<CanonicalWorkoutSession[]>;
   readMeasurements?(): Promise<Measurement[]>;
   readCheckins?(): Promise<DailyCheckin[]>;
@@ -89,7 +93,7 @@ export type AssistantResult =
   | MissingData
   | { kind: 'recipes'; recipes: Array<{ id: string; versionId: string; name: string; servings: number | null; totalGrams: number | null }> }
   | { kind: 'recipe-portion'; portion: ReturnType<typeof recipePortionSnapshot> }
-  | { kind: 'nutrition-period'; insights: ReturnType<typeof nutritionInsights> }
+  | { kind: 'nutrition-period'; analysis: ReturnType<typeof nutritionPeriodAnalysis> }
   | { kind: 'nutrition-remaining'; localDate: string; consumed: ReturnType<typeof sumEntryNutrients>; remaining: Record<string, number | null>; incomplete: boolean }
   | { kind: 'exercise-comparison'; timelines: ReturnType<typeof canonicalPerformanceIntelligence>['timelines']; uncertainty: string[] }
   | { kind: 'personal-records'; records: ReturnType<typeof canonicalPerformanceIntelligence>['qualifiedPRs']; exclusions: Record<string, number> }
@@ -114,7 +118,7 @@ const mealLabels: Record<string, MealType> = {
   ביניים: 'snack', snack: 'snack'
 };
 
-function localIntent(text: string, localDate: string): AssistantIntent | Clarification {
+function localIntent(text: string, localDate: string, plausibility?: (query: string) => boolean): AssistantIntent | Clarification {
   const input = text.trim().replace(/[?？]+$/, '').trim();
   if (/^(?:סיכום תזונה(?: היום)?|מה אכלתי היום|כמה קלוריות(?: אכלתי)? היום|(?:today'?s? )?nutrition (?:today|summary))$/i.test(input)) {
     return { tool: 'nutrition.summarizeDay', localDate };
@@ -132,6 +136,16 @@ function localIntent(text: string, localDate: string): AssistantIntent | Clarifi
   const compare = input.match(/^(?:השוואת|התקדמות(?: בעילוי)?|compare|progress (?:in|on))[:\s]+(.+)$/i);
   if (compare?.[1]) return { tool: 'training.compareExercise', exerciseQuery: compare[1], days: 90 };
   if (/^(?:מה נותר היום|יעדים נותרים|נותר לי לאכול|remaining targets)$/i.test(input)) return { tool: 'nutrition.remainingTargets', localDate };
+  const period = input.match(/^(?:ניתוח תזונה|סיכום תזונה|nutrition analysis)\s+(?:ל?(\d+) יום|last (\d+) days)$/i);
+  if (period) {
+    const days = Math.min(90, Math.max(7, Number(period[1] ?? period[2])));
+    const start = new Date(`${localDate}T00:00:00Z`); start.setUTCDate(start.getUTCDate() - days + 1);
+    return { tool: 'nutrition.analyzePeriod', startDate: start.toISOString().slice(0, 10), endDate: localDate };
+  }
+  // Guided portion calculation: natural language cannot identify an exact immutable
+  // version, so route to recipe.lookup first; the structured follow-up carries the version.
+  const portionQuery = input.match(/^(?:חישוב מנה|כמה קלוריות במנה|portion(?: calculation)?(?: for)?)[:\s]+(.+)$/i);
+  if (portionQuery?.[1]) return { tool: 'recipe.lookup', query: portionQuery[1] };
   const food = input.match(/^(?:חפש(?:ו)?(?: מזון)?|מצא(?:ו)?(?: מזון)?|find food|search food)[:\s]+(.+)$/i);
   if (food?.[1]) return { tool: 'food.discover', query: food[1] };
 
@@ -139,15 +153,14 @@ function localIntent(text: string, localDate: string): AssistantIntent | Clarifi
   if (!meal?.[1]) return { kind: 'clarify', reason: 'unsupported' };
   const type = meal[1].match(/\s+(?:(?:ל)?ארוחת\s+(בוקר|צהריים|ערב|ביניים)|for\s+(breakfast|lunch|dinner|snack))$/i);
   const itemText = type ? meal[1].slice(0, type.index) : meal[1];
-  const rawItems = itemText.split(/\s*(?:[+\n]|(?<!\d),|,(?!\d))\s*|\s+(?:וגם|and also)\s+/i);
+  // Shared domain segmentation: identical conjunction/modifier rules in every interface.
+  // Without catalog-backed plausibility, never strip attached vav beyond explicit quantities.
+  const rawItems = splitMealItems(itemText, (query) => plausibility?.(query) ?? false);
   if (rawItems.length > MAX_MEAL_ITEMS) return { kind: 'clarify', reason: 'meal-quantity' };
   const items = rawItems.map((part) => {
-    const item = part.trim();
-    const leading = item.match(/^(\d+(?:[.,]\d+)?)\s*(?:גרם|גר׳|g|grams?)\s+(.+)$/i);
-    const trailing = item.match(/^(.+?)\s+(\d+(?:[.,]\d+)?)\s*(?:גרם|גר׳|g|grams?)$/i);
-    if (Boolean(leading) === Boolean(trailing)) return null;
-    const quantity = leading?.[1] ?? trailing?.[2];
-    return { query: leading?.[2] ?? trailing?.[1], quantityG: Number(quantity?.replace(',', '.')) };
+    const parsed = parseQuantityAndName(part);
+    if (parsed.quantityG === null || !parsed.name) return null;
+    return { query: parsed.name, quantityG: parsed.quantityG };
   });
   const validated = mealItemsSchema.safeParse(items);
   if (!validated.success) return { kind: 'clarify', reason: 'meal-quantity' };
@@ -223,7 +236,11 @@ export async function runAssistantTool(call: unknown, context: AssistantContext)
     const portion: { grams?: number; servings?: number } = {};
     if (intent.portionGrams !== undefined) portion.grams = intent.portionGrams;
     if (intent.servings !== undefined) portion.servings = intent.servings;
-    return { kind: 'recipe-portion', portion: recipePortionSnapshot(recipe, portion) };
+    try {
+      return { kind: 'recipe-portion', portion: recipePortionSnapshot(recipe, portion) };
+    } catch {
+      return { kind: 'unavailable', reason: 'invalid-data' };
+    }
   }
   if (intent.tool === 'nutrition.analyzePeriod') {
     if (!context.readEntriesRange || !context.readDiaryDays) return { kind: 'unavailable', reason: 'missing-data', tool: intent.tool };
@@ -231,14 +248,14 @@ export async function runAssistantTool(call: unknown, context: AssistantContext)
     const entries = await context.readEntriesRange(intent.startDate, intent.endDate);
     if (entries.length > 5000) return { kind: 'unavailable', reason: 'context-limit' };
     const diaryDays = await context.readDiaryDays();
-    return { kind: 'nutrition-period', insights: nutritionInsights(intent.endDate, entries, diaryDays) };
+    return { kind: 'nutrition-period', analysis: nutritionPeriodAnalysis(intent.startDate, intent.endDate, entries, diaryDays) };
   }
   if (intent.tool === 'nutrition.remainingTargets') {
     if (!context.readNutritionPlan) return { kind: 'unavailable', reason: 'missing-data', tool: intent.tool };
     const rows = await context.readDay(intent.localDate);
     if (rows.length > MAX_DAY_ENTRIES) return { kind: 'unavailable', reason: 'context-limit' };
     const summary = sumEntryNutrients([...rows]);
-    const plan = await context.readNutritionPlan();
+    const plan = await context.readNutritionPlan(intent.localDate);
     const remaining: Record<string, number | null> = {};
     const planTargets: Record<string, number | null | undefined> = { kcal: plan?.kcal, proteinG: plan?.proteinG, carbG: plan?.carbG, fatG: plan?.fatG, fiberG: plan?.fiberG };
     for (const key of ['kcal', 'proteinG', 'carbG', 'fatG', 'fiberG'] as const) {
@@ -250,7 +267,8 @@ export async function runAssistantTool(call: unknown, context: AssistantContext)
   if (intent.tool === 'training.compareExercise' || intent.tool === 'training.getPersonalRecords' || intent.tool === 'training.getConsistency') {
     if (!context.readCanonicalWorkouts) return { kind: 'unavailable', reason: 'missing-data', tool: intent.tool };
     const sessions = await context.readCanonicalWorkouts();
-    const referenceDate = sessions.map((row) => row.localDate).sort().at(-1) ?? new Date().toISOString().slice(0, 10);
+    const referenceDate = intent.referenceDate ?? context.readCurrentLocalDate?.();
+    if (!referenceDate) return { kind: 'unavailable', reason: 'missing-data', tool: intent.tool };
     const intelligence = canonicalPerformanceIntelligence(sessions, { referenceDate, days: intent.days });
     if (intent.tool === 'training.getConsistency') return { kind: 'consistency', consistency: intelligence.consistency };
     if (intent.tool === 'training.getPersonalRecords') return { kind: 'personal-records', records: intelligence.qualifiedPRs, exclusions: intelligence.exclusions };
@@ -262,15 +280,24 @@ export async function runAssistantTool(call: unknown, context: AssistantContext)
   if (intent.tool === 'body.getWeightTrend') {
     if (!context.readMeasurements) return { kind: 'unavailable', reason: 'missing-data', tool: intent.tool };
     const measurements = await context.readMeasurements();
+    const windowStart = addDays(intent.referenceDate, -(intent.days - 1));
     const points = preferredDailyMeasurements(measurements, 'weight')
-      .filter((point) => point.localDate <= intent.referenceDate)
-      .slice(-intent.days);
+      .filter((point) => point.localDate >= windowStart && point.localDate <= intent.referenceDate);
     const trailing = trailingAverage(points, intent.referenceDate, 7, 4);
     return { kind: 'weight-trend', points: points.map((point) => ({ localDate: point.localDate, weightKg: point.valueKg })), weeklyAverage: trailing.average, coverage: trailing.coverage };
   }
   if (intent.tool === 'recovery.getObservations') {
     if (!context.readCheckins) return { kind: 'unavailable', reason: 'missing-data', tool: intent.tool };
-    const checkins = (await context.readCheckins()).filter((row) => row.localDate <= intent.referenceDate).slice(-intent.days);
+    const recoveryWindowStart = addDays(intent.referenceDate, -(intent.days - 1));
+    // Documented policy: at most one observation per calendar date (latest updated record wins);
+    // eligibility is distinct calendar dates within the inclusive window, never raw record counts.
+    const byDate = new Map<string, DailyCheckin>();
+    for (const row of await context.readCheckins()) {
+      if (row.localDate < recoveryWindowStart || row.localDate > intent.referenceDate) continue;
+      const prior = byDate.get(row.localDate);
+      if (!prior || row.updatedAt >= prior.updatedAt) byDate.set(row.localDate, row);
+    }
+    const checkins = [...byDate.values()].sort((a, b) => a.localDate.localeCompare(b.localDate));
     const observations: string[] = [];
     const MIN_RECOVERY_DAYS = 4;
     const sleepRows = checkins.filter((row) => typeof row.sleepMinutes === 'number');
@@ -358,8 +385,25 @@ export async function runAssistantTool(call: unknown, context: AssistantContext)
   }
 }
 
-export function askAssistant(text: string, localDate: string, context: AssistantContext): Promise<AssistantResult> {
-  if (text.length > MAX_ASSISTANT_TEXT) return Promise.resolve({ kind: 'unavailable', reason: 'context-limit' });
-  const intent = localIntent(text, localDate);
-  return 'tool' in intent ? runAssistantTool(intent, context) : Promise.resolve(intent);
+export async function askAssistant(text: string, localDate: string, context: AssistantContext): Promise<AssistantResult> {
+  if (text.length > MAX_ASSISTANT_TEXT) return { kind: 'unavailable', reason: 'context-limit' };
+  // Resolve attached-vav conjunction candidates once each so segmentation uses the
+  // same catalog-backed food-resolution contract as the Nutrition conversation.
+  let plausibility: ((query: string) => boolean) | undefined;
+  if (context.foodDiscovery && /^\s*(?:אכלתי|רשמו ארוחה|ate|log meal)/i.test(text.trim())) {
+    const decided = new Map<string, boolean>();
+    const candidates = [...text.matchAll(/\sו-?(?!\d)(\S+(?:\s+\S+){0,3})/g)].map((match) => match[1] ?? '').filter(Boolean).slice(0, MAX_MEAL_ITEMS);
+    for (const candidate of candidates) {
+      try {
+        const result = await context.foodDiscovery.discover(candidate, 1);
+        decided.set(candidate, result.status !== 'no-match');
+      } catch { /* unresolved candidates fall back to conservative non-split */ }
+    }
+    plausibility = (query) => {
+      for (const [candidate, verdict] of decided) if (query.startsWith(candidate) || candidate.startsWith(query)) return verdict;
+      return false;
+    };
+  }
+  const intent = localIntent(text, localDate, plausibility);
+  return 'tool' in intent ? runAssistantTool(intent, context) : intent;
 }

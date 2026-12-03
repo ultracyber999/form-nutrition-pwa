@@ -156,7 +156,8 @@ describe('RC4 expanded assistant intelligence tools', () => {
       readNutritionPlan: () => Promise.resolve(null),
       readCanonicalWorkouts: () => Promise.resolve([]),
       readMeasurements: () => Promise.resolve([]),
-      readCheckins: () => Promise.resolve([])
+      readCheckins: () => Promise.resolve([]),
+      readCurrentLocalDate: () => today
     } as unknown as Parameters<typeof askAssistant>[2];
   }
 
@@ -222,3 +223,70 @@ describe('RC4 expanded assistant intelligence tools', () => {
     expect(result.observations.join()).toContain('לא מחושב ציון');
   });
 });
+
+
+describe('AI-01..AI-04 semantic correctness regressions', () => {
+  it('AI-01 arbitrary-period analysis respects inclusive boundaries and reversed ranges', async () => {
+    const context = rc4FullContext();
+    expect(await runAssistantTool({ tool: 'nutrition.analyzePeriod', startDate: '2026-01-10', endDate: '2026-01-01' }, context)).toEqual({ kind: 'unavailable', reason: 'invalid-data' });
+    const result = await runAssistantTool({ tool: 'nutrition.analyzePeriod', startDate: '2025-12-25', endDate: '2026-01-01' }, context);
+    if (result.kind !== 'nutrition-period') throw new Error('unexpected');
+    expect(result.analysis.inclusiveDays).toBe(8);
+    expect(result.analysis.startDate).toBe('2025-12-25');
+    expect(result.analysis.endDate).toBe('2026-01-01');
+    expect(result.analysis.days).toHaveLength(8);
+    const thirty = await runAssistantTool({ tool: 'nutrition.analyzePeriod', startDate: '2025-12-03', endDate: '2026-01-01' }, context);
+    if (thirty.kind !== 'nutrition-period') throw new Error('unexpected');
+    expect(thirty.analysis.inclusiveDays).toBe(30);
+  });
+
+  it('AI-02 weight trend uses calendar boundaries, not observation counts', async () => {
+    const measurements = [
+      { id: 'm-old', type: 'weight', value: 90, unit: 'kg', measuredAt: '2025-01-01T08:00:00Z', localDate: '2025-01-01', source: 'manual', externalSampleId: null, preferred: true, createdAt: '', updatedAt: '', deletedAt: null, version: 1 },
+      { id: 'm-1', type: 'weight', value: 80, unit: 'kg', measuredAt: '2025-12-30T08:00:00Z', localDate: '2025-12-30', source: 'manual', externalSampleId: null, preferred: true, createdAt: '', updatedAt: '', deletedAt: null, version: 1 },
+      { id: 'm-2', type: 'weight', value: 81, unit: 'kg', measuredAt: '2026-01-01T08:00:00Z', localDate: '2026-01-01', source: 'manual', externalSampleId: null, preferred: true, createdAt: '', updatedAt: '', deletedAt: null, version: 1 }
+    ];
+    const context = { ...rc4FullContext(), readMeasurements: () => Promise.resolve(measurements) } as unknown as Parameters<typeof askAssistant>[2];
+    const result = await runAssistantTool({ tool: 'body.getWeightTrend', days: 30, referenceDate: today }, context);
+    if (result.kind !== 'weight-trend') throw new Error('unexpected');
+    // The year-old measurement is outside the 30-day calendar window even though few observations exist.
+    expect(result.points.map((point) => point.localDate)).toEqual(['2025-12-30', '2026-01-01']);
+  });
+
+  it('AI-03 recovery deduplicates by date and requires distinct eligible days', async () => {
+    const checkins = [
+      { id: 'c1', localDate: '2025-12-28', steps: null, waterMl: null, sleepMinutes: 300, trainingStatus: 'rest', hunger1to5: null, energy1to5: 2, notes: null, createdAt: '', updatedAt: '2025-12-28T10:00:00Z', version: 1 },
+      { id: 'c1b', localDate: '2025-12-28', steps: null, waterMl: null, sleepMinutes: 420, trainingStatus: 'rest', hunger1to5: null, energy1to5: 3, notes: null, createdAt: '', updatedAt: '2025-12-28T20:00:00Z', version: 2 },
+      { id: 'c-old', localDate: '2024-01-01', steps: null, waterMl: null, sleepMinutes: 500, trainingStatus: 'rest', hunger1to5: null, energy1to5: 5, notes: null, createdAt: '', updatedAt: '2024-01-01T10:00:00Z', version: 1 }
+    ];
+    const context = { ...rc4FullContext(), readCheckins: () => Promise.resolve(checkins) } as unknown as Parameters<typeof askAssistant>[2];
+    const result = await runAssistantTool({ tool: 'recovery.getObservations', days: 28, referenceDate: today }, context);
+    if (result.kind !== 'recovery') throw new Error('unexpected');
+    // Two records on one date count as a single day; the year-old record is outside the window.
+    expect(result.evidenceDays).toBe(1);
+    expect(result.observations[0]).toContain('אין מספיק ימי תיעוד');
+  });
+
+  it('AI-04 training tools never derive the reference date from stored workouts', async () => {
+    const noDate = { ...rc4FullContext(), readCurrentLocalDate: undefined } as unknown as Parameters<typeof askAssistant>[2];
+    expect(await runAssistantTool({ tool: 'training.getConsistency', days: 90 }, noDate)).toMatchObject({ kind: 'unavailable', reason: 'missing-data' });
+    const explicit = await runAssistantTool({ tool: 'training.getConsistency', days: 90, referenceDate: '2026-01-01' }, noDate);
+    expect(explicit).toMatchObject({ kind: 'consistency' });
+  });
+});
+
+function rc4FullContext() {
+  return {
+    foodDiscovery: { discover: (() => Promise.resolve({ status: 'no-match' as const, matches: [] })) },
+    readDay: () => Promise.resolve([]),
+    readActiveWorkout: () => Promise.resolve(null),
+    readRecipes: () => Promise.resolve([]),
+    readEntriesRange: () => Promise.resolve([]),
+    readDiaryDays: () => Promise.resolve([]),
+    readNutritionPlan: () => Promise.resolve(null),
+    readCanonicalWorkouts: () => Promise.resolve([]),
+    readMeasurements: () => Promise.resolve([]),
+    readCheckins: () => Promise.resolve([]),
+    readCurrentLocalDate: () => today
+  } as unknown as Parameters<typeof askAssistant>[2];
+}
