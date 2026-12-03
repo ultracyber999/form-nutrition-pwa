@@ -409,7 +409,9 @@ export function assessCuttingStrengthRetention(
   const tolerance = input.tolerancePct ?? -5;
   const loss = input.lossPct ?? -10;
   const preCut = sessions.filter((session) => session.localDate < input.cutStartDate && session.phase !== 'cut' && session.phase === 'pre-cut');
-  const duringCut = sessions.filter((session) => session.localDate >= input.cutStartDate && session.localDate <= input.referenceDate);
+  // §10/AT M3: current observations must belong to the documented cutting phase itself —
+  // non-cut sessions after cutStartDate never distort the current median.
+  const duringCut = sessions.filter((session) => session.phase === 'cut' && session.localDate >= input.cutStartDate && session.localDate <= input.referenceDate);
   const baselineObs = eligibleExerciseObservations(preCut, input.cutStartDate);
   const currentObs = eligibleExerciseObservations(duringCut, input.referenceDate);
   const keys = new Set([...baselineObs.observations.map((row) => row.groupKey)]);

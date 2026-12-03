@@ -61,6 +61,17 @@ function Answer({ result }: { result: AssistantResult }) {
       if (!count) return <p>אין מספיק תצפיות כשירות לבניית הצעת דילואד — התצפיות הלא-ודאות אינן ממוצאות.</p>;
       return <p>הצעת דילואד (טיוטה בלבד, דורשת אישור מפורש): {count} תרגילים, הפחתת נפח עם שמירת עצימות לפי מדיניות {result.proposal.policyVersion} למשך {result.proposal.durationDays} ימים. לדוגמה: {result.proposal.exercises[0] ? `${result.proposal.exercises[0].referenceLoadKg}→${result.proposal.exercises[0].proposedLoadKg} ק״ג` : ''}.</p>;
     }
+    case 'exercise-weekly-comparison':
+      return <div>{result.exercises.map((row) => <p key={row.groupKey}>{row.groupKey.split('|')[1] || row.groupKey}: {row.status === 'compared' ? `אומת — שינוי חזרות באותו משקל ${row.sameLoadRepChange ? `${row.sameLoadRepChange.absoluteChange > 0 ? '+' : ''}${row.sameLoadRepChange.absoluteChange}` : 'לא זמין'}` : row.status === 'not-trained-current' ? 'לא אומן השבוע' : 'אין מספיק ראיות'}</p>)}</div>;
+    case 'exercise-trends':
+      return <p>מגמת {result.trend.weeks.length} שבועות — שבועות חסרים מוצגים במפורש ואינם דחוסים. {result.trend.weeks.filter((w) => Object.keys(w.byGroup).length > 0).length} שבועות עם אימונים.</p>;
+    case 'cutting-retention': {
+      const counts = { retained: 0, atrisk: 0, lost: 0, insufficient: 0 };
+      for (const row of result.retention) { if (row.classification === 'retained') counts.retained++; else if (row.classification === 'at-risk') counts.atrisk++; else if (row.classification === 'lost') counts.lost++; else counts.insufficient++; }
+      return <p>שימור כוח בחיטוב: {counts.retained} נשמר · {counts.atrisk} בסיכון · {counts.lost} ירידה · {counts.insufficient} ראיות לא מספיקות. מבוסס אך ורק על ראיות pre-cut מפורשות — אין הסקת שריר או גירעון קלורי.</p>;
+    }
+    case 'post-deload-unavailable':
+      return <p>הערכת post-deload דורשת תוכנית דילואד מאושרת — זמינה במסך ההתקדמות.</p>;
     case 'weight-trend':
       return <p>{result.points.length} נקודות שקילה. ממוצע שבועי נייד: <bdi>{result.weeklyAverage === null ? 'אין כיסוי מספיק' : `${fmt(result.weeklyAverage, 1)} ק״ג`}</bdi>{result.weeklyAverage !== null ? ` (כיסוי ${result.coverage} ימים)` : ''}.</p>;
     case 'recovery':
