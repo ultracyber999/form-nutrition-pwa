@@ -405,6 +405,8 @@ function parseDrop(core:string,context:LiveContext,mods:ReturnType<typeof consum
  for(const part of segments){remainder+=cleaned.slice(cursor,part.start);cursor=part.end;}
  remainder+=cleaned.slice(cursor);
  if(/\d/.test(remainder))return unsupported('unassigned_number_in_drop_report');
+ const unverifiedText=remainder.replace(/ב?כל\s+(?:יד|צד)|(?:per|each)\s+(?:hand|side)|בסוף|at the end/gi,' ').replace(/[\s,;:.!?-]/g,'');
+ if(unverifiedText)return unsupported('unrecognized_text_in_drop_report');
  const explicitUnits=segments.filter(s=>s.unitExplicit).map(s=>explicitUnit(cleaned.slice(s.start,s.end)).unit);
  if(new Set(explicitUnits).size>1)return unsupported('mixed_units_in_drop_require_manual_confirmation');
  const reportUnit=explicitUnit(core).unit??(context.loadValue!=null?context.loadUnit??null:null);
@@ -413,7 +415,7 @@ function parseDrop(core:string,context:LiveContext,mods:ReturnType<typeof consum
  for(let index=1;index<segments.length;index+=1){
   const previous=segments[index-1],current=segments[index];
   if(!previous||!current)continue;
-  if(current.loadValue>previous.loadValue&&!/כי|because|explanation|הסבר/i.test(core))return unsupported('ascending_drop_load_requires_explanation');
+  if(current.loadValue>previous.loadValue)return unsupported('ascending_drop_load_requires_explanation');
  }
  const inheritedLoad=!explicitUnit(core).unit&&context.loadValue!=null;
  const {basis,sides}=basisAndSides(core,context);

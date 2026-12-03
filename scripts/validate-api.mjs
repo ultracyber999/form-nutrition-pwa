@@ -23,7 +23,7 @@ Object.assign(process.env, {
   NIVNE_OWNER_USER_ID:ownerId, NIVNE_OWNER_EMAIL:'owner@example.invalid',
   NIVNE_API_ENV:'staging', NIVNE_APP_ORIGIN:'https://local.test',
 });
-for (const key of ['VERCEL_ENV', 'NIVNE_ENABLE_MINIMAX_VISION', 'NIVNE_ENABLE_OPEN_FOOD_FACTS', 'NIVNE_ENABLE_USDA_FDC']) delete process.env[key];
+for (const key of ['VERCEL_ENV', 'NIVNE_ENABLE_MINIMAX_VISION', 'NIVNE_ENABLE_MINIMAX_TEXT', 'NIVNE_ENABLE_OPEN_FOOD_FACTS', 'NIVNE_ENABLE_USDA_FDC']) delete process.env[key];
 const noNetwork = () => { throw new Error('Unexpected network access in mocked API tests'); };
 globalThis.fetch=noNetwork;
 let response=await mini(post({text:'20 קילו 8',consent:false,mode:'text',task:'normalize_workout_text'}));
@@ -46,14 +46,23 @@ function mockFetch(mock = noNetwork) {
   };
 }
 mockFetch((url)=>{if(String(url).endsWith('/models'))return new Response(JSON.stringify({data:[{id:'other-model'}]}),{status:200});return new Response(JSON.stringify({choices:[{message:{content:'{"normalizedText":"","uncertainty":"unsupported"}'}}]}),{status:200});});
+delete process.env.NIVNE_ENABLE_MINIMAX_TEXT;
+response=await mini(authedPost({text:'20 קילו 8',consent:true,mode:'text',task:'normalize_workout_text'}));
+check('minimaxTextDefaultsToDisabledEvenWithCredentials',response.status===503&&(await response.json()).error==='text_capability_disabled'&&calls.length===0,{status:response.status,calls:calls.length});
+process.env.NIVNE_ENABLE_MINIMAX_TEXT='true';
+response=await mini(authedPost({text:'20 קילו 8',consent:true,mode:'text',task:'normalize_workout_text',context:{oversized:'א'.repeat(6500)}}));
+check('minimaxTextContextRejectedBeforeAuthOrQuota',response.status===413&&calls.length===0,{status:response.status,calls:calls.length});
 response=await mini(authedPost({text:'20 קילו 8',consent:true,mode:'text',task:'normalize_workout_text',context:{revision:1}}));
 check('minimaxExactModelEntitlementRequired',response.status===503&&!calls.some(call=>call.url.endsWith('/chat/completions')),{status:response.status,calls:calls.length});
 
 mockFetch((url)=>{if(String(url).endsWith('/models'))return new Response(JSON.stringify({data:[{id:'MiniMax-M3.1-Flash'}]}),{status:200});return new Response(JSON.stringify({choices:[{message:{content:'{"normalizedText":"20 קילו 8 חזרות","uncertainty":"synthetic"}'}}]}),{status:200});});
-calls=[];response=await mini(authedPost({text:'20 קילו 8',consent:true,mode:'text',task:'normalize_workout_text',context:{revision:1}}));
+calls=[];response=await mini(authedPost({text:'20 קילו 8',consent:true,mode:'text',task:'normalize_workout_text',context:{revision:1,history:['synthetic-history-marker']}}));
 const completionCall=calls.find(call=>call.url.endsWith('/chat/completions'));
 const upstreamBody=JSON.parse(String(completionCall?.options?.body??'{}'));
 check('minimaxServerProxyUsesSecretOnlyServerSideAndBoundedPayload',response.status===200&&upstreamBody.model==='MiniMax-M3.1-Flash'&&String(calls.find(call=>call.url.endsWith('/models'))?.options?.headers?.authorization??'')==='Bearer synthetic-test-key'&&upstreamBody.max_tokens<=700&&String(upstreamBody.messages?.[1]?.content??'').includes('Context JSON'),{status:response.status,model:upstreamBody.model,maxTokens:upstreamBody.max_tokens});
+check('minimaxDoesNotTransmitLegacyClientContext',!JSON.stringify(upstreamBody).includes('synthetic-history-marker'));
+calls=[];response=await mini(authedPost({text:'30 קילו 8',consent:true,mode:'text',task:'normalize_workout_text'}));
+check('minimaxRejectsChangedWorkoutFacts',response.status===502&&(await response.json()).error==='provider_workout_facts_unverified',{status:response.status});
 
 
 mockFetch((url)=>{if(String(url).endsWith('/models'))return new Response(JSON.stringify({data:[{id:'not-MiniMax-M3.1-Flash-but-contains-name'}]}),{status:200});return new Response(JSON.stringify({choices:[{message:{content:'{"normalizedText":"","uncertainty":"unsupported"}'}}]}),{status:200});});

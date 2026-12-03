@@ -5,6 +5,7 @@ import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, PageHeader } from '../components/common';
 import { fmt } from '../utils';
+import { CoachAssistant } from './CoachAssistant';
 
 const statusText: Record<string, string> = {
   'collecting-data': 'ממשיכים לאסוף מידע לפני סקירה',
@@ -129,6 +130,7 @@ export function CoachScreen() {
           <div className="button-row"><button className="primary-button" type="button" onClick={() => void applyPlan()}>אישור ויצירת גרסה חדשה</button><button className="secondary-button" type="button" onClick={() => setConfirming(false)}>ביטול</button></div>
         </Card>
       ) : null}
+      <CoachAssistant />
       <Card>
         <h2>היסטוריית סקירות</h2>
         {reviews.length ? reviews.slice(0, 8).map((review) => <div className="meal-row" key={review.id}><div><div className="meal-row-title">{statusText[review.status]}</div><div className="meal-row-meta"><bdi className="num">{review.asOfDate}</bdi> · {review.policyVersion} · {review.reasonCodes.join(', ')}</div></div><span className="pill">{review.inputFingerprint.slice(0, 12)}</span></div>) : <p className="card-muted">עדיין לא נשמרה סקירה. אפשר לשמור את תוצאת החישוב הנוכחית לביקורת.</p>}
