@@ -1,0 +1,668 @@
+{
+  "generatedAt": "2026-12-03T20:17:37.181Z",
+  "sourceCommit": "9f53da2840afce6e1fc56487a807ec7d6230bd81",
+  "repositoryBundleSha256": "ca8fa4dd6afa58a7f871220c1adff311a3113b0db74abfae72db9818b38af638",
+  "workerSha256": null,
+  "environment": {
+    "platform": "linux",
+    "release": "6.8.0-1060-aws",
+    "distro": "Ubuntu 22.04.5 LTS",
+    "arch": "x64",
+    "cpu": "Intel(R) Xeon(R) Processor",
+    "logicalCpus": 8,
+    "availableParallelism": 8,
+    "ramBytes": 33655369728,
+    "node": "v24.22.2",
+    "playwright": "1.57.0",
+    "headless": true
+  },
+  "configuration": {
+    "engines": [
+      "webkit"
+    ],
+    "sizes": [
+      100000
+    ],
+    "trials": 1,
+    "rounds": 1,
+    "useWorker": false,
+    "repeatActivation": true,
+    "bundledGzipSha256": "4799440f50996c07e0e95f243bd25a80f4ce39953ce1fe9300eea7caf2a54d7e"
+  },
+  "results": {
+    "webkit": {
+      "100000": {
+        "records": [
+          {
+            "trial": 1,
+            "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+            "capabilities": {
+              "longTasks": false,
+              "heap": false
+            },
+            "packageBytes": 62812780,
+            "phases": {
+              "generate": {
+                "elapsedMs": 387.00000000000006,
+                "maxTimerDelayMs": 371.00000000000006,
+                "heapBeforeBytes": null,
+                "heapAfterBytes": null,
+                "longTasksMs": null,
+                "value": 61279442
+              },
+              "activation": {
+                "elapsedMs": 17791,
+                "maxTimerDelayMs": 1197,
+                "heapBeforeBytes": null,
+                "heapAfterBytes": null,
+                "longTasksMs": null,
+                "value": {
+                  "activated": 100000,
+                  "quarantined": 0,
+                  "rollbackKey": "catalog-rollback-synthetic-v1"
+                }
+              },
+              "reactivation": {
+                "elapsedMs": 735.9999999999964,
+                "maxTimerDelayMs": 238,
+                "heapBeforeBytes": null,
+                "heapAfterBytes": null,
+                "longTasksMs": null,
+                "value": {
+                  "activated": 100000,
+                  "quarantined": 0,
+                  "rollbackKey": "catalog-rollback-synthetic-v1"
+                }
+              },
+              "coldSearch": {
+                "elapsedMs": 7690,
+                "maxTimerDelayMs": 1032,
+                "heapBeforeBytes": null,
+                "heapAfterBytes": null,
+                "longTasksMs": null,
+                "value": {
+                  "query": "חומוס",
+                  "matches": 30,
+                  "orderedIdsSha256": "1f3307c236bf8fb1f18df5168d8e22b658e993fe936453fe992f5073b7374a35"
+                }
+              },
+              "seedHistory": {
+                "elapsedMs": 1791.9999999999964,
+                "maxTimerDelayMs": 18,
+                "heapBeforeBytes": null,
+                "heapAfterBytes": null,
+                "longTasksMs": null,
+                "value": {
+                  "days": 1095,
+                  "meals": 7665,
+                  "workouts": 470
+                }
+              },
+              "export": {
+                "elapsedMs": 3193,
+                "maxTimerDelayMs": 828,
+                "heapBeforeBytes": null,
+                "heapAfterBytes": null,
+                "longTasksMs": null,
+                "value": {
+                  "foods": 100000,
+                  "meals": 7665,
+                  "workouts": 470,
+                  "canonicalWorkouts": 470
+                }
+              },
+              "serialize": {
+                "elapsedMs": 273.00000000000364,
+                "maxTimerDelayMs": 257.00000000000364,
+                "heapBeforeBytes": null,
+                "heapAfterBytes": null,
+                "longTasksMs": null,
+                "value": 73964608
+              },
+              "preview": {
+                "elapsedMs": 247.99999999999636,
+                "maxTimerDelayMs": 231.99999999999636,
+                "heapBeforeBytes": null,
+                "heapAfterBytes": null,
+                "longTasksMs": null,
+                "value": {
+                  "valid": false,
+                  "bytes": 75497946,
+                  "errors": [
+                    "file exceeds 20MB limit"
+                  ]
+                }
+              },
+              "compactSerialize": {
+                "elapsedMs": 131,
+                "maxTimerDelayMs": 115,
+                "heapBeforeBytes": null,
+                "heapAfterBytes": null,
+                "longTasksMs": null,
+                "value": {
+                  "foodVersions": 24,
+                  "bytes": 12700250
+                }
+              },
+              "compactRestore": {
+                "elapsedMs": 2892,
+                "maxTimerDelayMs": 480,
+                "heapBeforeBytes": null,
+                "heapAfterBytes": null,
+                "longTasksMs": null,
+                "value": {
+                  "nutritionPlans": 0,
+                  "foodVersions": 24,
+                  "foodEntries": 7665,
+                  "diaryDays": 1095,
+                  "measurements": 548,
+                  "dailyCheckins": 1095,
+                  "mealTemplates": 0,
+                  "recipes": 0,
+                  "coachReviews": 0,
+                  "workouts": 470,
+                  "historyArchive": 0,
+                  "localIdentity": 0,
+                  "canonicalWorkouts": 470,
+                  "liveState": 0
+                }
+              },
+              "parse": {
+                "elapsedMs": 317,
+                "maxTimerDelayMs": 301,
+                "heapBeforeBytes": null,
+                "heapAfterBytes": null,
+                "longTasksMs": null,
+                "value": 100000
+              },
+              "validate": {
+                "elapsedMs": 804,
+                "maxTimerDelayMs": 788,
+                "heapBeforeBytes": null,
+                "heapAfterBytes": null,
+                "longTasksMs": null,
+                "value": 100000
+              },
+              "buildIndex": {
+                "elapsedMs": 1277,
+                "maxTimerDelayMs": 1261,
+                "heapBeforeBytes": null,
+                "heapAfterBytes": null,
+                "longTasksMs": null,
+                "value": 0
+              }
+            },
+            "warm": [
+              {
+                "elapsedMs": 1,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": null,
+                "heapAfterBytes": null,
+                "longTasksMs": null,
+                "value": {
+                  "query": "חומוס",
+                  "matches": 30,
+                  "orderedIdsSha256": "1f3307c236bf8fb1f18df5168d8e22b658e993fe936453fe992f5073b7374a35"
+                }
+              },
+              {
+                "elapsedMs": 0.999999999996362,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": null,
+                "heapAfterBytes": null,
+                "longTasksMs": null,
+                "value": {
+                  "query": "chicken breast",
+                  "matches": 30,
+                  "orderedIdsSha256": "518a0e885f3797cc44c9454cd27102c7669ea394a5a32006186a677ce234d07e"
+                }
+              },
+              {
+                "elapsedMs": 1.000000000003638,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": null,
+                "heapAfterBytes": null,
+                "longTasksMs": null,
+                "value": {
+                  "query": "rice",
+                  "matches": 30,
+                  "orderedIdsSha256": "46081d4ed37d7d21cef941373c590a3ac513d593b0a29bab2588ae953c716f63"
+                }
+              },
+              {
+                "elapsedMs": 0,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": null,
+                "heapAfterBytes": null,
+                "longTasksMs": null,
+                "value": {
+                  "query": "שמן זית",
+                  "matches": 30,
+                  "orderedIdsSha256": "1f1a389462ab9758b5a8dcf48ea1364fddfd571d6d0592bd740cc2a395cce45a"
+                }
+              },
+              {
+                "elapsedMs": 0,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": null,
+                "heapAfterBytes": null,
+                "longTasksMs": null,
+                "value": {
+                  "query": "scalefixture99999",
+                  "matches": 0,
+                  "orderedIdsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+                }
+              },
+              {
+                "elapsedMs": 1,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": null,
+                "heapAfterBytes": null,
+                "longTasksMs": null,
+                "value": {
+                  "query": "chikcen",
+                  "matches": 0,
+                  "orderedIdsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+                }
+              },
+              {
+                "elapsedMs": 0,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": null,
+                "heapAfterBytes": null,
+                "longTasksMs": null,
+                "value": {
+                  "query": "xqzvnohit",
+                  "matches": 0,
+                  "orderedIdsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+                }
+              }
+            ],
+            "storage": {
+              "before": {
+                "originBytes": null,
+                "indexedDbBytes": null
+              },
+              "afterActivation": {
+                "originBytes": null,
+                "indexedDbBytes": null
+              },
+              "afterRepeat": {
+                "originBytes": null,
+                "indexedDbBytes": null
+              },
+              "afterHistory": {
+                "originBytes": null,
+                "indexedDbBytes": null
+              }
+            }
+          }
+        ],
+        "summary": {
+          "phases": {
+            "generate": {
+              "elapsedMs": {
+                "n": 1,
+                "p50": 387,
+                "p95": 387,
+                "p99": 387
+              },
+              "maxTimerDelayMs": {
+                "n": 1,
+                "p50": 371,
+                "p95": 371,
+                "p99": 371
+              },
+              "longTaskCount": null,
+              "longestLongTaskMs": null,
+              "heapAfterBytes": null
+            },
+            "activation": {
+              "elapsedMs": {
+                "n": 1,
+                "p50": 17791,
+                "p95": 17791,
+                "p99": 17791
+              },
+              "maxTimerDelayMs": {
+                "n": 1,
+                "p50": 1197,
+                "p95": 1197,
+                "p99": 1197
+              },
+              "longTaskCount": null,
+              "longestLongTaskMs": null,
+              "heapAfterBytes": null
+            },
+            "reactivation": {
+              "elapsedMs": {
+                "n": 1,
+                "p50": 736,
+                "p95": 736,
+                "p99": 736
+              },
+              "maxTimerDelayMs": {
+                "n": 1,
+                "p50": 238,
+                "p95": 238,
+                "p99": 238
+              },
+              "longTaskCount": null,
+              "longestLongTaskMs": null,
+              "heapAfterBytes": null
+            },
+            "coldSearch": {
+              "elapsedMs": {
+                "n": 1,
+                "p50": 7690,
+                "p95": 7690,
+                "p99": 7690
+              },
+              "maxTimerDelayMs": {
+                "n": 1,
+                "p50": 1032,
+                "p95": 1032,
+                "p99": 1032
+              },
+              "longTaskCount": null,
+              "longestLongTaskMs": null,
+              "heapAfterBytes": null
+            },
+            "seedHistory": {
+              "elapsedMs": {
+                "n": 1,
+                "p50": 1792,
+                "p95": 1792,
+                "p99": 1792
+              },
+              "maxTimerDelayMs": {
+                "n": 1,
+                "p50": 18,
+                "p95": 18,
+                "p99": 18
+              },
+              "longTaskCount": null,
+              "longestLongTaskMs": null,
+              "heapAfterBytes": null
+            },
+            "export": {
+              "elapsedMs": {
+                "n": 1,
+                "p50": 3193,
+                "p95": 3193,
+                "p99": 3193
+              },
+              "maxTimerDelayMs": {
+                "n": 1,
+                "p50": 828,
+                "p95": 828,
+                "p99": 828
+              },
+              "longTaskCount": null,
+              "longestLongTaskMs": null,
+              "heapAfterBytes": null
+            },
+            "serialize": {
+              "elapsedMs": {
+                "n": 1,
+                "p50": 273,
+                "p95": 273,
+                "p99": 273
+              },
+              "maxTimerDelayMs": {
+                "n": 1,
+                "p50": 257,
+                "p95": 257,
+                "p99": 257
+              },
+              "longTaskCount": null,
+              "longestLongTaskMs": null,
+              "heapAfterBytes": null
+            },
+            "preview": {
+              "elapsedMs": {
+                "n": 1,
+                "p50": 248,
+                "p95": 248,
+                "p99": 248
+              },
+              "maxTimerDelayMs": {
+                "n": 1,
+                "p50": 232,
+                "p95": 232,
+                "p99": 232
+              },
+              "longTaskCount": null,
+              "longestLongTaskMs": null,
+              "heapAfterBytes": null
+            },
+            "compactSerialize": {
+              "elapsedMs": {
+                "n": 1,
+                "p50": 131,
+                "p95": 131,
+                "p99": 131
+              },
+              "maxTimerDelayMs": {
+                "n": 1,
+                "p50": 115,
+                "p95": 115,
+                "p99": 115
+              },
+              "longTaskCount": null,
+              "longestLongTaskMs": null,
+              "heapAfterBytes": null
+            },
+            "compactRestore": {
+              "elapsedMs": {
+                "n": 1,
+                "p50": 2892,
+                "p95": 2892,
+                "p99": 2892
+              },
+              "maxTimerDelayMs": {
+                "n": 1,
+                "p50": 480,
+                "p95": 480,
+                "p99": 480
+              },
+              "longTaskCount": null,
+              "longestLongTaskMs": null,
+              "heapAfterBytes": null
+            },
+            "parse": {
+              "elapsedMs": {
+                "n": 1,
+                "p50": 317,
+                "p95": 317,
+                "p99": 317
+              },
+              "maxTimerDelayMs": {
+                "n": 1,
+                "p50": 301,
+                "p95": 301,
+                "p99": 301
+              },
+              "longTaskCount": null,
+              "longestLongTaskMs": null,
+              "heapAfterBytes": null
+            },
+            "validate": {
+              "elapsedMs": {
+                "n": 1,
+                "p50": 804,
+                "p95": 804,
+                "p99": 804
+              },
+              "maxTimerDelayMs": {
+                "n": 1,
+                "p50": 788,
+                "p95": 788,
+                "p99": 788
+              },
+              "longTaskCount": null,
+              "longestLongTaskMs": null,
+              "heapAfterBytes": null
+            },
+            "buildIndex": {
+              "elapsedMs": {
+                "n": 1,
+                "p50": 1277,
+                "p95": 1277,
+                "p99": 1277
+              },
+              "maxTimerDelayMs": {
+                "n": 1,
+                "p50": 1261,
+                "p95": 1261,
+                "p99": 1261
+              },
+              "longTaskCount": null,
+              "longestLongTaskMs": null,
+              "heapAfterBytes": null
+            }
+          },
+          "warmSearch": {
+            "elapsedMs": {
+              "n": 7,
+              "p50": 1,
+              "p95": 1,
+              "p99": 1
+            },
+            "maxTimerDelayMs": {
+              "n": 7,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0
+            },
+            "longTaskCount": null,
+            "longestLongTaskMs": null,
+            "heapAfterBytes": null
+          },
+          "warmByQuery": {
+            "חומוס": {
+              "elapsedMs": {
+                "n": 1,
+                "p50": 1,
+                "p95": 1,
+                "p99": 1
+              },
+              "maxTimerDelayMs": {
+                "n": 1,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longTaskCount": null,
+              "longestLongTaskMs": null,
+              "heapAfterBytes": null
+            },
+            "chicken breast": {
+              "elapsedMs": {
+                "n": 1,
+                "p50": 1,
+                "p95": 1,
+                "p99": 1
+              },
+              "maxTimerDelayMs": {
+                "n": 1,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longTaskCount": null,
+              "longestLongTaskMs": null,
+              "heapAfterBytes": null
+            },
+            "rice": {
+              "elapsedMs": {
+                "n": 1,
+                "p50": 1,
+                "p95": 1,
+                "p99": 1
+              },
+              "maxTimerDelayMs": {
+                "n": 1,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longTaskCount": null,
+              "longestLongTaskMs": null,
+              "heapAfterBytes": null
+            },
+            "שמן זית": {
+              "elapsedMs": {
+                "n": 1,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "maxTimerDelayMs": {
+                "n": 1,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longTaskCount": null,
+              "longestLongTaskMs": null,
+              "heapAfterBytes": null
+            },
+            "scalefixture99999": {
+              "elapsedMs": {
+                "n": 1,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "maxTimerDelayMs": {
+                "n": 1,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longTaskCount": null,
+              "longestLongTaskMs": null,
+              "heapAfterBytes": null
+            },
+            "chikcen": {
+              "elapsedMs": {
+                "n": 1,
+                "p50": 1,
+                "p95": 1,
+                "p99": 1
+              },
+              "maxTimerDelayMs": {
+                "n": 1,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longTaskCount": null,
+              "longestLongTaskMs": null,
+              "heapAfterBytes": null
+            },
+            "xqzvnohit": {
+              "elapsedMs": {
+                "n": 1,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "maxTimerDelayMs": {
+                "n": 1,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longTaskCount": null,
+              "longestLongTaskMs": null,
+              "heapAfterBytes": null
+            }
+          }
+        }
+      }
+    }
+  },
+  "failures": []
+}

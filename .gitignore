@@ -10,3 +10,4 @@ test-results/
 !.env.example
 dev-dist/
 .tmp/
+!docs/evidence/*.log
