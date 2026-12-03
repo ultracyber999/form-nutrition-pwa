@@ -1,8 +1,8 @@
 import type { FoodEntry, FoodVersion, MealTemplate, NutrientProfile, Recipe } from '@form/contracts';
-import { calculateConsumed, sumEntryNutrients, todayInTimeZone } from '@form/domain';
+import { calculateConsumed, canCorrectEntryPortion, confirmedPortionHistory, foodCorrectionCandidates,
+  isFoodCorrectionCommand, recentConfirmedFoods, todayInTimeZone } from '@form/domain';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { newUuid } from '@form/data';
 import { useForm } from '../context';
 import { parseFoodQuery } from '../dailyFocus';
 import { useAsync } from '../useAsync';
@@ -11,6 +11,7 @@ import { fmt, mealLabels, nullableNumber, nutrientText } from '../utils';
 import { authFetch, authConfig } from '../lib/auth-client';
 import { sanitizeImageForProvider } from '../imageSanitize';
 import { parseConversationalMeal, parseFoodCorrectionIntent, rankFoods, type MealDraft } from '../nutritionConversation';
+import { NutritionInsights, RecipeBuilder, RecipePortionPicker, RepeatMeal, unitLabel } from './NutritionIntelligence';
 
 type Mode = 'search' | 'chat' | 'manual' | 'templates' | 'recipes' | 'custom-food' | 'barcode' | 'label' | 'meal-image';
 
@@ -25,36 +26,27 @@ export function NutritionScreen() {
   const [error, setError] = useState('');
 
   const state = useAsync(async () => {
-    const [entries, diary, foods, templates, recipes, allEntries] = await Promise.all([
+    const [entries, insights, foods, templates, recipes, allEntries] = await Promise.all([
       repo.entriesForDate(date),
-      repo.diaryDay(date),
+      repo.getNutritionInsights(date),
       repo.listFoods(),
       repo.listTemplates(),
       repo.listRecipes(),
       repo.listFoodEntries()
     ]);
-    return { entries, diary, foods, templates, recipes, allEntries };
+    return { entries, insights, foods, templates, recipes, allEntries };
   }, [date]);
 
   if (state.loading) return <PageHeader kicker="02 / FUEL" title="יומן התזונה" subtitle="טוען נתונים…" />;
   if (state.error || !state.data) return <div className="notice danger" role="alert">{state.error ?? 'שגיאת טעינה'}</div>;
-  const { entries, diary, foods, templates, recipes, allEntries } = state.data;
+  const { entries, insights, foods, templates, recipes, allEntries } = state.data;
   const activeEntries = entries.filter((entry) => entry.deletedAt === null);
-  const totals = sumEntryNutrients(entries);
-  const complete = diary?.completionState === 'complete' && diary.completionRevision === diary.foodRevision;
-  const recentStats = new Map<string, { count: number; latest: FoodEntry }>();
-  for (const entry of allEntries.filter((row) => row.deletedAt === null && row.foodVersionId).sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
-    const id = entry.foodVersionId;
-    if (!id) continue;
-    const row = recentStats.get(id);
-    if (row) row.count += 1;
-    else recentStats.set(id, { count: 1, latest: entry });
-  }
-  const recents = [...recentStats.entries()]
-    .sort((a, b) => b[1].count - a[1].count || b[1].latest.createdAt.localeCompare(a[1].latest.createdAt))
-    .slice(0, 6)
-    .map(([id, stat]) => ({ food: foods.find((food) => food.id === id), stat }))
-    .filter((row): row is { food: FoodVersion; stat: { count: number; latest: FoodEntry } } => Boolean(row.food));
+  const totals = insights.daily.totals;
+  const complete = insights.daily.completion === 'complete';
+  const recents = recentConfirmedFoods(allEntries, date).slice(0, 12).flatMap((stat) => {
+    const food = foods.find(({ id }) => id === stat.foodVersionId);
+    return food ? [{ food, stat }] : [];
+  }).slice(0, 6);
 
   async function run(action: () => Promise<unknown>, message: string) {
     setError('');
@@ -85,6 +77,7 @@ export function NutritionScreen() {
           <button className="secondary-button" type="button" disabled={!activeEntries.length || complete} onClick={() => void run(() => repo.markDayComplete(date), 'היום אושר כמלא')}>{complete ? 'היום אושר' : 'אישור השלמת היום'}</button>
         </div>
         {!activeEntries.length ? <p className="card-muted">לא ניתן לאשר יום ריק כמלא; יום ריק אינו צום מומצא.</p> : null}
+        <NutritionInsights insights={insights} />
       </Card>
       {deletedUndo ? <div className="notice"><span>הרשומה נמחקה. אפשר לבטל. </span><button className="secondary-button" type="button" onClick={() => void run(async () => { await repo.undoDeleteFoodEntry(deletedUndo.id); setDeletedUndo(null); }, 'המחיקה בוטלה')}>ביטול מחיקה</button></div> : null}
       {error ? <div className="notice danger" role="alert">{error}</div> : null}
@@ -94,7 +87,7 @@ export function NutritionScreen() {
           {activeEntries.length ? <div className="meal-groups">{(['breakfast','lunch','snack','dinner','other'] as FoodEntry['mealType'][]).map((type) => {
             const rows = activeEntries.filter((entry) => entry.mealType === type);
             if (!rows.length) return null;
-            return <section className="meal-group" key={type}><h3>{mealLabels[type]}</h3>{rows.map((entry) => <EntryRow key={entry.id} entry={entry} onSave={(patch) => void run(() => repo.updateFoodEntry(entry.id, patch), 'הרשומה עודכנה')} onDelete={() => void run(async () => { await repo.deleteFoodEntry(entry.id); setDeletedUndo(entry); }, 'הרשומה נמחקה')} />)}</section>;
+            return <section className="meal-group" key={type}><h3>{mealLabels[type]}</h3>{rows.map((entry) => <EntryRow key={`${entry.id}:${entry.version}`} entry={entry} onSave={(patch) => void run(() => repo.updateFoodEntry(entry.id, { ...patch, expectedVersion: entry.version }), 'הרשומה עודכנה')} onDelete={() => void run(async () => { await repo.deleteFoodEntry(entry.id); setDeletedUndo(entry); }, 'הרשומה נמחקה')} />)}</section>;
           })}</div> : <EmptyState title="עדיין אין רישום תזונה ליום זה" />}
         </Card>
         <div className="stack">
@@ -106,30 +99,19 @@ export function NutritionScreen() {
             <h2>ארוחות שמורות</h2>
             {templates.length ? templates.map((template) => <div className="meal-row" key={template.id}><div><div className="meal-row-title">{template.name}</div><div className="meal-row-meta">{template.items.length} רכיבים</div></div><button className="secondary-button" type="button" onClick={() => void run(() => repo.addTemplateToDiary(template.id, date, 'other'), 'הארוחה נוספה ליומן')}>הוספה</button></div>) : <p className="card-muted">אפשר לשמור ארוחה מרשומות היום לאחר הוספת מזון.</p>}
             {activeEntries.length ? <SaveTemplate entries={activeEntries} onSave={(name) => void run(() => repo.saveTemplateFromEntries(name, activeEntries.map((entry) => entry.id)), 'הארוחה נשמרה')} /> : null}
+            <RepeatMeal entries={allEntries} date={date} onRepeat={(sourceDate, mealType, expectedEntries) => run(
+              () => repo.repeatMeal({ sourceDate, localDate: date, mealType, expectedEntries }), 'הארוחה נוספה ליומן'
+            )} />
           </Card>
           <Card>
-            <h2>שמירת מתכון מהיום</h2>
-            {activeEntries.some((entry) => entry.basis === 'mass-grams') ? <SaveRecipe entries={activeEntries} onSave={(name, yieldG) => void run(async () => {
-              const ingredients = activeEntries.filter((entry) => entry.basis === 'mass-grams').map((entry, sortOrder) => ({
-                id: newUuid(),
-                foodVersionId: entry.foodVersionId,
-                labelSnapshot: entry.labelSnapshot,
-                quantityG: entry.quantity,
-                nutrientSnapshotPer100g: {
-                  kcal: entry.nutrientSnapshot.kcal === null ? null : entry.nutrientSnapshot.kcal * 100 / entry.quantity,
-                  proteinG: entry.nutrientSnapshot.proteinG === null ? null : entry.nutrientSnapshot.proteinG * 100 / entry.quantity,
-                  carbG: entry.nutrientSnapshot.carbG === null ? null : entry.nutrientSnapshot.carbG * 100 / entry.quantity,
-                  fatG: entry.nutrientSnapshot.fatG === null ? null : entry.nutrientSnapshot.fatG * 100 / entry.quantity,
-                  fiberG: entry.nutrientSnapshot.fiberG === null ? null : entry.nutrientSnapshot.fiberG * 100 / entry.quantity
-                },
-                sortOrder
-              }));
-              await repo.saveRecipe({ name, ingredients, yieldG, servingCount: null });
-            }, 'המתכון נשמר')} /> : <p className="card-muted">מתכון ניתן לשמור לאחר רישום רכיבים בגרמים.</p>}
+            <h2>מתכונים</h2>
+            <RecipeBuilder key={date} entries={activeEntries} foods={foods} recipes={recipes} onSave={(input) => run(
+              () => repo.saveRecipeFromEntries(input), 'גרסת המתכון נשמרה'
+            )} />
           </Card>
         </div>
       </div>
-      {addOpen ? <QuickAddDialog foods={foods} entries={activeEntries} priorityFoods={recents.map((row) => row.food)} initialFoodId={searchParams.get('food')} templates={templates} recipes={recipes} date={date} onClose={() => { setAddOpen(false); setSearchParams({}); }} onDone={(message) => { setAddOpen(false); setSearchParams({}); refresh(); setAnnounce(message); }} /> : null}
+      {addOpen ? <QuickAddDialog key={`${date}:${searchParams.get('food') ?? ''}`} foods={foods} entries={activeEntries} history={allEntries} priorityFoods={recents.map((row) => row.food)} initialFoodId={searchParams.get('food')} templates={templates} recipes={recipes} date={date} onClose={() => { setAddOpen(false); setSearchParams({}); }} onDone={(message) => { setAddOpen(false); setSearchParams({}); refresh(); setAnnounce(message); }} /> : null}
     </div>
   );
 }
@@ -137,20 +119,22 @@ export function NutritionScreen() {
 function EntryRow({ entry, onSave, onDelete }: { entry: FoodEntry; onSave: (patch: { quantity?: number; mealType?: FoodEntry['mealType'] }) => void; onDelete: () => void }) {
   const [quantity, setQuantity] = useState(String(entry.quantity));
   const [mealType, setMealType] = useState(entry.mealType);
-  const dirty = nullableNumber(quantity) !== entry.quantity || mealType !== entry.mealType;
+  const editable = canCorrectEntryPortion(entry);
+  const amount = nullableNumber(quantity);
+  const dirty = (editable && amount !== entry.quantity) || mealType !== entry.mealType;
   return (
     <div className="meal-row">
       <div>
         <div className="meal-row-title">{entry.labelSnapshot}</div>
         <div className="meal-row-meta">{entry.source === 'manual' ? 'הערכה ידנית' : entry.source} · {nutrientText(entry.nutrientSnapshot)}</div>
         <div className="inline-fields" style={{ marginBlockStart: 8 }}>
-          <label className="field"><span className="sr-only">כמות</span><input className="input" inputMode="decimal" value={quantity} onChange={(event) => setQuantity(event.target.value)} aria-label={`כמות של ${entry.labelSnapshot}`} /></label>
+          <label className="field"><span>כמות ({unitLabel(entry.unit)})</span><input className="input" inputMode="decimal" value={quantity} disabled={!editable} onChange={(event) => setQuantity(event.target.value)} aria-label={`כמות של ${entry.labelSnapshot}`} /></label>
           <label className="field"><span className="sr-only">ארוחה</span><select className="input" value={mealType} onChange={(event) => setMealType(event.target.value as FoodEntry['mealType'])} aria-label={`ארוחה של ${entry.labelSnapshot}`}>{Object.entries(mealLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         </div>
       </div>
       <div className="meal-row-actions">
         <div className="meal-kcal num">{fmt(entry.nutrientSnapshot.kcal)} קל׳</div>
-        <button className="secondary-button" type="button" disabled={!dirty} onClick={() => onSave({ quantity: nullableNumber(quantity) ?? entry.quantity, mealType })}>שמירה</button>
+        <button className="secondary-button" type="button" disabled={!dirty || amount === null || amount <= 0 || amount > 5000} onClick={() => onSave({ ...(editable && amount !== null ? { quantity: amount } : {}), mealType })}>שמירה</button>
         <button className="danger-button" type="button" onClick={onDelete}>מחיקה</button>
       </div>
     </div>
@@ -167,31 +151,16 @@ function SaveTemplate({ entries, onSave }: { entries: FoodEntry[]; onSave: (name
   );
 }
 
-function SaveRecipe({ entries, onSave }: { entries: FoodEntry[]; onSave: (name: string, yieldG: number) => void }) {
-  const totalG = entries.filter((entry) => entry.basis === 'mass-grams').reduce((sum, entry) => sum + entry.quantity, 0);
-  const [name, setName] = useState('');
-  const [yieldG, setYieldG] = useState(String(Math.round(totalG)));
-  const parsedYield = nullableNumber(yieldG);
-  return (
-    <div className="form-grid">
-      <div className="inline-fields">
-        <label className="field"><span className="sr-only">שם מתכון</span><input className="input" value={name} onChange={(event) => setName(event.target.value)} placeholder="שם מתכון" /></label>
-        <label className="field"><span className="sr-only">משקל מוכן סופי בגרם</span><input className="input" inputMode="decimal" value={yieldG} onChange={(event) => setYieldG(event.target.value)} placeholder="משקל מוכן סופי בגרם" /></label>
-      </div>
-      <p className="card-muted">משקל התשואה קובע חלוקת ערכים למנה; אין הנחת איבוד בבישול אם לא מוזן משקל סופי בפועל.</p>
-      <button className="secondary-button" type="button" disabled={!name.trim() || parsedYield === null || parsedYield <= 0} onClick={() => onSave(name, parsedYield ?? totalG)}>שמירת מתכון</button>
-    </div>
-  );
-}
-
-function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = null, templates, recipes, date, onClose, onDone }: { foods: FoodVersion[]; entries: FoodEntry[]; priorityFoods?: FoodVersion[]; initialFoodId?: string | null; templates: MealTemplate[]; recipes: Recipe[]; date: string; onClose: () => void; onDone: (message: string) => void }) {
+function QuickAddDialog({ foods, entries, history, priorityFoods = [], initialFoodId = null, templates, recipes, date, onClose, onDone }: { foods: FoodVersion[]; entries: FoodEntry[]; history: FoodEntry[]; priorityFoods?: FoodVersion[]; initialFoodId?: string | null; templates: MealTemplate[]; recipes: Recipe[]; date: string; onClose: () => void; onDone: (message: string) => void }) {
   const { repo } = useForm();
+  const initialSelection = initialFoodId ?? priorityFoods[0]?.id ?? null;
+  const initialPortion = initialSelection ? confirmedPortionHistory(history, initialSelection, date)[0] : undefined;
   const [mode, setMode] = useState<Mode>('search');
   const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(initialFoodId ?? priorityFoods[0]?.id ?? null);
-  const [quantity, setQuantity] = useState('100');
-  const [portionSource, setPortionSource] = useState('ברירת מחדל מפורשת');
-  const [mealType, setMealType] = useState<FoodEntry['mealType']>('lunch');
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelection);
+  const [quantity, setQuantity] = useState(String(initialPortion?.quantity ?? 100));
+  const [portionSource, setPortionSource] = useState(initialPortion ? `מנה קודמת מ־${initialPortion.localDate}` : 'ברירת מחדל 100 ג׳');
+  const [mealType, setMealType] = useState<FoodEntry['mealType']>(initialPortion?.mealType ?? 'lunch');
   const [manualName, setManualName] = useState('');
   const [manualValues, setManualValues] = useState<Record<string, string>>({ kcal: '', proteinG: '', carbG: '', fatG: '', fiberG: '' });
   const [customName, setCustomName] = useState('');
@@ -200,9 +169,10 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
   const [lookupConsent, setLookupConsent] = useState(false);
   const [remoteCandidate, setRemoteCandidate] = useState<{name:string;brand:string|null;gtin:string|null;servingGrams:number|null;nutrientsPer100g:{kcal:number|null;proteinG:number|null;carbG:number|null;fatG:number|null;fiberG:number|null};provenance:{license:string;sourceId:string}}|null>(null);
   const [labelCandidate, setLabelCandidate] = useState<{name:string;nutrients:{kcal:number|null;proteinG:number|null;carbG:number|null;fatG:number|null;fiberG:number|null};uncertainty:string;basis:string}|null>(null);
-  const [portion, setPortion] = useState('100');
   const [mealText, setMealText] = useState('');
   const [mealDraft, setMealDraft] = useState<MealDraft | null>(null);
+  const [correction, setCorrection] = useState<{ quantity: number; candidates: FoodEntry[] } | null>(null);
+  const [correctionId, setCorrectionId] = useState('');
   const [error, setError] = useState('');
   const [visionEnabled,setVisionEnabled]=useState(false);
   const [foodLookupEnabled,setFoodLookupEnabled]=useState(false);
@@ -213,24 +183,6 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
   const videoRef = useRef<HTMLVideoElement>(null);
   const scanStopRef = useRef<(() => void) | null>(null);
   const [scanning, setScanning] = useState(false);
-
-  useEffect(() => {
-    if (initialFoodId) setSelectedId(initialFoodId);
-  }, [initialFoodId]);
-
-  useEffect(() => {
-    if (!selectedId) return;
-    let cancelled = false;
-    void repo.listFoodEntries().then((rows) => {
-      const latest = rows.filter((entry) => entry.deletedAt === null && entry.foodVersionId === selectedId).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-      if (!cancelled && latest && latest.basis === 'mass-grams') {
-        setQuantity(String(latest.quantity));
-        setMealType(latest.mealType);
-        setPortionSource(`מנה קודמת מ-${latest.localDate}`);
-      }
-    }).catch(() => undefined);
-    return () => { cancelled = true; };
-  }, [selectedId, repo]);
 
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -272,7 +224,41 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
   }, [foods, priorityFoods, query]);
   const selected = foods.find((food) => food.id === selectedId) ?? null;
   const qty = nullableNumber(quantity);
-  const preview = selected && qty !== null && qty > 0 && qty <= 5000 ? calculateConsumed(selected, qty, 'mass-grams') : null;
+  const preview = selected?.basis === 'per-100g' && qty !== null && qty > 0 && qty <= 5000 ? calculateConsumed(selected, qty, 'mass-grams') : null;
+  const correctionEntry = correction?.candidates.find((entry) => entry.id === correctionId);
+
+  function selectFood(id: string) {
+    const phraseQuantity = parseFoodQuery(query).grams;
+    const latest = confirmedPortionHistory(history, id, date)[0];
+    setSelectedId(id);
+    if (id === selectedId || (selectedId === null && (portionSource === 'כמות שהוזנה ידנית' || portionSource === 'כמות שנבחרה'))) return;
+    setQuantity(String(phraseQuantity ?? latest?.quantity ?? 100));
+    setPortionSource(phraseQuantity !== null ? 'כמות שנכתבה בחיפוש' : latest ? `מנה קודמת מ־${latest.localDate}` : 'ברירת מחדל 100 ג׳');
+    if (latest) setMealType(latest.mealType);
+  }
+
+  function reviewMealText() {
+    setError('');
+    setMealDraft(null);
+    setCorrection(null);
+    setCorrectionId('');
+    if (!isFoodCorrectionCommand(mealText)) {
+      setMealDraft(parseConversationalMeal(mealText, foods));
+      return;
+    }
+    const intent = parseFoodCorrectionIntent(mealText);
+    if (!intent) {
+      setError('לתיקון כמות כתבו למשל ״תקן את הרישום האחרון ל־180 גרם״.');
+      return;
+    }
+    const candidates = foodCorrectionCandidates(entries, intent.target);
+    if (!candidates.length) {
+      setError('ביום הנבחר אין רישום מתאים שאפשר לתקן בגרמים.');
+      return;
+    }
+    setCorrection({ quantity: intent.quantity, candidates });
+    if (candidates.length === 1 && candidates[0]) setCorrectionId(candidates[0].id);
+  }
 
   async function execute(action: () => Promise<unknown>, message: string, closeOnSuccess = true) {
     setError('');
@@ -362,22 +348,47 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
         </div>
         {mode === 'search' ? (
           <div className="form-grid">
-            <label className="field"><span>חיפוש מהיר · שם או כמות בגרמים</span><input autoFocus className="input" value={query} onChange={(event) => { const next = event.target.value; setQuery(next); setSelectedId(null); const parsed = parseFoodQuery(next); if (parsed.grams !== null) setQuantity(String(parsed.grams)); }} placeholder="180 גרם חזה עוף" /></label><p className="card-muted quick-phrase-hint">חיפוש מקומי; אשרו תוצאה וכמות לפני שמירה. {portionSource}</p>
-            <div className="result-list">{results.map((food) => <button key={food.id} className="result-option" type="button" aria-pressed={selectedId === food.id} onClick={() => setSelectedId(food.id)}><span>{food.name}<small className="card-muted" style={{ display: 'block' }}>{food.preparationState} · לפי 100 ג׳</small></span><bdi className="num">{fmt(food.nutrients.kcal)} קל׳</bdi></button>)}</div>
+            <label className="field"><span>חיפוש מהיר · שם או כמות בגרמים</span><input autoFocus className="input" value={query} onChange={(event) => {
+              const next = event.target.value;
+              const parsed = parseFoodQuery(next);
+              setQuery(next);
+              setSelectedId(null);
+              setQuantity(parsed.grams === null ? '' : String(parsed.grams));
+              setPortionSource(parsed.grams === null ? '' : 'כמות שנכתבה בחיפוש');
+            }} placeholder="180 גרם חזה עוף" /></label><p className="card-muted quick-phrase-hint">חיפוש מקומי. אשרו תוצאה וכמות לפני השמירה. {portionSource}</p>
+            <div className="result-list">{results.map((food) => <button key={food.id} className="result-option" type="button" aria-pressed={selectedId === food.id} onClick={() => selectFood(food.id)}><span>{food.name}<small className="card-muted" style={{ display: 'block' }}>{food.preparationState} · לפי 100 ג׳</small></span><bdi className="num">{fmt(food.nutrients.kcal)} קל׳</bdi></button>)}</div>
             {!results.length ? <div className="empty-state">לא נמצא מזון. ניתן להזין ערכים ידנית או לשמור מזון מותאם.</div> : null}
             <div className="inline-fields">
-              <label className="field"><span>כמות (גרם)</span><input className="input" inputMode="decimal" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
+              <label className="field"><span>כמות (גרם)</span><input className="input" inputMode="decimal" value={quantity} onChange={(event) => { setQuantity(event.target.value); setPortionSource('כמות שהוזנה ידנית'); }} /></label>
               <label className="field"><span>ארוחה</span><select className="input" value={mealType} onChange={(event) => setMealType(event.target.value as FoodEntry['mealType'])}>{Object.entries(mealLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
             </div>
-            <div className="quantity-chips" role="group" aria-label="כמויות מהירות">{[50,100,150,200].map((grams)=><button key={grams} type="button" aria-pressed={nullableNumber(quantity)===grams} onClick={()=>setQuantity(String(grams))}><bdi className="num">{grams}</bdi> ג׳</button>)}</div>
+            <div className="quantity-chips" role="group" aria-label="כמויות מהירות">{[50,100,150,200].map((grams)=><button key={grams} type="button" aria-pressed={nullableNumber(quantity)===grams} onClick={() => { setQuantity(String(grams)); setPortionSource('כמות שנבחרה'); }}><bdi className="num">{grams}</bdi> ג׳</button>)}</div>
             <div className="preview-box">{preview ? <><strong className="num">{fmt(preview.kcal, 1)} קל׳</strong><span>חלבון <bdi className="num">{fmt(preview.proteinG, 1)} ג׳</bdi> · פחמימות <bdi className="num">{fmt(preview.carbG, 1)} ג׳</bdi> · שומן <bdi className="num">{fmt(preview.fatG, 1)} ג׳</bdi></span><small>ערכים מחושבים לפי 100 ג׳ במצב ההכנה המוצג.</small></> : <span>בחר מזון והזן כמות להצגת ערכים.</span>}</div>
             <button className="primary-button" type="button" disabled={!selected || !preview || saving} onClick={() => void execute(() => repo.addFoodEntry({ localDate: date, mealType, foodVersionId: selected?.id ?? '', quantity: qty ?? 0, unit: 'g' }), 'המזון נוסף ליומן')}>אישור {quantity || '—'} ג׳ · {mealLabels[mealType]}</button>
           </div>
         ) : null}
         {mode === 'chat' ? (
           <div className="form-grid">
-            <label className="field"><span>רישום ארוחה בשפה חופשית</span><textarea className="input" rows={3} value={mealText} onChange={(event)=>{setMealText(event.target.value);setMealDraft(null);}} placeholder={'אכלתי 180 גרם חזה עוף + 100 גרם אורז לארוחת צהריים'} /></label>
-            <button className="secondary-button" type="button" disabled={!mealText.trim()} onClick={()=>void execute(async()=>{const correction=parseFoodCorrectionIntent(mealText);if(correction){const candidates=[...entries].filter((entry)=>entry.deletedAt===null&&entry.basis==='mass-grams').sort((a,b)=>b.createdAt.localeCompare(a.createdAt));const target=correction.target.kind==='latest'?candidates[0]:candidates.find((entry)=>entry.labelSnapshot.includes((correction.target as {kind:'label';label:string}).label));if(!target)throw new Error('לא נמצא רישום גרמים מתאים לתיקון');if(target.quantity===correction.quantity){setMealText('');onDone('הרישום כבר נמצא בכמות המבוקשת; לא בוצעה כפילות');return;}if(!window.confirm(`לתקן את הרישום (${target.labelSnapshot}) ל-${correction.quantity} גרם?`))return;await repo.updateFoodEntry(target.id,{quantity:correction.quantity});setMealText('');onDone('הרישום תוקן לאחר אישור');return;}setMealDraft(parseConversationalMeal(mealText,foods));},'',false)}>ניתוח מקומי לטיוטה</button>
+            <label className="field"><span>רישום או תיקון ארוחה בשפה חופשית</span><textarea className="input" rows={3} value={mealText} onChange={(event) => {
+              setMealText(event.target.value);
+              setMealDraft(null);
+              setCorrection(null);
+              setError('');
+            }} placeholder="אכלתי 180 גרם חזה עוף + 100 גרם אורז לארוחת צהריים" /></label>
+            <button className="secondary-button" type="button" disabled={!mealText.trim() || saving} onClick={reviewMealText}>ניתוח מקומי לטיוטה</button>
+            {correction && <div className="preview-box">
+              {correction.candidates.length > 1 && <label className="field"><span>לאיזה רישום התכוונתם?</span><select className="input" value={correctionId} onChange={(event) => setCorrectionId(event.target.value)}>
+                <option value="">בחירת רישום</option>
+                {correction.candidates.map((entry) => <option value={entry.id} key={entry.id}>{entry.labelSnapshot} · {mealLabels[entry.mealType]} · {entry.quantity} ג׳</option>)}
+              </select></label>}
+              {correctionEntry && <p>{correctionEntry.labelSnapshot} ({mealLabels[correctionEntry.mealType]}) · שינוי מ־{correctionEntry.quantity} ל־{correction.quantity} גרם</p>}
+              <button className="primary-button" type="button" disabled={!correctionEntry || saving} onClick={() => {
+                if (correctionEntry) void execute(
+                  () => repo.correctFoodPortion(correctionEntry.id, correctionEntry.version, correction.quantity),
+                  correctionEntry.quantity === correction.quantity ? 'הכמות ברישום כבר תואמת לבקשה' : 'הכמות ברישום עודכנה'
+                );
+              }}>אישור התיקון</button>
+            </div>}
             {mealDraft?<div className="stack"><p className="card-muted">הניתוח מקומי ודטרמיניסטי. כל שורה דורשת אישור; שום ערך תזונתי לא נוצר או מומצא.</p>{mealDraft.unresolved.length?<p className="notice warn">{mealDraft.unresolved.join(' · ')}</p>:null}{mealDraft.items.map((item,index)=><div className="inline-fields" key={index}><label className="field"><span>מזון מותאם — {item.sourceText}</span><select className="input" value={item.food?.id??''} onChange={(event)=>{const nextFood=item.alternatives.find((food)=>food.id===event.target.value)??null;setMealDraft({...mealDraft,items:mealDraft.items.map((row,rowIndex)=>rowIndex===index?{...row,food:nextFood}:row)});}}>{item.alternatives.map((food)=><option key={food.id} value={food.id}>{food.name}{food.brand?` · ${food.brand}`:''} · {food.preparationState}</option>)}{!item.alternatives.length?<option value=''>לא נמצא מועמד</option>:null}</select></label><label className="field"><span>כמות גרם</span><input className="input" inputMode="decimal" value={item.quantityG===null?'':String(item.quantityG)} onChange={(event)=>setMealDraft({...mealDraft,items:mealDraft.items.map((row,rowIndex)=>rowIndex===index?{...row,quantityG:nullableNumber(event.target.value)}:row)})} /></label></div>)}<label className="field"><span>ארוחה</span><select className="input" value={mealDraft.mealType} onChange={(event)=>setMealDraft({...mealDraft,mealType:event.target.value as FoodEntry['mealType']})}>{Object.entries(mealLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label><button className="primary-button" type="button" disabled={saving||!mealDraft.items.length||mealDraft.items.some((item)=>!item.food||item.quantityG===null||item.quantityG<=0)} onClick={()=>void execute(async()=>{
               if(!mealDraft)return;
               await repo.addFoodEntriesAtomic(mealDraft.items.map((item) => ({
@@ -401,12 +412,9 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
           </div>
         ) : null}
         {mode === 'templates' ? <div className="result-list">{templates.map((template) => <button className="result-option" key={template.id} type="button" onClick={() => void execute(() => repo.addTemplateToDiary(template.id, date, mealType), 'הארוחה השמורה נוספה')}><span>{template.name}</span><small>{template.items.length} רכיבים</small></button>)}{!templates.length ? <div className="empty-state">אין עדיין ארוחות שמורות.</div> : null}</div> : null}
-        {mode === 'recipes' ? (
-          <div className="form-grid">
-            <label className="field"><span>מנה במנות או גרם לפי המתכון</span><input className="input" inputMode="decimal" value={portion} onChange={(event) => setPortion(event.target.value)} /></label>
-            <div className="result-list">{recipes.map((recipe) => <button className="result-option" key={recipe.id} type="button" onClick={() => void execute(() => repo.addRecipePortionToDiary(recipe.id, date, mealType, recipe.yieldG !== null ? { grams: nullableNumber(portion) ?? 100 } : { servings: nullableNumber(portion) ?? 1 }), 'מנה מהמתכון נוספה')}><span>{recipe.name}</span><small>{recipe.ingredients.length} רכיבים</small></button>)}{!recipes.length ? <div className="empty-state">אין עדיין מתכונים שמורים. אפשר לשמור מתכון מרשומות היום במסך היומן.</div> : null}</div>
-          </div>
-        ) : null}
+        {mode === 'recipes' && <RecipePortionPicker recipes={recipes} history={history} date={date} saving={saving} onAdd={(id, meal, portion) => {
+          void execute(() => repo.addRecipePortionToDiary(id, date, meal, portion), 'מנה מהמתכון נוספה');
+        }} />}
         {mode === 'custom-food' ? (
           <div className="form-grid">
             <label className="field"><span>שם מזון מותאם</span><input className="input" value={customName} onChange={(event) => setCustomName(event.target.value)} /></label>

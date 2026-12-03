@@ -1,5 +1,7 @@
 export * from './dates';
 export * from './nutrition';
+export * from './nutritionIntelligence';
+export * from './nutritionCorrection';
 export * from './plan';
 export * from './analytics';
 export * from './coach';

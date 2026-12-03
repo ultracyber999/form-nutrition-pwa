@@ -123,6 +123,20 @@ export type FoodVersion = z.infer<typeof foodVersionSchema>;
 export const entryBasisSchema = z.enum(['mass-grams', 'serving-count', 'consumed-total']);
 export const confidenceSchema = z.enum(['verified-label', 'provider', 'generic-estimate', 'manual-estimate']);
 
+export const micronutrientKeySchema = z.enum(['calcium', 'iron', 'magnesium', 'potassium', 'sodium', 'vitaminC', 'vitaminB12']);
+export type MicronutrientKey = z.infer<typeof micronutrientKeySchema>;
+
+export const micronutrientSnapshotSchema = z.object({
+  componentCount: z.number().int().positive(),
+  values: z.partialRecord(micronutrientKeySchema, z.object({
+    knownAmount: z.number().nonnegative(),
+    knownComponents: z.number().int().positive()
+  }))
+}).refine((snapshot) => Object.values(snapshot.values).every((value) => value.knownComponents <= snapshot.componentCount), {
+  message: 'Micronutrient coverage cannot exceed component count'
+});
+export type MicronutrientSnapshot = z.infer<typeof micronutrientSnapshotSchema>;
+
 export const foodEntrySchema = z.object({
   id: uuidSchema,
   localDate: isoDateSchema,
@@ -133,6 +147,9 @@ export const foodEntrySchema = z.object({
   unit: z.enum(['g', 'serving', 'total']),
   basis: entryBasisSchema,
   nutrientSnapshot: nutrientProfileSchema,
+  micronutrientSnapshot: micronutrientSnapshotSchema.optional(),
+  recipeVersionId: uuidSchema.optional(),
+  portionConfirmedAt: isoDateTimeSchema.optional(),
   confidence: confidenceSchema,
   source: z.enum(['catalog', 'custom-food', 'manual', 'recipe', 'template', 'legacy-import']),
   createdAt: isoDateTimeSchema,
@@ -197,6 +214,8 @@ export const mealTemplateItemSchema = z.object({
   unit: z.enum(['g', 'serving', 'total']),
   basis: entryBasisSchema,
   nutrientSnapshot: nutrientProfileSchema,
+  micronutrientSnapshot: micronutrientSnapshotSchema.optional(),
+  recipeVersionId: uuidSchema.optional(),
   sortOrder: z.number().int().nonnegative()
 });
 export type MealTemplateItem = z.infer<typeof mealTemplateItemSchema>;
@@ -212,14 +231,30 @@ export const mealTemplateSchema = z.object({
 });
 export type MealTemplate = z.infer<typeof mealTemplateSchema>;
 
+export const recipeIngredientMeasurementSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('edible') }),
+  z.object({ kind: z.literal('gross'), edibleG: z.number().nonnegative().max(20000).nullable() }),
+  z.object({ kind: z.literal('added-oil'), retainedG: z.number().nonnegative().max(20000).nullable() })
+]);
+export type RecipeIngredientMeasurement = z.infer<typeof recipeIngredientMeasurementSchema>;
+
 export const recipeIngredientSchema = z.object({
   id: uuidSchema,
   foodVersionId: uuidSchema.nullable(),
   labelSnapshot: z.string().min(1).max(200),
   quantityG: z.number().positive().max(20000),
   nutrientSnapshotPer100g: nutrientProfileSchema,
-  sortOrder: z.number().int().nonnegative()
-});
+  sortOrder: z.number().int().nonnegative(),
+  /** With measurement present, quantityG is the entered weight. Legacy rows use edible grams. */
+  measurement: recipeIngredientMeasurementSchema.optional(),
+  preparationState: foodVersionSchema.shape.preparationState.optional(),
+  nutrientPreparationState: foodVersionSchema.shape.preparationState.optional(),
+  micronutrientsPer100g: micronutrientSnapshotSchema.optional()
+}).refine(({ measurement, quantityG }) => {
+  const adjusted = measurement?.kind === 'gross' ? measurement.edibleG :
+    measurement?.kind === 'added-oil' ? measurement.retainedG : null;
+  return adjusted === null || adjusted <= quantityG;
+}, { message: 'Edible or retained weight cannot exceed entered weight' });
 export type RecipeIngredient = z.infer<typeof recipeIngredientSchema>;
 
 export const recipeSchema = z.object({
@@ -228,6 +263,12 @@ export const recipeSchema = z.object({
   ingredients: z.array(recipeIngredientSchema).min(1),
   yieldG: z.number().positive().max(20000).nullable(),
   servingCount: z.number().positive().max(100).nullable(),
+  /** Separate from the row/sync version. Each revision is an independent immutable row. */
+  revision: z.object({
+    recipeId: uuidSchema,
+    number: z.number().int().positive(),
+    previousVersionId: uuidSchema.nullable()
+  }).optional(),
   createdAt: isoDateTimeSchema,
   updatedAt: isoDateTimeSchema,
   deletedAt: isoDateTimeSchema.nullable(),

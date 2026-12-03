@@ -1,4 +1,5 @@
 import type { FoodEntry, FoodVersion, NutrientProfile, NutritionPlan, Recipe, RecipeIngredient } from '@form/contracts';
+import { resolveRecipeIngredient } from './recipeIngredientResolution';
 
 export type NutrientKey = keyof NutrientProfile;
 export const nutrientKeys: NutrientKey[] = ['kcal', 'proteinG', 'carbG', 'fatG', 'fiberG'];
@@ -91,7 +92,10 @@ export function validatePlanTargets(input: Pick<NutritionPlan, 'kcal' | 'protein
 }
 
 export function ingredientNutrients(ingredient: RecipeIngredient): NutrientProfile {
-  return scaleNutrients(ingredient.nutrientSnapshotPer100g, ingredient.quantityG / 100);
+  const { nutrientWeightG } = resolveRecipeIngredient(ingredient);
+  if (nutrientWeightG === null) return manualEstimateNutrients({});
+  if (nutrientWeightG === 0) return zeroNutrients();
+  return scaleNutrients(ingredient.nutrientSnapshotPer100g, nutrientWeightG / 100);
 }
 
 export function recipeTotals(recipe: Recipe): NutrientTotals {
@@ -100,31 +104,23 @@ export function recipeTotals(recipe: Recipe): NutrientTotals {
 }
 
 export function recipeTotalNutrients(recipe: Recipe): NutrientProfile {
-  const result = zeroNutrients();
-  for (const key of nutrientKeys) {
-    let unknown = false;
-    let sum = 0;
-    for (const ingredient of recipe.ingredients) {
-      const value = ingredient.nutrientSnapshotPer100g[key];
-      if (value === null) unknown = true;
-      else sum += value * ingredient.quantityG / 100;
-    }
-    result[key] = unknown ? null : sum;
-  }
-  return result;
+  const { totals, complete } = recipeTotals(recipe);
+  return Object.fromEntries(nutrientKeys.map((key) => [key, complete[key] ? totals[key] : null])) as NutrientProfile;
 }
 
 export function recipePortionNutrients(recipe: Recipe, portion: { grams?: number; servings?: number }): NutrientProfile {
-  const total = recipeTotalNutrients(recipe);
-  if (portion.grams !== undefined) {
-    if (recipe.yieldG === null) throw new Error('Recipe has no known final mass');
-    return scaleNutrients(total, portion.grams / recipe.yieldG);
-  }
-  if (portion.servings !== undefined) {
-    if (recipe.servingCount === null) throw new Error('Recipe has no serving count');
-    return scaleNutrients(total, portion.servings / recipe.servingCount);
-  }
-  throw new Error('Portion requires grams or servings');
+  return scaleNutrients(recipeTotalNutrients(recipe), recipePortionFactor(recipe, portion));
+}
+
+export function recipePortionFactor(recipe: Recipe, { grams, servings }: { grams?: number; servings?: number }): number {
+  if ((grams === undefined) === (servings === undefined)) throw new Error('Choose either grams or servings');
+  const quantity = grams ?? servings ?? 0;
+  if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 5000) throw new Error('Quantity must be between 0 and 5000');
+  const batchQuantity = grams !== undefined ? recipe.yieldG : recipe.servingCount;
+  if (batchQuantity === null) throw new Error(grams !== undefined ? 'Recipe has no known final mass' : 'Recipe has no serving count');
+  const factor = quantity / batchQuantity;
+  if (!Number.isFinite(factor)) throw new Error('Recipe portion is outside the supported range');
+  return factor;
 }
 
 export function roundDisplay(value: number, digits = 0): number {

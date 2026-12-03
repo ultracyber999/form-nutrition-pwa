@@ -13,6 +13,8 @@ import type {
   NutritionPlan,
   Profile,
   Recipe,
+  RecipeIngredient,
+  RecipeIngredientMeasurement,
   WorkoutSession,
   HistoryArchive,
   LocalIdentity,
@@ -24,6 +26,7 @@ import type {
 } from '@form/contracts';
 import { historyArchiveSchema, localIdentitySchema, workoutsSchema, workoutSessionSchema, workoutTemplateSchema, exportBundleSchema, foodEntrySchema, measurementSchema, dailyCheckinSchema, diaryDaySchema, nutritionPlanSchema, profileSchema, goalSchema, foodVersionSchema, mealTemplateSchema, recipeSchema, coachReviewSchema, canonicalWorkoutStoreSchema, canonicalWorkoutSessionSchema, liveStateSchema } from '@form/contracts';
 import { calculateConsumed, compareDates, deriveCarbTargetG, todayInTimeZone, validatePlanTargets, canonicalFromLegacyWorkout, canonicalFromArchiveSession, legacyFromCanonicalWorkout, repairCanonicalWorkoutInvariants, repairCanonicalBarMassInvariantDeep } from '@form/domain';
+import { canCorrectEntryPortion, dateRange, foodMicronutrientsPerBasis, foodPortionMicronutrients, latestRecipeVersions, nutritionInsights, recipePortionSnapshot } from '@form/domain';
 import { builtinFoods } from '@form/test-data';
 import type { Table } from 'dexie';
 import { FormDatabase, allEntityTables, type OutboxOperation } from './db';
@@ -55,6 +58,20 @@ export type ManualEntryInput = {
   mealType: FoodEntry['mealType'];
   label: string;
   nutrients: NutrientProfile;
+};
+
+type RecipeInput = Omit<Recipe, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'version' | 'revision'>;
+
+export type DiaryRecipeInput = Pick<Recipe, 'name' | 'yieldG' | 'servingCount'> & {
+  previousVersionId?: string;
+  /** Omit to carry the selected revision's ingredients forward unchanged. */
+  ingredients?: Array<{
+    entryId: string;
+    expectedVersion: number;
+    quantityG: number;
+    measurement: RecipeIngredientMeasurement;
+    preparationState: FoodVersion['preparationState'];
+  }>;
 };
 
 export type OnboardingInput = {
@@ -396,56 +413,44 @@ export class FormRepository {
   }
 
   async addFoodEntry(input: AddFoodEntryInput, zone?: string): Promise<FoodEntry> {
-    const food = await this.db.foodVersions.get(input.foodVersionId);
-    if (!food) throw new RepositoryError('food-not-found', 'Selected food no longer exists');
-    const basis = input.unit === 'g' ? 'mass-grams' : 'serving-count';
-    const snapshot = calculateConsumed(food, input.quantity, basis);
-    const now = this.now();
-    const entry: FoodEntry = {
-      id: newUuid(),
-      localDate: input.localDate,
-      mealType: input.mealType,
-      foodVersionId: food.id,
-      labelSnapshot: food.name,
-      quantity: input.quantity,
-      unit: input.unit,
-      basis,
-      nutrientSnapshot: snapshot,
-      confidence: food.source.provider === 'user-label' ? 'verified-label' : food.source.provider === 'builtin-generic' ? 'generic-estimate' : 'provider',
-      source: 'catalog',
-      createdAt: now,
-      updatedAt: now,
-      deletedAt: null,
-      version: 1
-    };
-    parseRow(foodEntrySchema, entry, 'invalid-entry');
-    await inTransaction(this.db, [this.db.foodEntries, this.db.diaryDays, this.db.outbox], async () => {
-      await this.db.foodEntries.add(entry);
-      await this.invalidateDayAfterFoodMutation(input.localDate, zone ?? this.timezone);
-      await this.queueOutbox({ entityType: 'foodEntry', entityId: entry.id, operation: 'create', baseVersion: 0, schemaVersion: 1, payloadJson: JSON.stringify(entry) });
-    });
+    const [entry] = await this.addFoodEntriesAtomic([input], zone);
+    if (!entry) throw new RepositoryError('invalid-entry', 'Diary entry was not created');
     return entry;
   }
 
   async addFoodEntriesAtomic(inputs: AddFoodEntryInput[], zone?: string): Promise<FoodEntry[]> {
     if(inputs.length===0||inputs.length>20)throw new RepositoryError('invalid-meal-batch','Meal batch must contain 1..20 items');
-    const now=this.now();
-    const entries:FoodEntry[]=[];
-    for(const input of inputs){
-      const food=await this.db.foodVersions.get(input.foodVersionId);
-      if(!food)throw new RepositoryError('food-not-found',`Selected food ${input.foodVersionId} no longer exists`);
-      const basis=input.unit==='g'?'mass-grams':'serving-count';
-      const entry:FoodEntry={id:newUuid(),localDate:input.localDate,mealType:input.mealType,foodVersionId:food.id,labelSnapshot:food.name,quantity:input.quantity,unit:input.unit,basis,nutrientSnapshot:calculateConsumed(food,input.quantity,basis),confidence:food.source.provider==='user-label'?'verified-label':food.source.provider==='builtin-generic'?'generic-estimate':'provider',source:'catalog',createdAt:now,updatedAt:now,deletedAt:null,version:1};
-      parseRow(foodEntrySchema,entry,'invalid-entry');entries.push(entry);
-    }
-    await inTransaction(this.db,[this.db.foodEntries,this.db.diaryDays,this.db.outbox],async()=>{
-      for(const entry of entries){
-        await this.db.foodEntries.add(entry);
-        await this.invalidateDayAfterFoodMutation(entry.localDate,zone??this.timezone);
-        await this.queueOutbox({entityType:'foodEntry',entityId:entry.id,operation:'create',baseVersion:0,schemaVersion:1,payloadJson:JSON.stringify(entry)});
-      }
+    return inTransaction(this.db, [this.db.foodEntries, this.db.diaryDays, this.db.foodVersions], async () => {
+      const now = this.now();
+      const foods = await this.db.foodVersions.bulkGet(inputs.map((input) => input.foodVersionId));
+      const entries = inputs.map((input, index): FoodEntry => {
+        const food = foods[index];
+        if (!food) throw new RepositoryError('food-not-found', 'Selected food no longer exists');
+        const basis = input.unit === 'g' ? 'mass-grams' : 'serving-count';
+        return {
+          id: newUuid(), localDate: input.localDate, mealType: input.mealType,
+          foodVersionId: food.id, labelSnapshot: food.name, quantity: input.quantity, unit: input.unit, basis,
+          nutrientSnapshot: calculateConsumed(food, input.quantity, basis),
+          micronutrientSnapshot: foodPortionMicronutrients(food, input.quantity),
+          portionConfirmedAt: now,
+          confidence: food.source.provider === 'user-label' ? 'verified-label' : food.source.provider === 'builtin-generic' ? 'generic-estimate' : 'provider',
+          source: 'catalog', createdAt: now, updatedAt: now, deletedAt: null, version: 1
+        };
+      });
+      await this.insertDiaryEntries(entries, zone);
+      return entries;
     });
-    return entries;
+  }
+
+  private async insertDiaryEntries(entries: FoodEntry[], zone = this.timezone) {
+    for (const entry of entries) {
+      parseRow(foodEntrySchema, entry, 'invalid-entry');
+      await this.db.foodEntries.add(entry);
+      await this.queueOutbox({ entityType: 'foodEntry', entityId: entry.id, operation: 'create', baseVersion: 0, schemaVersion: 1, payloadJson: JSON.stringify(entry) });
+    }
+    for (const date of new Set(entries.map((entry) => entry.localDate))) {
+      await this.invalidateDayAfterFoodMutation(date, zone);
+    }
   }
 
   async addManualEntry(input: ManualEntryInput, zone?: string): Promise<FoodEntry> {
@@ -489,6 +494,27 @@ export class FormRepository {
     return this.db.diaryDays.orderBy('localDate').toArray();
   }
 
+  async getNutritionInsights(asOf: string) {
+    const [start = asOf] = dateRange(asOf, 7);
+    return this.db.transaction('r', [this.db.foodEntries, this.db.diaryDays, this.db.foodVersions], async () => {
+      const [entries, diaryDays] = await Promise.all([
+        this.db.foodEntries.where('localDate').between(start, asOf, true, true).toArray(),
+        this.db.diaryDays.where('localDate').between(start, asOf, true, true).toArray()
+      ]);
+      const legacy = entries.flatMap((entry) => entry.deletedAt === null && !entry.micronutrientSnapshot
+        && entry.foodVersionId && entry.basis !== 'consumed-total' ? [{ entry, foodId: entry.foodVersionId }] : []);
+      const ids = [...new Set(legacy.map(({ foodId }) => foodId))];
+      const foods = new Map((await this.db.foodVersions.bulkGet(ids)).flatMap((food) => food ? [[food.id, food] as const] : []));
+      for (const { entry, foodId } of legacy) {
+        const food = foods.get(foodId);
+        const requiredBasis = entry.basis === 'mass-grams' ? 'per-100g' : 'per-serving';
+        // Older rows have no micronutrient snapshot. Only their exact pinned food can supply one.
+        if (food?.basis === requiredBasis) entry.micronutrientSnapshot = foodPortionMicronutrients(food, entry.quantity);
+      }
+      return nutritionInsights(asOf, entries, diaryDays);
+    });
+  }
+
   async updateProfile(patch: Partial<Pick<Profile, 'locale' | 'timezone' | 'unitPreference' | 'heightCm'>>): Promise<Profile> {
     const existing = await this.getProfile();
     if (!existing) throw new RepositoryError('profile-not-found', 'Profile not found');
@@ -507,10 +533,23 @@ export class FormRepository {
     return next;
   }
 
-  async updateFoodEntry(id: string, patch: { quantity?: number; mealType?: FoodEntry['mealType']; localDate?: string }, zone?: string): Promise<FoodEntry> {
-    const result = await inTransaction(this.db, [this.db.foodEntries, this.db.diaryDays, this.db.foodVersions, this.db.outbox], async () => {
+  async correctFoodPortion(id: string, expectedVersion: number, quantity: number, zone?: string): Promise<FoodEntry> {
+    return this.updateFoodEntry(id, { expectedVersion, quantity }, zone);
+  }
+
+  async updateFoodEntry(id: string, patch: { quantity?: number; mealType?: FoodEntry['mealType']; localDate?: string; expectedVersion?: number }, zone?: string): Promise<FoodEntry> {
+    const result = await inTransaction(this.db, [this.db.foodEntries, this.db.diaryDays, this.db.foodVersions, this.db.recipes], async () => {
       const existing = await this.db.foodEntries.get(id);
       if (!existing || existing.deletedAt !== null) throw new RepositoryError('entry-not-found', 'Food entry not found');
+      if (patch.expectedVersion !== undefined && existing.version !== patch.expectedVersion) {
+        throw new RepositoryError('stale-entry', 'Food entry changed after it was selected');
+      }
+      const quantityChanged = patch.quantity !== undefined && patch.quantity !== existing.quantity;
+      if (quantityChanged && !canCorrectEntryPortion(existing)) {
+        throw new RepositoryError('uneditable-portion', 'This entry has no original portion basis');
+      }
+      if (!quantityChanged && (patch.mealType ?? existing.mealType) === existing.mealType
+        && (patch.localDate ?? existing.localDate) === existing.localDate) return existing;
       const next: FoodEntry = {
         ...existing,
         quantity: patch.quantity ?? existing.quantity,
@@ -519,13 +558,17 @@ export class FormRepository {
         updatedAt: this.now(),
         version: existing.version + 1
       };
-      if (patch.quantity !== undefined && existing.foodVersionId && existing.basis !== 'consumed-total') {
+      if (quantityChanged && existing.recipeVersionId) {
+        const recipe = await this.db.recipes.get(existing.recipeVersionId);
+        if (!recipe) throw new RepositoryError('recipe-not-found', 'Original recipe version is missing');
+        Object.assign(next, recipePortionSnapshot(recipe, existing.unit === 'g' ? { grams: next.quantity } : { servings: next.quantity }));
+      } else if (quantityChanged && existing.foodVersionId) {
         const food = await this.db.foodVersions.get(existing.foodVersionId);
         if (!food) throw new RepositoryError('food-not-found', 'Food version missing');
         next.nutrientSnapshot = calculateConsumed(food, next.quantity, next.basis);
-      } else if (patch.quantity !== undefined && existing.basis === 'consumed-total') {
-        next.quantity = 1;
+        next.micronutrientSnapshot = foodPortionMicronutrients(food, next.quantity);
       }
+      if (quantityChanged) next.portionConfirmedAt = next.updatedAt;
       parseRow(foodEntrySchema, next, 'invalid-entry');
       await this.db.foodEntries.put(next);
       await this.invalidateDayAfterFoodMutation(existing.localDate, zone ?? this.timezone);
@@ -688,6 +731,8 @@ export class FormRepository {
         unit: entry.unit,
         basis: entry.basis,
         nutrientSnapshot: entry.nutrientSnapshot,
+        ...(entry.micronutrientSnapshot ? { micronutrientSnapshot: entry.micronutrientSnapshot } : {}),
+        ...(entry.recipeVersionId ? { recipeVersionId: entry.recipeVersionId } : {}),
         sortOrder
       })),
       createdAt: now,
@@ -709,82 +754,131 @@ export class FormRepository {
   }
 
   async addTemplateToDiary(templateId: string, localDate: string, mealType: FoodEntry['mealType'], zone?: string): Promise<FoodEntry[]> {
-    const template = await this.db.mealTemplates.get(templateId);
-    if (!template || template.deletedAt !== null) throw new RepositoryError('template-not-found', 'Template not found');
-    const now = this.now();
-    const entries: FoodEntry[] = template.items.map((item) => ({
-      id: newUuid(),
-      localDate,
-      mealType,
-      foodVersionId: item.foodVersionId,
-      labelSnapshot: item.labelSnapshot,
-      quantity: item.quantity,
-      unit: item.unit,
-      basis: item.basis,
-      nutrientSnapshot: item.nutrientSnapshot,
-      confidence: 'generic-estimate',
-      source: 'template',
-      createdAt: now,
-      updatedAt: now,
-      deletedAt: null,
-      version: 1
-    }));
-    await inTransaction(this.db, [this.db.foodEntries, this.db.diaryDays, this.db.outbox], async () => {
-      for (const entry of entries) {
-        await this.db.foodEntries.add(entry);
-        await this.queueOutbox({ entityType: 'foodEntry', entityId: entry.id, operation: 'create', baseVersion: 0, schemaVersion: 1, payloadJson: JSON.stringify(entry) });
-      }
-      await this.invalidateDayAfterFoodMutation(localDate, zone ?? this.timezone);
+    return inTransaction(this.db, [this.db.foodEntries, this.db.diaryDays, this.db.mealTemplates], async () => {
+      const template = await this.db.mealTemplates.get(templateId);
+      if (!template || template.deletedAt !== null) throw new RepositoryError('template-not-found', 'Template not found');
+      const entries = this.repeatedEntries(template.items, localDate, mealType);
+      await this.insertDiaryEntries(entries, zone);
+      return entries;
     });
-    return entries;
   }
 
-  async saveRecipe(recipe: Omit<Recipe, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'version'>): Promise<Recipe> {
+  private repeatedEntries(
+    items: Array<Pick<FoodEntry, 'foodVersionId' | 'labelSnapshot' | 'quantity' | 'unit' | 'basis' | 'nutrientSnapshot'
+      | 'micronutrientSnapshot' | 'recipeVersionId'> & Partial<Pick<FoodEntry, 'confidence'>>>,
+    localDate: string, mealType: FoodEntry['mealType']
+  ): FoodEntry[] {
     const now = this.now();
-    const row: Recipe = { ...recipe, id: newUuid(), createdAt: now, updatedAt: now, deletedAt: null, version: 1 };
-    parseRow(recipeSchema, row, 'invalid-recipe');
-    await inTransaction(this.db, [this.db.recipes, this.db.outbox], async () => {
-      await this.db.recipes.add(row);
-      await this.queueOutbox({ entityType: 'recipe', entityId: row.id, operation: 'create', baseVersion: 0, schemaVersion: 1, payloadJson: JSON.stringify(row) });
+    return items.map((item) => ({
+      id: newUuid(), localDate, mealType, foodVersionId: item.foodVersionId, labelSnapshot: item.labelSnapshot,
+      quantity: item.quantity, unit: item.unit, basis: item.basis, nutrientSnapshot: item.nutrientSnapshot,
+      ...(item.micronutrientSnapshot ? { micronutrientSnapshot: item.micronutrientSnapshot } : {}),
+      ...(item.recipeVersionId ? { recipeVersionId: item.recipeVersionId } : {}),
+      confidence: item.confidence ?? 'generic-estimate', source: 'template', createdAt: now, updatedAt: now, deletedAt: null, version: 1
+    }));
+  }
+
+  async repeatMeal(input: {
+    sourceDate: string;
+    localDate: string;
+    mealType: FoodEntry['mealType'];
+    expectedEntries: Array<Pick<FoodEntry, 'id' | 'version'>>;
+  }, zone?: string): Promise<FoodEntry[]> {
+    const { sourceDate, localDate, mealType, expectedEntries } = input;
+    if (compareDates(sourceDate, localDate) >= 0) {
+      throw new RepositoryError('invalid-repeat-date', 'Select a meal from a previous day');
+    }
+    return inTransaction(this.db, [this.db.foodEntries, this.db.diaryDays], async () => {
+      const source = (await this.entriesForDate(sourceDate))
+        .filter((entry) => entry.deletedAt === null && entry.mealType === mealType);
+      const versions = new Map(expectedEntries.map((entry) => [entry.id, entry.version]));
+      if (!source.length || source.length !== versions.size || source.some((entry) => versions.get(entry.id) !== entry.version)) {
+        throw new RepositoryError('stale-meal', 'The source meal changed after it was selected');
+      }
+      const entries = this.repeatedEntries(source, localDate, mealType);
+      await this.insertDiaryEntries(entries, zone);
+      return entries;
     });
+  }
+
+  private async insertRecipeVersion(recipe: RecipeInput, previous?: Recipe): Promise<Recipe> {
+    const id = newUuid();
+    const now = this.now();
+    const recipeId = previous?.revision?.recipeId ?? previous?.id ?? id;
+    const row: Recipe = {
+      ...recipe, name: recipe.name.trim(), id, createdAt: now, updatedAt: now, deletedAt: null, version: 1,
+      revision: { recipeId, number: (previous?.revision?.number ?? (previous ? 1 : 0)) + 1, previousVersionId: previous?.id ?? null }
+    };
+    parseRow(recipeSchema, row, 'invalid-recipe');
+    await this.db.recipes.add(row);
+    await this.queueOutbox({ entityType: 'recipe', entityId: row.id, operation: 'create', baseVersion: 0, schemaVersion: 1, payloadJson: JSON.stringify(row) });
     return row;
   }
 
+  async saveRecipe(recipe: RecipeInput): Promise<Recipe> {
+    return inTransaction(this.db, [this.db.recipes], () => this.insertRecipeVersion(recipe));
+  }
+
+  async saveRecipeFromEntries(input: DiaryRecipeInput): Promise<Recipe> {
+    return inTransaction(this.db, [this.db.recipes, this.db.foodEntries, this.db.foodVersions], async () => {
+      let previous: Recipe | undefined;
+      if (input.previousVersionId) {
+        previous = await this.db.recipes.get(input.previousVersionId);
+        if (!previous || previous.deletedAt !== null) throw new RepositoryError('recipe-not-found', 'Recipe version not found');
+        const versions = await this.listRecipeVersions(previous.revision?.recipeId ?? previous.id);
+        if (versions[0]?.id !== previous.id) throw new RepositoryError('stale-recipe', 'Recipe has a newer version');
+      }
+
+      let ingredients = previous?.ingredients ?? [];
+      if (input.ingredients !== undefined) {
+        const sources = await this.db.foodEntries.bulkGet(input.ingredients.map(({ entryId }) => entryId));
+        const foods = await this.db.foodVersions.bulkGet(sources.map((entry) => entry?.foodVersionId ?? ''));
+        ingredients = input.ingredients.map((draft, sortOrder): RecipeIngredient => {
+          const entry = sources[sortOrder];
+          const food = foods[sortOrder];
+          if (!entry || entry.version !== draft.expectedVersion || entry.deletedAt !== null) {
+            throw new RepositoryError('stale-entry', 'Recipe ingredient changed after it was selected');
+          }
+          if (!food || food.basis !== 'per-100g' || entry.basis !== 'mass-grams') {
+            throw new RepositoryError('invalid-ingredient', 'Ingredients require a pinned per-100g food and gram measurement');
+          }
+          return {
+            id: newUuid(), foodVersionId: food.id, labelSnapshot: entry.labelSnapshot, quantityG: draft.quantityG, sortOrder,
+            measurement: draft.measurement, preparationState: draft.preparationState,
+            nutrientPreparationState: food.preparationState, nutrientSnapshotPer100g: food.nutrients,
+            micronutrientsPer100g: foodMicronutrientsPerBasis(food)
+          };
+        });
+      }
+      return this.insertRecipeVersion({ name: input.name, servingCount: input.servingCount, yieldG: input.yieldG, ingredients }, previous);
+    });
+  }
+
   async listRecipes(): Promise<Recipe[]> {
-    return (await this.db.recipes.orderBy('name').toArray()).filter((recipe) => recipe.deletedAt === null);
+    return latestRecipeVersions(await this.db.recipes.toArray()).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async listRecipeVersions(recipeId: string): Promise<Recipe[]> {
+    return (await this.db.recipes.filter((recipe) => recipe.deletedAt === null && (recipe.revision?.recipeId ?? recipe.id) === recipeId).toArray())
+      .sort((a, b) => (b.revision?.number ?? 1) - (a.revision?.number ?? 1) || b.id.localeCompare(a.id));
   }
 
   async addRecipePortionToDiary(recipeId: string, localDate: string, mealType: FoodEntry['mealType'], portion: { grams?: number; servings?: number }, zone?: string): Promise<FoodEntry> {
-    const { recipePortionNutrients } = await import('@form/domain');
-    const recipe = await this.db.recipes.get(recipeId);
-    if (!recipe || recipe.deletedAt !== null) throw new RepositoryError('recipe-not-found', 'Recipe not found');
-    const snapshot = recipePortionNutrients(recipe, portion);
-    const quantity = portion.grams ?? portion.servings;
-    if (quantity === undefined) throw new RepositoryError('invalid-portion', 'Portion requires grams or servings');
-    const now = this.now();
-    const entry: FoodEntry = {
-      id: newUuid(),
-      localDate,
-      mealType,
-      foodVersionId: null,
-      labelSnapshot: recipe.name,
-      quantity,
-      unit: portion.grams !== undefined ? 'g' : 'serving',
-      basis: 'consumed-total',
-      nutrientSnapshot: snapshot,
-      confidence: 'manual-estimate',
-      source: 'recipe',
-      createdAt: now,
-      updatedAt: now,
-      deletedAt: null,
-      version: 1
-    };
-    await inTransaction(this.db, [this.db.foodEntries, this.db.diaryDays, this.db.outbox], async () => {
-      await this.db.foodEntries.add(entry);
-      await this.invalidateDayAfterFoodMutation(localDate, zone ?? this.timezone);
-      await this.queueOutbox({ entityType: 'foodEntry', entityId: entry.id, operation: 'create', baseVersion: 0, schemaVersion: 1, payloadJson: JSON.stringify(entry) });
+    return inTransaction(this.db, [this.db.recipes, this.db.foodEntries, this.db.diaryDays], async () => {
+      const recipe = await this.db.recipes.get(recipeId);
+      if (!recipe || recipe.deletedAt !== null) throw new RepositoryError('recipe-not-found', 'Recipe not found');
+      const quantity = portion.grams ?? portion.servings;
+      if (quantity === undefined) throw new RepositoryError('invalid-portion', 'Portion requires grams or servings');
+      const now = this.now();
+      const entry: FoodEntry = {
+        id: newUuid(), localDate, mealType, foodVersionId: null, recipeVersionId: recipe.id, labelSnapshot: recipe.name,
+        quantity, unit: portion.grams !== undefined ? 'g' : 'serving', basis: 'consumed-total',
+        ...recipePortionSnapshot(recipe, portion), portionConfirmedAt: now,
+        confidence: 'manual-estimate', source: 'recipe', createdAt: now, updatedAt: now, deletedAt: null, version: 1
+      };
+      await this.insertDiaryEntries([entry], zone);
+      return entry;
     });
-    return entry;
   }
 
   async saveCoachReview(review: CoachReview): Promise<void> {
