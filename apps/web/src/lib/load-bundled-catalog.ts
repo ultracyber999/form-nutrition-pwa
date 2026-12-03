@@ -1,7 +1,9 @@
 import type { FormRepository } from '@form/data';
+import { OFFICIAL_USDA_MANIFEST_SHA256 } from './official-catalog-pin.generated';
 
 const PACKAGE_ID = 'usda-fdc-core-2026-01';
 const MAX_CATALOG_CHARACTERS = 100_000_000;
+const MAX_CATALOG_COMPRESSED_BYTES = 25_000_000;
 
 type Manifest = {
   rowCount: number;
@@ -22,7 +24,16 @@ async function sha256(bytes: ArrayBuffer): Promise<string> {
 export async function loadBundledCatalog(repo: FormRepository) {
   const manifestResponse = await fetch(`/catalog/${PACKAGE_ID}-manifest.json`);
   if (!manifestResponse.ok) throw new Error('מניפסט חבילת USDA לא נמצא');
-  const manifest = await manifestResponse.json() as Manifest;
+  const manifestBytes = await manifestResponse.arrayBuffer();
+  if (await sha256(manifestBytes) !== OFFICIAL_USDA_MANIFEST_SHA256) throw new Error('מניפסט חבילת USDA אינו תואם את מהדורת המקור המאושרת');
+  const manifest = JSON.parse(new TextDecoder().decode(manifestBytes)) as Manifest;
+  if (!Number.isSafeInteger(manifest.rowCount) || manifest.rowCount <= 0 || manifest.rowCount > 200_000
+    || typeof manifest.normalizedSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(manifest.normalizedSha256)
+    || typeof manifest.gzipSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(manifest.gzipSha256)
+    || (manifest.compressedBytes !== undefined && (!Number.isSafeInteger(manifest.compressedBytes) || manifest.compressedBytes <= 0 || manifest.compressedBytes > MAX_CATALOG_COMPRESSED_BYTES))
+    || manifest.provider !== 'usda-fdc' || manifest.license !== 'CC0-1.0' || !Array.isArray(manifest.sourceVersions) || !manifest.sourceVersions.length) {
+    throw new Error('מבנה מניפסט חבילת USDA אינו תקין');
+  }
 
   const response = await fetch(`/catalog/${PACKAGE_ID}.jsonl.gz`);
   if (!response.ok) throw new Error('קובץ חבילת USDA לא נמצא או לא נטען');
