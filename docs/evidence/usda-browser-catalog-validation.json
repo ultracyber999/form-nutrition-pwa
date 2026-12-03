@@ -8,7 +8,7 @@
         "quarantined": 0,
         "rollbackKey": "catalog-rollback-usda-fdc-v1"
       },
-      "activationMs": 2234.5,
+      "activationMs": 2440.399999976158,
       "rowCount": 13649,
       "manifestRows": 13649,
       "hummus": {
@@ -21,7 +21,7 @@
           "fiberG": 5.4
         }
       },
-      "entryId": "790d9680-7920-4b29-adcc-3429326979a0"
+      "entryId": "3d2d495b-f7ce-41c9-a267-b74cfad90911"
     },
     "crossTabCatalogCacheInvalidation": {
       "status": "PASS",
@@ -36,19 +36,19 @@
     "hebrewAndEnglishSearchOperationalInBrowser": {
       "0": {
         "query": "חומוס",
-        "ms": 135.09999990463257,
+        "ms": 139.30000007152557,
         "count": 4,
         "first": "Hummus, commercial"
       },
       "1": {
         "query": "chicken breast",
-        "ms": 0.8000000715255737,
+        "ms": 0.3999999761581421,
         "count": 26,
         "first": "Chicken breast, rotisserie, skin not eaten"
       },
       "2": {
         "query": "rice",
-        "ms": 0.19999992847442627,
+        "ms": 0.20000004768371582,
         "count": 30,
         "first": "Rice, black, unenriched, raw"
       },
@@ -175,8 +175,8 @@
     },
     "realBrowserDisasterRecoveryIndexedDB": {
       "status": "PASS",
-      "exportMs": 523,
-      "restoreMs": 25,
+      "exportMs": 531,
+      "restoreMs": 23,
       "backupBytes": 6892,
       "catalogRowsAfterClear": 0,
       "entriesRestored": 1,

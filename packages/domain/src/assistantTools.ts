@@ -9,9 +9,9 @@ import { nutritionInsights, nutritionPeriodAnalysis, recipePortionSnapshot } fro
 import { preferredDailyMeasurements, trailingAverage } from './analytics';
 import { addDays } from './dates';
 import { parseQuantityAndName, splitMealItems } from './mealParsing';
-import { assessAdaptivePerformance, unifiedAdaptiveDecision } from './adaptiveTraining';
+import { assessAdaptivePerformance, assessCuttingStrengthRetention, unifiedAdaptiveDecision } from './adaptiveTraining';
 import { resolveRecoveryContext } from './recoveryContext';
-import { compareWeeks } from './weeklyPerformance';
+import { compareWeeks, compareExerciseWeeks, exerciseWeeklyTrend } from './weeklyPerformance';
 import { generateDeloadProposal } from './deloadEngine';
 import { calculateConsumed, sumEntryNutrients } from './nutrition';
 
@@ -46,7 +46,11 @@ export const assistantIntentSchema = z.discriminatedUnion('tool', [
   z.object({ tool: z.literal('coach.weeklyReview'), referenceDate: isoDateSchema }).strict(),
   z.object({ tool: z.literal('training.adaptiveStatus'), referenceDate: isoDateSchema.optional() }).strict(),
   z.object({ tool: z.literal('training.weeklyComparison'), referenceDate: isoDateSchema.optional() }).strict(),
-  z.object({ tool: z.literal('training.deloadProposal'), referenceDate: isoDateSchema.optional() }).strict()
+  z.object({ tool: z.literal('training.deloadProposal'), referenceDate: isoDateSchema.optional() }).strict(),
+  z.object({ tool: z.literal('training.exerciseWeeklyComparison'), exerciseQuery: z.string().min(1).max(160), referenceDate: isoDateSchema.optional() }).strict(),
+  z.object({ tool: z.literal('training.exerciseTrends'), exerciseQuery: z.string().min(1).max(160), weeks: z.union([z.literal(4), z.literal(8), z.literal(12)]).default(8), referenceDate: isoDateSchema.optional() }).strict(),
+  z.object({ tool: z.literal('training.postDeloadAssessment'), referenceDate: isoDateSchema.optional() }).strict(),
+  z.object({ tool: z.literal('training.cuttingRetention'), referenceDate: isoDateSchema.optional() }).strict()
 ]);
 type AssistantIntent = z.infer<typeof assistantIntentSchema>;
 
@@ -109,6 +113,10 @@ export type AssistantResult =
   | { kind: 'weight-trend'; points: Array<{ localDate: string; weightKg: number }>; weeklyAverage: number | null; coverage: number }
   | { kind: 'recovery'; observations: string[]; evidenceDays: number }
   | { kind: 'weekly-review'; nutrition: ReturnType<typeof nutritionInsights> | null; training: ReturnType<typeof canonicalPerformanceIntelligence> | null; weight: { weeklyAverage: number | null; coverage: number } | null }
+  | { kind: 'exercise-weekly-comparison'; exercises: ReturnType<typeof compareExerciseWeeks>['exercises']; window: ReturnType<typeof compareExerciseWeeks>['window'] }
+  | { kind: 'exercise-trends'; trend: ReturnType<typeof exerciseWeeklyTrend>; exerciseQuery: string }
+  | { kind: 'cutting-retention'; retention: ReturnType<typeof assessCuttingStrengthRetention> }
+  | { kind: 'post-deload-unavailable'; reason: string; note: string }
   | { kind: 'adaptive-status'; assessment: ReturnType<typeof assessAdaptivePerformance>; decision: ReturnType<typeof unifiedAdaptiveDecision>; recovery: ReturnType<typeof resolveRecoveryContext> }
   | { kind: 'weekly-comparison'; comparison: ReturnType<typeof compareWeeks> }
   | { kind: 'deload-proposal-result'; proposal: ReturnType<typeof generateDeloadProposal> }
@@ -148,6 +156,9 @@ function localIntent(text: string, localDate: string, plausibility?: (query: str
   if (compare?.[1]) return { tool: 'training.compareExercise', exerciseQuery: compare[1], days: 90 };
   if (/^(?:מה נותר היום|יעדים נותרים|נותר לי לאכול|remaining targets)$/i.test(input)) return { tool: 'nutrition.remainingTargets', localDate };
   if (/^(?:איך אני מתקדם|מה מצב ההתקדמות|איך ההתקדמות שלי|האם אני מתקדם|adaptive status|am i progressing|how am i progressing)/i.test(input)) return { tool: 'training.adaptiveStatus', referenceDate: localDate };
+  if (/באילו תרגילים נחלשתי|which exercises.*(weaker|deteriorat)/i.test(input)) return { tool: 'training.adaptiveStatus', referenceDate: localDate };
+  if (/איך חזרתי לביצועים|post.?deload|אחרי הדילואד|after (the )?deload/i.test(input)) return { tool: 'training.postDeloadAssessment', referenceDate: localDate };
+  if (/שומר על הכוח בחיטוב|strength.*cut|retaining strength|keeping strength/i.test(input)) return { tool: 'training.cuttingRetention', referenceDate: localDate };
   if (/^(?:השוואה שבועית|איך השבוע לעומת שבוע שעבר|weekly comparison|compare this week)/i.test(input)) return { tool: 'training.weeklyComparison', referenceDate: localDate };
   if (/^(?:הצעת דילואד|תכין לי הצעת דילואד|האם כדאי לי לעשות דילואד|deload proposal|should i deload)/i.test(input)) return { tool: 'training.deloadProposal', referenceDate: localDate };
   const period = input.match(/^(?:ניתוח תזונה|סיכום תזונה|nutrition analysis)\s+(?:ל?(\d+) יום|last (\d+) days)$/i);
@@ -278,7 +289,7 @@ export async function runAssistantTool(call: unknown, context: AssistantContext)
     }
     return { kind: 'nutrition-remaining', localDate: intent.localDate, consumed: summary, remaining, incomplete: Object.values(remaining).some((value) => value === null) };
   }
-  if (intent.tool === 'training.compareExercise' || intent.tool === 'training.getPersonalRecords' || intent.tool === 'training.getConsistency' || intent.tool === 'training.adaptiveStatus' || intent.tool === 'training.weeklyComparison' || intent.tool === 'training.deloadProposal') {
+  if (intent.tool === 'training.compareExercise' || intent.tool === 'training.getPersonalRecords' || intent.tool === 'training.getConsistency' || intent.tool === 'training.adaptiveStatus' || intent.tool === 'training.weeklyComparison' || intent.tool === 'training.deloadProposal' || intent.tool === 'training.exerciseWeeklyComparison' || intent.tool === 'training.exerciseTrends' || intent.tool === 'training.postDeloadAssessment' || intent.tool === 'training.cuttingRetention') {
     if (!context.readCanonicalWorkouts) return { kind: 'unavailable', reason: 'missing-data', tool: intent.tool };
     const sessions = await context.readCanonicalWorkouts();
     const referenceDate = intent.referenceDate ?? context.readCurrentLocalDate?.();
@@ -298,6 +309,24 @@ export async function runAssistantTool(call: unknown, context: AssistantContext)
     }
     if (intent.tool === 'training.deloadProposal') {
       return { kind: 'deload-proposal-result', proposal: generateDeloadProposal(sessions, { referenceDate }) };
+    }
+    if (intent.tool === 'training.exerciseWeeklyComparison') {
+      const query = intent.exerciseQuery.trim().toLowerCase();
+      const result = compareExerciseWeeks(sessions, referenceDate);
+      const exercises = result.exercises.filter((row) => row.groupKey.toLowerCase().includes(query));
+      if (!exercises.length) return { kind: 'clarify', reason: 'no-match', query: intent.exerciseQuery };
+      return { kind: 'exercise-weekly-comparison', exercises, window: result.window };
+    }
+    if (intent.tool === 'training.exerciseTrends') {
+      return { kind: 'exercise-trends', trend: exerciseWeeklyTrend(sessions, referenceDate, intent.weeks), exerciseQuery: intent.exerciseQuery };
+    }
+    if (intent.tool === 'training.cuttingRetention') {
+      const cutStart = sessions.filter((row) => row.phase === 'cut').map((row) => row.localDate).sort()[0];
+      if (!cutStart) return { kind: 'unavailable', reason: 'missing-data', tool: intent.tool };
+      return { kind: 'cutting-retention', retention: assessCuttingStrengthRetention(sessions, { referenceDate, cutStartDate: cutStart }) };
+    }
+    if (intent.tool === 'training.postDeloadAssessment') {
+      return { kind: 'post-deload-unavailable', reason: 'requires-confirmed-deload-plan-from-store', note: 'post-deload assessment requires the persisted deload plan; use the Progress surface which has store access' };
     }
     if (intent.tool === 'training.getPersonalRecords') return { kind: 'personal-records', records: intelligence.qualifiedPRs, exclusions: intelligence.exclusions };
     const query = intent.exerciseQuery.trim().toLowerCase();
