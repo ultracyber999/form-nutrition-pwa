@@ -28,13 +28,14 @@ export function TodayScreen() {
       repo.getLocalIdentity()
     ]);
     const liveState = await repo.getLiveState();
+    const programStore = await repo.getTrainingProgramStore();
     const activeCanonical = liveState?.activeSessionId ? await repo.getCanonicalWorkout(liveState.activeSessionId) : null;
-    return { entries, diary, plans, measurements, checkins, goal, diaryDays, workouts, archive, identity, activeCanonical };
+    return { entries, diary, plans, measurements, checkins, goal, diaryDays, workouts, archive, identity, activeCanonical, programStore };
   }, [date, timezone]);
 
-  if (state.loading) return <PageHeader kicker="NIVNE / TODAY" title="טוען את המצב שלך" subtitle="טוען נתונים…" />;
+  if (state.loading) return <PageHeader kicker="NIVNE / TODAY" title="טוען את המצב שלך" subtitle="טוען נתונים…" />
   if (state.error || !state.data) return <div className="notice danger" role="alert">{state.error ?? 'לא ניתן לטעון'}</div>;
-  const { entries, diary, plans, measurements, checkins, goal, diaryDays, workouts, archive, identity, activeCanonical } = state.data;
+  const { entries, diary, plans, measurements, checkins, goal, diaryDays, workouts, archive, identity, activeCanonical, programStore } = state.data;
   const plan = resolvePlanForDate(plans, date);
   const totals = sumEntryNutrients(entries);
   const activeEntries = entries.filter((entry) => entry.deletedAt === null);
