@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { canonicalPerformanceIntelligence, completeDayIntakes, filterRange, goalProgress, preferredDailyMeasurements, sleepPerformanceCorrelation, todayInTimeZone, trailingAverage, type RangeKey } from '@form/domain';
+import { assessAdaptivePerformance, canonicalPerformanceIntelligence, compareWeeks, completeDayIntakes, filterRange, goalProgress, preferredDailyMeasurements, sleepPerformanceCorrelation, todayInTimeZone, trailingAverage, unifiedAdaptiveDecision, type RangeKey } from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, MetricTile, PageHeader } from '../components/common';
@@ -41,6 +41,9 @@ export function ProgressScreen() {
   const intelligenceDays = coverageDays ?? 3650;
   const performance = canonicalPerformanceIntelligence(state.data.canonicalWorkouts, { referenceDate: today, days: intelligenceDays });
   const recovery = sleepPerformanceCorrelation(state.data.checkins, state.data.canonicalWorkouts);
+  const weeklyComparison = compareWeeks(state.data.canonicalWorkouts, today);
+  const adaptiveAssessment = assessAdaptivePerformance(state.data.canonicalWorkouts, { referenceDate: today });
+  const adaptiveDecision = unifiedAdaptiveDecision({ referenceDate: today, assessment: adaptiveAssessment });
   const measurementCoverage = coverageDays === null ? null : { measured: weights.length, days: coverageDays, percent: Math.round((weights.length / coverageDays) * 100) };
 
   return (
@@ -75,6 +78,23 @@ export function ProgressScreen() {
       <Card>
         <h2>צריכה בימים מלאים</h2>
         {intakes.length ? <div className="table-wrap" tabIndex={0} aria-label="צריכה בימים מלאים"><table><thead><tr><th>תאריך</th><th>קלוריות</th><th>חלבון</th><th>אנרגיה שלמה</th></tr></thead><tbody>{intakes.map((row) => <tr key={row.localDate}><td>{shortDateLabel(row.localDate)}</td><td><bdi className="num">{fmt(row.kcal)}</bdi></td><td><bdi className="num">{fmt(row.proteinG, 1)} ג׳</bdi></td><td>{row.completeEnergy ? 'כן' : 'חלקי'}</td></tr>)}</tbody></table></div> : <div className="empty-state">אין ימי תזונה שאושרו כמלאים בטווח זה. ימים חלקיים אינם מחושבים כאפס.</div>}
+      </Card>
+      <Card className="adaptive-workspace">
+        <div className="split"><div><p className="route-kicker">ADAPTIVE INTELLIGENCE</p><h2>השוואה שבועית והחלטות אדפטיביות</h2></div><span className="pill">{weeklyComparison.matchedWeekToDate ? 'matched week-to-date' : 'שבועות שלמים'}</span></div>
+        <div className="grid grid-4">
+          <MetricTile label="אימונים השבוע" value={weeklyComparison.current.completedSessions} unit="אימונים" context={`שבוע שעבר באותן נקודות: ${weeklyComparison.previous.completedSessions}`} icon="▣" />
+          <MetricTile label="שינוי נפח שבועי" value={weeklyComparison.volumeDeltaPct} digits={1} unit="%" context={weeklyComparison.volumeDeltaPct === null ? 'אין בסיס נפח משבוע קודם' : weeklyComparison.comparisonNote} icon="⌁" />
+          <MetricTile label="תרגילים מתקדמים" value={adaptiveAssessment.exercises.filter((row) => row.classification === 'progressing').length} unit="תרגילים" context="מדינת baseline חציונית, חלונות לא חופפים" icon="◎" />
+          <MetricTile label="תרגילים בירידה" value={adaptiveAssessment.exercises.filter((row) => row.classification === 'deteriorating').length} unit="תרגילים" context={adaptiveDecision.deloadProposal.proposed ? 'קיימת הצעת דילואד' : 'אין הצעת דילואד פעילה'} icon="◐" />
+        </div>
+        {adaptiveAssessment.exercises.length ? <div className="table-wrap" tabIndex={0} aria-label="מצב אדפטיבי לפי תרגיל"><table><thead><tr><th>תרגיל</th><th>סיווג</th><th>שינוי מה-baseline</th><th>החלטה</th><th>ראיות</th></tr></thead><tbody>{adaptiveAssessment.exercises.slice(0, 10).map((row) => {
+          const decision = adaptiveDecision.exerciseDecisions.find((item) => item.groupKey === row.groupKey);
+          const cls = row.classification === 'progressing' ? 'מתקדם' : row.classification === 'deteriorating' ? 'ירידה' : row.classification === 'stable' ? 'יציב' : 'אין מספיק ראיות';
+          const dec = decision?.decision === 'overload' ? 'העלאת עומס' : decision?.decision === 'monitor' ? 'מעקב' : decision?.decision === 'hold' ? 'ללא שינוי' : 'אין מספיק ראיות';
+          return <tr key={row.groupKey}><td><small className="card-muted">{row.groupKey.split('|')[0]}</small></td><td>{cls}</td><td><bdi className="num">{row.pctChange === null ? '—' : fmtSigned(row.pctChange, 1) + '%'}</bdi></td><td>{dec}</td><td><details><summary>{row.evidenceDates.recent.length + row.evidenceDates.baseline.length} תאריכים</summary><small className="card-muted">baseline: {row.evidenceDates.baseline.join(', ') || 'אין'} · אחרון: {row.evidenceDates.recent.join(', ') || 'אין'}</small></details></td></tr>;
+        })}</tbody></table></div> : <div className="empty-state">אין עדיין תצפיות כשירות לניתוח אדפטיבי. אימונים חלקיים, משקלים משוערים וחזרות לא מדויקות מוחרגים ומוצגים להלן.</div>}
+        {adaptiveDecision.deloadProposal.proposed ? <div className="notice" role="status">זוהתה ירידה מתמשכת רחבה עם ראיות התאוששות — שקול דילואד. פרטים בכלי המאמן. {adaptiveDecision.deloadProposal.reasons.join(' ')}</div> : null}
+        {Object.keys(adaptiveAssessment.exclusions).length ? <details className="evidence-disclosure"><summary>החרגות זכאות</summary><ul>{Object.entries(adaptiveAssessment.exclusions).map(([key, count]) => <li key={key}>{key}: <bdi className="num">{count}</bdi></li>)}</ul></details> : null}
       </Card>
       <Card>
         <div className="split"><h2>תצפיות התאוששות</h2><span className="pill">{recovery.status==='descriptive-correlation'?'תיאורי בלבד':'אין מספיק ראיות'}</span></div>

@@ -48,6 +48,19 @@ function Answer({ result }: { result: AssistantResult }) {
       return result.records.length === 0 ? <p>אין שיאים כשירים מתועדים בטווח. רשומות משוערות או חלקיות אינן נספרות.</p> : <ul>{result.records.slice(0, 8).map((record, index) => <li key={index}>{record.exerciseName ?? 'תרגיל'} · <bdi>{record.loadKg} ק״ג × {record.reps}</bdi></li>)}</ul>;
     case 'consistency':
       return <p>אימונים שהושלמו: {result.consistency.completedSessions} מתוך {result.consistency.totalSessions} ב-{result.consistency.rangeDays} ימים{result.consistency.completionRate !== null ? ` (${Math.round(result.consistency.completionRate * 100)}%)` : ''}.</p>;
+    case 'adaptive-status': {
+      const progressing = result.assessment.exercises.filter((row) => row.classification === 'progressing').length;
+      const deteriorating = result.assessment.exercises.filter((row) => row.classification === 'deteriorating').length;
+      const insufficient = result.assessment.exercises.filter((row) => row.classification === 'insufficient-evidence').length;
+      return <p>מצב אדפטיבי: {progressing} תרגילים מתקדמים · {deteriorating} בירידה · {insufficient} ללא מספיק ראיות. {result.decision.deloadProposal.proposed ? 'קיימת הצעת דילואד מבוססת ראיות.' : 'אין הצעת דילואד.'} הסיווג מבוסס baseline חציוני בחלונות לא חופפים; אי-ודאות אינה מוחבאת.</p>;
+    }
+    case 'weekly-comparison':
+      return <p>השוואה שבועית ({result.comparison.comparisonNote}): {result.comparison.current.completedSessions} אימונים השבוע לעומת {result.comparison.previous.completedSessions}, שינוי נפח <bdi>{result.comparison.volumeDeltaPct === null ? 'לא זמין — אין בסיס נפח' : `${result.comparison.volumeDeltaPct.toFixed(1)}%`}</bdi>.</p>;
+    case 'deload-proposal-result': {
+      const count = result.proposal.exercises.length;
+      if (!count) return <p>אין מספיק תצפיות כשירות לבניית הצעת דילואד — התצפיות הלא-ודאות אינן ממוצאות.</p>;
+      return <p>הצעת דילואד (טיוטה בלבד, דורשת אישור מפורש): {count} תרגילים, הפחתת נפח עם שמירת עצימות לפי מדיניות {result.proposal.policyVersion} למשך {result.proposal.durationDays} ימים. לדוגמה: {result.proposal.exercises[0] ? `${result.proposal.exercises[0].referenceLoadKg}→${result.proposal.exercises[0].proposedLoadKg} ק״ג` : ''}.</p>;
+    }
     case 'weight-trend':
       return <p>{result.points.length} נקודות שקילה. ממוצע שבועי נייד: <bdi>{result.weeklyAverage === null ? 'אין כיסוי מספיק' : `${fmt(result.weeklyAverage, 1)} ק״ג`}</bdi>{result.weeklyAverage !== null ? ` (כיסוי ${result.coverage} ימים)` : ''}.</p>;
     case 'recovery':
