@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { assessAdaptivePerformance, canonicalPerformanceIntelligence, generateDeloadProposal, transitionDeload, compareWeeks, completeDayIntakes, filterRange, goalProgress, preferredDailyMeasurements, sleepPerformanceCorrelation, todayInTimeZone, trailingAverage, unifiedAdaptiveDecision, type RangeKey } from '@form/domain';
+import { adaptiveSourceFingerprint, applyNotificationAction, assessAdaptivePerformance, canonicalPerformanceIntelligence, evaluateNotification, generateDeloadProposal, transitionDeload, compareWeeks, completeDayIntakes, filterRange, goalProgress, preferredDailyMeasurements, sleepPerformanceCorrelation, todayInTimeZone, trailingAverage, unifiedAdaptiveDecision, type RangeKey } from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, MetricTile, PageHeader } from '../components/common';
@@ -26,7 +26,33 @@ export function ProgressScreen() {
   const today = todayInTimeZone(timezone);
   const state = useAsync(async () => {
     const [measurements, entries, diaryDays, goal, canonicalWorkouts, checkins, adaptiveStore] = await Promise.all([repo.listMeasurements(), repo.listFoodEntries(), repo.listDiaryDays(), repo.getActiveGoal(), repo.listCanonicalWorkouts(), repo.listCheckins(), repo.getAdaptiveStore()]);
-    return { measurements, entries, diaryDays, goal, canonicalWorkouts, checkins, adaptiveStore };
+    // Notification evaluation is deterministic and evidence-fingerprinted; persistence is idempotent
+    // because duplicate/cooldown logic in the domain layer suppresses repeat writes.
+    const nowIso = new Date().toISOString();
+    const referenceDate = todayInTimeZone(timezone);
+    const assessment = assessAdaptivePerformance(canonicalWorkouts, { referenceDate });
+    const decision = unifiedAdaptiveDecision({ referenceDate, assessment });
+    const fingerprint = adaptiveSourceFingerprint(canonicalWorkouts);
+    const evaluations: Array<[Parameters<typeof evaluateNotification>[0], string, string[]]> = [];
+    if (decision.deloadProposal.proposed) evaluations.push(['deload-proposed', referenceDate, decision.deloadProposal.evidenceDates]);
+    const deterioratingCount = assessment.exercises.filter((row) => row.classification === 'deteriorating').length;
+    if (deterioratingCount > 0) evaluations.push(['fatigue-detected', referenceDate, assessment.exercises.filter((row) => row.classification === 'deteriorating').flatMap((row) => row.evidenceDates.recent)]);
+    const store = { ...adaptiveStore, notifications: [...adaptiveStore.notifications] };
+    for (const [kind, dedupeValue, evidenceDates] of evaluations) {
+      const outcome = evaluateNotification(kind, dedupeValue, fingerprint, evidenceDates, store.notifications, nowIso);
+      if ((outcome.action === 'create' || outcome.action === 'supersede') && outcome.notification) {
+        const record = { ...outcome.notification, id: crypto.randomUUID(), createdAt: nowIso };
+        if (outcome.action === 'supersede' && outcome.existingId) {
+          const index = store.notifications.findIndex((row) => row.id === outcome.existingId);
+          if (index >= 0) store.notifications[index] = { ...store.notifications[index]!, state: 'superseded', supersededBy: record.id };
+        }
+        store.notifications.push(record);
+      }
+    }
+    if (store.notifications.length !== adaptiveStore.notifications.length || store.notifications.some((row, index) => row !== adaptiveStore.notifications[index])) {
+      await repo.saveAdaptiveStore(store);
+    }
+    return { measurements, entries, diaryDays, goal, canonicalWorkouts, checkins, adaptiveStore: store };
   }, [refreshKey]);
   if (state.loading) return <PageHeader kicker="04 / EVOLVE" title="התקדמות לאורך זמן" subtitle="טוען נתונים…" />;
   if (state.error || !state.data) return <div className="notice danger" role="alert">{state.error ?? 'שגיאת טעינה'}</div>;
@@ -96,6 +122,15 @@ export function ProgressScreen() {
           const dec = decision?.decision === 'overload' ? 'העלאת עומס' : decision?.decision === 'monitor' ? 'מעקב' : decision?.decision === 'hold' ? 'ללא שינוי' : 'אין מספיק ראיות';
           return <tr key={row.groupKey}><td><small className="card-muted">{row.groupKey.split('|')[0]}</small></td><td>{cls}</td><td><bdi className="num">{row.pctChange === null ? '—' : fmtSigned(row.pctChange, 1) + '%'}</bdi></td><td>{dec}</td><td><details><summary>{row.evidenceDates.recent.length + row.evidenceDates.baseline.length} תאריכים</summary><small className="card-muted">baseline: {row.evidenceDates.baseline.join(', ') || 'אין'} · אחרון: {row.evidenceDates.recent.join(', ') || 'אין'}</small></details></td></tr>;
         })}</tbody></table></div> : <div className="empty-state">אין עדיין תצפיות כשירות לניתוח אדפטיבי. אימונים חלקיים, משקלים משוערים וחזרות לא מדויקות מוחרגים ומוצגים להלן.</div>}
+        {state.data.adaptiveStore.notifications.filter((row) => row.state === 'active' || (row.state === 'snoozed' && (row.snoozedUntil === null || row.snoozedUntil < new Date().toISOString()))).slice(0, 4).map((notification) => (
+          <div key={notification.id} className="notice" role="status">
+            <div className="split"><span>{notification.kind === 'deload-proposed' ? 'הוצע דילואד מבוסס ראיות' : notification.kind === 'fatigue-detected' ? 'זוהתה ירידה מתמשכת בתצפיות כשירות' : notification.kind} · {notification.evidenceDates.length} תאריכי ראיות</span>
+            <span className="row-actions">
+              <button type="button" onClick={() => void repo.applyAdaptiveNotification(applyNotificationAction(notification, 'snooze', new Date().toISOString(), 48)).then(() => forceRefresh((value) => value + 1))}>השהה 48ש׳</button>
+              <button type="button" onClick={() => void repo.applyAdaptiveNotification(applyNotificationAction(notification, 'dismiss', new Date().toISOString())).then(() => forceRefresh((value) => value + 1))}>בטל</button>
+            </span></div>
+          </div>
+        ))}
         {activeDeload ? <div className="notice" role="status">דילואד {activeDeload.state === 'active' ? 'פעיל' : 'מאושר'} ({activeDeload.policyVersion}): {activeDeload.exercises.length} תרגילים, {activeDeload.durationDays} ימים. ההצעה ייעודית בלבד — לא בוצע שינוי אוטומטי בתוכנית.</div> : null}
         {!activeDeload && adaptiveDecision.deloadProposal.proposed && deloadDraft ? (
           <div className="notice" role="status">
