@@ -8,7 +8,7 @@
         "quarantined": 0,
         "rollbackKey": "catalog-rollback-usda-fdc-v1"
       },
-      "activationMs": 2541.8000000715256,
+      "activationMs": 2154,
       "rowCount": 13649,
       "manifestRows": 13649,
       "hummus": {
@@ -21,7 +21,7 @@
           "fiberG": 5.4
         }
       },
-      "entryId": "dca31855-48c6-4abb-8272-cce1459a24b5"
+      "entryId": "7abb6289-68cd-4a92-b747-e3b9f30bffba"
     },
     "crossTabCatalogCacheInvalidation": {
       "status": "PASS",
@@ -36,19 +36,19 @@
     "hebrewAndEnglishSearchOperationalInBrowser": {
       "0": {
         "query": "חומוס",
-        "ms": 126.89999997615814,
+        "ms": 140.40000009536743,
         "count": 4,
         "first": "Hummus, commercial"
       },
       "1": {
         "query": "chicken breast",
-        "ms": 0.3999999761581421,
+        "ms": 0.5,
         "count": 26,
         "first": "Chicken breast, rotisserie, skin not eaten"
       },
       "2": {
         "query": "rice",
-        "ms": 0.10000002384185791,
+        "ms": 0.19999992847442627,
         "count": 30,
         "first": "Rice, black, unenriched, raw"
       },
@@ -60,7 +60,7 @@
       },
       "4": {
         "query": "hummus",
-        "ms": 0.10000002384185791,
+        "ms": 0,
         "count": 4,
         "first": "Hummus, commercial"
       },
@@ -105,6 +105,46 @@
       },
       "secondIdenticalNoWrites": true
     },
+    "writeCountInstrumentationFreshWritesAllRowsReactivationWritesZero": {
+      "status": "PASS",
+      "freshWrites": 13649,
+      "freshActivated": 13649,
+      "reactivationWrites": 0,
+      "reactivated": 13649,
+      "expected": 13649
+    },
+    "deterministicQuotaFailureInjectionLeavesAtomicStateAndRecovers": {
+      "status": "PASS",
+      "injected": true,
+      "rejection": "QuotaExceededError:The operation failed because it would cause the application to exceed its storag",
+      "stored": 0,
+      "activeStatus": "none",
+      "mappingEntries": 0,
+      "atomic": true,
+      "recovered": 13649,
+      "recoveredCount": 13649
+    },
+    "competingDifferentPackageActivationStaysConsistent": {
+      "status": "PASS",
+      "outcomes": [
+        {
+          "ok": true,
+          "activated": 13649,
+          "error": null
+        },
+        {
+          "ok": true,
+          "activated": 13649,
+          "error": null
+        }
+      ],
+      "stored": 13649,
+      "activePackage": "usda-fdc-core-competing",
+      "activeRows": 13649,
+      "mappingEntries": 13649,
+      "missing": 0,
+      "consistent": true
+    },
     "reloadDuringActivationKeepsAtomicStateAndRecovers": {
       "status": "PASS",
       "stored": 0,
@@ -117,8 +157,8 @@
     }
   },
   "summary": {
-    "total": 7,
-    "passed": 7,
+    "total": 10,
+    "passed": 10,
     "failed": 0
   }
 }

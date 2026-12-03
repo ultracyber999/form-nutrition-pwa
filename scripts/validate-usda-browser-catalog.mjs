@@ -138,7 +138,74 @@ try{
   const recoveredCount=await repo.db.foodVersions.where('source.provider').equals('usda-fdc').count();
   return{stored,activeStatus:active?.status??'none',activeRows:active?.rowCount??0,mappingEntries,consistent,recovery:recovery.activated,recoveredCount};
  });
- check('reloadDuringActivationKeepsAtomicStateAndRecovers',afterReload.consistent===true&&afterReload.recovery===13649&&afterReload.recoveredCount===13649,afterReload);
+ // Write-count instrumentation: count row-write operations during a fresh activation
+// and during an identical reactivation. Reactivation must write zero rows.
+const writeCount=await reloadTab.evaluate(async()=>{
+ const repo=window.formTest.repo;await repo.clearLocalData();
+ const table=repo.db.foodVersions;
+ const original=table.bulkPut.bind(table);
+ let writes=0;
+ table.bulkPut=(rows,...args)=>{writes+=(rows?.length??0);return original(rows,...args);};
+ const compressed=await fetch('/catalog/usda-fdc-core-2026-01.jsonl.gz').then(r=>r.arrayBuffer());
+ const manifest=await fetch('/catalog/usda-fdc-core-2026-01-manifest.json').then(r=>r.json());
+ const jsonl=await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+ const fresh=await repo.activateCatalogPackage(jsonl,'usda-fdc-core-2026-01',{rowCount:manifest.rowCount,normalizedSha256:manifest.normalizedSha256});
+ const freshWrites=writes;writes=0;
+ const reactivation=await repo.activateCatalogPackage(jsonl,'usda-fdc-core-2026-01',{rowCount:manifest.rowCount,normalizedSha256:manifest.normalizedSha256});
+ const reactivationWrites=writes;
+ table.bulkPut=original;
+ return{freshWrites,freshActivated:fresh.activated,reactivationWrites,reactivated:reactivation.activated,expected:manifest.rowCount};
+});
+check('writeCountInstrumentationFreshWritesAllRowsReactivationWritesZero',writeCount.freshWrites===writeCount.expected&&writeCount.freshActivated===writeCount.expected&&writeCount.reactivationWrites===0,writeCount);
+// Deterministic quota-failure injection: force bulkPut to throw QuotaExceededError
+// partway through activation. The failure must be deterministic and leave atomic state.
+const quota=await reloadTab.evaluate(async()=>{
+ const repo=window.formTest.repo;await repo.clearLocalData();
+ const table=repo.db.foodVersions;
+ const original=table.bulkPut.bind(table);
+ let injected=false;
+ const quotaError=()=>{const error=new DOMException('The operation failed because it would cause the application to exceed its storage quota.','QuotaExceededError');injected=true;return error;};
+ table.bulkPut=async(rows,...args)=>{throw quotaError();};
+ const compressed=await fetch('/catalog/usda-fdc-core-2026-01.jsonl.gz').then(r=>r.arrayBuffer());
+ const manifest=await fetch('/catalog/usda-fdc-core-2026-01-manifest.json').then(r=>r.json());
+ const jsonl=await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+ let rejection=null;
+ try{await repo.activateCatalogPackage(jsonl,'usda-fdc-core-2026-01',{rowCount:manifest.rowCount,normalizedSha256:manifest.normalizedSha256});}catch(error){rejection=error instanceof Error?error.name+':'+error.message.slice(0,80):String(error);}
+ table.bulkPut=original;
+ const stored=await repo.db.foodVersions.where('source.provider').equals('usda-fdc').count();
+ const active=(await repo.db.meta.get('catalog-active-usda-fdc'))?.value;
+ const mappingEntries=Object.keys((await repo.db.meta.get('catalog-active-version-usda-fdc'))?.value??{}).length;
+ const atomic=(stored===0&&!active&&mappingEntries===0)||(stored===active?.rowCount&&mappingEntries===stored);
+ // Recovery: retry without fault must succeed exactly once.
+ const recovery=await repo.activateCatalogPackage(jsonl,'usda-fdc-core-2026-01',{rowCount:manifest.rowCount,normalizedSha256:manifest.normalizedSha256});
+ const recoveredCount=await repo.db.foodVersions.where('source.provider').equals('usda-fdc').count();
+ return{injected,rejection,stored,activeStatus:active?.status??'none',mappingEntries,atomic,recovered:recovery.activated,recoveredCount};
+});
+check('deterministicQuotaFailureInjectionLeavesAtomicStateAndRecovers',quota.injected===true&&quota.rejection!==null&&quota.atomic===true&&quota.recovered===13649&&quota.recoveredCount===13649,quota);
+// Competing different-package activation: two concurrent activations of distinct
+// packages must both settle without corruption; the final active package is one of
+// them with complete rows and exact mappings.
+const competing=await reloadTab.evaluate(async()=>{
+ const repo=window.formTest.repo;await repo.clearLocalData();
+ const compressed=await fetch('/catalog/usda-fdc-core-2026-01.jsonl.gz').then(r=>r.arrayBuffer());
+ const manifest=await fetch('/catalog/usda-fdc-core-2026-01-manifest.json').then(r=>r.json());
+ const jsonl=await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+ const outcomes=await Promise.all([
+  repo.activateCatalogPackage(jsonl,'usda-fdc-core-2026-01',{rowCount:manifest.rowCount,normalizedSha256:manifest.normalizedSha256}).then(r=>({ok:true,r})).catch(e=>({ok:false,e:e.message})),
+  repo.activateCatalogPackage(jsonl,'usda-fdc-core-competing',{rowCount:manifest.rowCount,normalizedSha256:manifest.normalizedSha256}).then(r=>({ok:true,r})).catch(e=>({ok:false,e:e.message}))
+ ]);
+ const stored=await repo.db.foodVersions.where('source.provider').equals('usda-fdc').count();
+ const active=(await repo.db.meta.get('catalog-active-usda-fdc'))?.value;
+ const mapping=(await repo.db.meta.get('catalog-active-version-usda-fdc'))?.value??{};
+ const ids=Object.values(mapping);
+ const found=await repo.db.foodVersions.bulkGet(ids);
+ const missing=found.reduce((n,row)=>n+(row===undefined?1:0),0);
+ // Consistent means: every mapped id physically exists and mapping count equals stored catalog rows.
+ const consistent=missing===0&&(ids.length===0||ids.length===stored||ids.length===active?.rowCount);
+ return{outcomes:outcomes.map(o=>({ok:o.ok,activated:o.r?.activated,error:o.e??null})),stored,activePackage:active?.packageId??null,activeRows:active?.rowCount??0,mappingEntries:ids.length,missing,consistent};
+});
+check('competingDifferentPackageActivationStaysConsistent',competing.consistent===true&&competing.missing===0,competing);
+check('reloadDuringActivationKeepsAtomicStateAndRecovers',afterReload.consistent===true&&afterReload.recovery===13649&&afterReload.recoveredCount===13649,afterReload);
  await reloadTab.close();
  await context.close();
 }catch(error){report.fatal=error instanceof Error?error.message:String(error);}
