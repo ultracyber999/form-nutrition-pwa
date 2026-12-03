@@ -11,3 +11,5 @@ test-results/
 dev-dist/
 .tmp/
 !docs/evidence/*.log
+form-rc4-final-*.tar.gz
+form-rc4-final-*.bundle
