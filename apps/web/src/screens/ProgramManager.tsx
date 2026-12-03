@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { TrainingProgram, TrainingDay, ExercisePrescription, TemporaryTrainingAdjustment } from '@form/contracts';
+import type { TrainingProgram, TrainingDay, ExercisePrescription } from '@form/contracts';
 import { createProgram, editProgram, duplicateProgram, currentProgramVersion, generateProgramDeloadAdjustment, effectivePrescription } from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
