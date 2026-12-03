@@ -1,5 +1,5 @@
 import type { FoodEntry, FoodVersion } from '@form/contracts';
-import { mealTypeFromText, parseQuantityAndName, splitMealItems } from '@form/domain';
+import { parseQuantityAndName, splitMealItems } from '@form/domain';
 import { getFoodDiscoveryService } from '@form/data';
 
 type IdentityStatus = 'resolved' | 'ambiguous' | 'no-match' | 'selected';
