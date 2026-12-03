@@ -2,4 +2,13 @@ export * from './db';
 export * from './id';
 export * from './repository';
 export * from './legacyMigration';
-export * from './food-search';
+export {
+  analyzeFoodQuery,
+  FoodDiscoveryService,
+  FoodSearchIndex,
+  getFoodDiscoveryService,
+  type FoodDiscoverMatch,
+  type FoodDiscoveryResult,
+  type FoodQueryAnalysis,
+  type PreparationMethod,
+} from './food-search';

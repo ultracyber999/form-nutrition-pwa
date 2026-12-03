@@ -1,0 +1,564 @@
+{
+  "description": "Manually reviewed bilingual food intents; acceptable and forbidden patterns refer to primary names in the pinned runtime package. This development corpus is not an independent holdout.",
+  "groups": [
+    {
+      "id": "rice-cooked",
+      "acceptable": ["^rice, (?:cooked|white|brown|black|red|basmati|jasmine|glutinous|raw|long|medium|short)"],
+      "forbidden": ["cream|cereal|noodle|flour|cracker|cake|vermicelli|puffed|pudding|with (?:milk|butter|honey|chicken|beef|pork|vegetables)|fried|dry mix"],
+      "status": "resolved",
+      "preparation": "cooked",
+      "queries": [
+        {"en": "rice cooked", "he": "אורז מבושל"},
+        {"en": "cooked rice", "he": "אכלתי אורז מבושל"},
+        {"en": "150 g cooked rice", "he": "150 גרם אורז מבושל"},
+        {"en": "cooked rice 200 grams", "he": "אורז מבושל 200 גרם"}
+      ]
+    },
+    {
+      "id": "white-rice",
+      "acceptable": ["^rice, white\\b"],
+      "forbidden": ["cream|cereal|noodle|flour|cracker|cake|vermicelli|puffed|pudding|with (?:milk|butter|honey|chicken|beef|pork|vegetables)|fried|dry mix"],
+      "status": "resolved",
+      "preparation": "cooked",
+      "queries": [
+        {"en": "white rice cooked", "he": "אורז לבן מבושל"},
+        {"en": "cooked white rice", "he": "אורז מבושל לבן"},
+        {"en": "125g white rice cooked", "he": "125 גרם אורז לבן מבושל"}
+      ]
+    },
+    {
+      "id": "brown-rice",
+      "acceptable": ["^rice, brown\\b"],
+      "forbidden": ["cream|cereal|noodle|flour|cracker|cake|vermicelli|puffed|pudding|with (?:milk|butter|honey|chicken|beef|pork|vegetables)|fried|dry mix"],
+      "status": "resolved",
+      "preparation": "cooked",
+      "queries": [
+        {"en": "cooked brown rice", "he": "אורז חום מבושל"},
+        {"en": "brown rice cooked", "he": "אורז מבושל חום"}
+      ]
+    },
+    {
+      "id": "raw-rice",
+      "acceptable": ["^rice, (?:cooked|white|brown|black|red|basmati|jasmine|glutinous|raw|long|medium|short)"],
+      "forbidden": ["cream|cereal|noodle|flour|cracker|cake|vermicelli|puffed|pudding|with (?:milk|butter|honey|chicken|beef|pork|vegetables)|fried|dry mix"],
+      "status": "resolved",
+      "preparation": "raw",
+      "queries": [
+        {"en": "raw rice", "he": "אורז גולמי"},
+        {"en": "uncooked rice", "he": "אורז לא מבושל"},
+        {"en": "raw brown rice", "he": "אורז חום לא מבושל"}
+      ]
+    },
+    {
+      "id": "plain-rice",
+      "acceptable": ["^rice, (?:cooked|white|brown|black|red|basmati|jasmine|glutinous|raw|long|medium|short)"],
+      "forbidden": ["cream|cereal|noodle|flour|cracker|cake|vermicelli|puffed|pudding|with (?:milk|butter|honey|chicken|beef|pork|vegetables)|fried|dry mix"],
+      "status": "ambiguous",
+      "queries": [
+        {"en": "rice", "he": "אורז"},
+        {"en": "100 grams rice", "he": "100 גרם אורז"},
+        {"en": "brown rice", "he": "אורז חום"}
+      ]
+    },
+    {
+      "id": "raw-chicken-breast",
+      "acceptable": ["^chicken\\b.*\\bbreast\\b"],
+      "forbidden": ["tenders?|nuggets?|breaded|batter|flour|\\bcoat(?:ed|ing)\\b|salad|soup|sliced|deli|roll|marinade|season(?:ed|ing)|with sauce"],
+      "status": "resolved",
+      "preparation": "raw",
+      "queries": [
+        {"en": "raw chicken breast", "he": "חזה עוף נא"},
+        {"en": "chicken breast raw", "he": "חזה עוף גולמי"},
+        {"en": "uncooked chicken breast", "he": "חזה עוף לא מבושל"},
+        {"en": "100g raw chicken breast", "he": "100 גרם חזה עוף נא"},
+        {"en": "raw skinless chicken breast", "he": "חזה עוף נא בלי עור"}
+      ]
+    },
+    {
+      "id": "fried-chicken-breast",
+      "acceptable": ["^chicken\\b.*\\bbreast\\b"],
+      "forbidden": ["tenders?|nuggets?|breaded|batter|flour|\\bcoat(?:ed|ing)\\b|salad|soup|sliced|deli|roll|marinade|season(?:ed|ing)|with sauce"],
+      "status": "resolved",
+      "preparation": "fried",
+      "queries": [
+        {"en": "fried chicken breast", "he": "חזה עוף מטוגן"},
+        {"en": "chicken breast fried", "he": "חזה עוף מטוגן 120 גרם"},
+        {"en": "150 g fried chicken breast", "he": "150 גרם חזה עוף מטוגן"}
+      ]
+    },
+    {
+      "id": "cooked-chicken-breast",
+      "acceptable": ["^chicken\\b.*\\bbreast\\b"],
+      "forbidden": ["tenders?|nuggets?|breaded|batter|flour|\\bcoat(?:ed|ing)\\b|salad|soup|sliced|deli|roll|marinade|season(?:ed|ing)|with sauce"],
+      "status": "resolved",
+      "preparation": "cooked",
+      "queries": [
+        {"en": "chicken breast cooked", "he": "חזה עוף מבושל"},
+        {"en": "cooked chicken breast", "he": "חזה עוף מבושל 110 גרם"},
+        {"en": "180g cooked chicken breast", "he": "180 גרם חזה עוף מבושל"}
+      ]
+    },
+    {
+      "id": "unqualified-breast",
+      "acceptable": ["^chicken\\b.*\\bbreast\\b"],
+      "forbidden": ["tenders?|nuggets?|breaded|batter|flour|\\bcoat(?:ed|ing)\\b|salad|soup|sliced|deli|roll|marinade|season(?:ed|ing)|with sauce"],
+      "status": "ambiguous",
+      "queries": [
+        {"en": "chicken breast", "he": "חזה עוף"},
+        {"en": "180g chicken breast", "he": "180 גרם חזה עוף"},
+        {"en": "breast chicken", "he": "חזה עוֹף"}
+      ]
+    },
+    {
+      "id": "unqualified-raw-chicken",
+      "acceptable": ["^chicken\\b"],
+      "forbidden": ["tenders?|nuggets?|breaded|batter|flour|\\bcoat(?:ed|ing)\\b|salad|soup|sliced|deli|roll|marinade|season(?:ed|ing)|with sauce"],
+      "status": "ambiguous",
+      "preparation": "raw",
+      "queries": [
+        {"en": "uncooked chicken", "he": "עוף לא מבושל"},
+        {"en": "raw chicken", "he": "עוף נא"},
+        {"en": "150g raw chicken", "he": "150 גרם עוף גולמי"}
+      ]
+    },
+    {
+      "id": "cooked-chicken-cut-unspecified",
+      "acceptable": ["^chicken\\b"],
+      "forbidden": ["tenders?|nuggets?|breaded|batter|flour|\\bcoat(?:ed|ing)\\b|salad|soup|sliced|deli|roll|marinade|season(?:ed|ing)|with sauce"],
+      "status": "ambiguous",
+      "preparation": "cooked",
+      "queries": [
+        {"en": "cooked chicken", "he": "עוף מבושל"},
+        {"en": "chicken cooked", "he": "עוף מבושל 100 גרם"}
+      ]
+    },
+    {
+      "id": "egg",
+      "acceptable": ["^eggs?, (?:whole\\b|raw\\b|cooked\\b|boiled\\b|fried\\b|grade a, .*egg whole\\b)"],
+      "forbidden": ["\\b(whites?|yolks?|quail|noodles?|salad|substitute|dried|powder|pickled|frozen)\\b"],
+      "status": "ambiguous",
+      "queries": [
+        {"en": "egg", "he": "ביצה"},
+        {"en": "whole egg", "he": "ביצה שלמה"},
+        {"en": "eggs", "he": "ביצים"},
+        {"en": "50 g egg", "he": "50 גרם ביצה"}
+      ]
+    },
+    {
+      "id": "boiled-egg",
+      "acceptable": ["^eggs?, (?:whole\\b|raw\\b|cooked\\b|boiled\\b|fried\\b|grade a, .*egg whole\\b)"],
+      "forbidden": ["\\b(whites?|yolks?|quail|noodles?|salad|substitute|dried|powder|pickled|frozen)\\b"],
+      "status": "resolved",
+      "preparation": "boiled",
+      "queries": [
+        {"en": "boiled egg", "he": "ביצה קשה"},
+        {"en": "egg boiled", "he": "ביצה מורתחת"},
+        {"en": "50g boiled egg", "he": "50 גרם ביצה קשה"}
+      ]
+    },
+    {
+      "id": "fried-egg",
+      "acceptable": ["^eggs?, (?:whole\\b|raw\\b|cooked\\b|boiled\\b|fried\\b|grade a, .*egg whole\\b)"],
+      "forbidden": ["\\b(whites?|yolks?|quail|noodles?|salad|substitute|dried|powder|pickled|frozen)\\b"],
+      "status": "resolved",
+      "preparation": "fried",
+      "queries": [
+        {"en": "egg fried", "he": "ביצה מטוגנת"},
+        {"en": "fried whole egg", "he": "ביצה שלמה מטוגנת"}
+      ]
+    },
+    {
+      "id": "raw-egg",
+      "acceptable": ["^eggs?, (?:whole\\b|raw\\b|cooked\\b|boiled\\b|fried\\b|grade a, .*egg whole\\b)"],
+      "forbidden": ["\\b(whites?|yolks?|quail|noodles?|salad|substitute|dried|powder|pickled|frozen)\\b"],
+      "status": "resolved",
+      "preparation": "raw",
+      "queries": [
+        {"en": "raw egg", "he": "ביצה נאה"},
+        {"en": "whole raw egg", "he": "ביצה שלמה נאה"},
+        {"en": "egg raw", "he": "ביצים לא מבושלות"}
+      ]
+    },
+    {
+      "id": "fluid-cow-milk",
+      "acceptable": ["^milk, (?:whole|low[ -]?fat|non[ -]?fat|reduced fat|fat free|skim|lactose free|nfs)\\b"],
+      "forbidden": ["powder|evaporated|condensed|goat|human|buffalo|cereal|malted|coconut|chocolate|soy|oat milk|yogurt|dessert|custard|dry"],
+      "status": "resolved",
+      "queries": [
+        {"en": "milk", "he": "חלב"},
+        {"en": "cow milk", "he": "חלב פרה"},
+        {"en": "150g milk", "he": "150 גרם חלב"},
+        {"en": "cow's milk", "he": "חֲלָב"}
+      ]
+    },
+    {
+      "id": "whole-milk",
+      "acceptable": ["^milk, (?:whole|lactose free, whole)\\b"],
+      "forbidden": ["powder|evaporated|condensed|goat|human|buffalo|cereal|malted|coconut|chocolate|soy|oat milk|yogurt|dessert|custard|dry"],
+      "status": "resolved",
+      "queries": [
+        {"en": "whole milk", "he": "חלב מלא"},
+        {"en": "milk whole", "he": "חלב מלא 200 גרם"}
+      ]
+    },
+    {
+      "id": "skim-milk",
+      "acceptable": ["^milk, (?:non[ -]?fat|fat free|skim|lactose free, fat free)\\b"],
+      "forbidden": ["powder|evaporated|condensed|goat|human|buffalo|cereal|malted|coconut|chocolate|soy|oat milk|yogurt|dessert|custard|dry"],
+      "status": "resolved",
+      "queries": [
+        {"en": "skim milk", "he": "חלב רזה"},
+        {"en": "milk skim", "he": "חלב רזה 100 גרם"}
+      ]
+    },
+    {
+      "id": "two-percent-milk",
+      "acceptable": ["^milk, .*2%"],
+      "forbidden": ["powder|evaporated|condensed|goat|human|buffalo|cereal|malted|coconut|chocolate|soy|oat milk|yogurt|dessert|custard|dry"],
+      "status": "resolved",
+      "queries": [
+        {"en": "milk 2%", "he": "חלב 2%"},
+        {"en": "2% milk", "he": "חלב פרה 2%"}
+      ]
+    },
+    {
+      "id": "whole-wheat-loaf",
+      "acceptable": ["^bread, (?:100% )?whole[ -]wheat\\b"],
+      "forbidden": ["pita|flour|cereal|tortilla|pudding|raisin|mix|muffin|bagel|crumb|sandwich"],
+      "status": "resolved",
+      "queries": [
+        {"en": "whole wheat bread", "he": "לחם מלא"},
+        {"en": "whole-wheat bread", "he": "לחם חיטה מלאה"},
+        {"en": "bread whole wheat", "he": "לחם מחיטה מלאה"},
+        {"en": "100g whole wheat bread", "he": "100 גרם לחם מלא"}
+      ]
+    },
+    {
+      "id": "whole-grain-loaf",
+      "acceptable": ["^bread, (?:100% )?whole[ -](?:wheat|grain)\\b"],
+      "forbidden": ["pita|flour|cereal|tortilla|pudding|raisin|mix|muffin|bagel|crumb|sandwich"],
+      "status": "resolved",
+      "queries": [
+        {"en": "whole grain bread", "he": "לחם מדגנים מלאים"},
+        {"en": "bread whole grain", "he": "לחם מדגן מלא"}
+      ]
+    },
+    {
+      "id": "white-bread",
+      "acceptable": ["^bread, white\\b"],
+      "forbidden": ["pita|flour|cereal|tortilla|pudding|raisin|mix|muffin|bagel|crumb|sandwich"],
+      "status": "resolved",
+      "queries": [
+        {"en": "white bread", "he": "לחם לבן"},
+        {"en": "bread white", "he": "לחם לבן 80 גרם"}
+      ]
+    },
+    {
+      "id": "plain-potato",
+      "acceptable": ["^potato(?:es)?(?:,|$)"],
+      "forbidden": ["sweet|chips?|fries|hash|mashed|patty|sticks?|salad|flour|flakes?|peel only|skin only|soup|scalloped|with (?:butter|sour cream|cheese|meat|chili|vegetables)"],
+      "status": "ambiguous",
+      "queries": [
+        {"en": "potato", "he": "תפוח אדמה"},
+        {"en": "potatoes", "he": "תפוחי אדמה"},
+        {"en": "200g potato", "he": "200 גרם תפו״א"}
+      ]
+    },
+    {
+      "id": "boiled-potato",
+      "acceptable": ["^potato(?:es)?(?:,|$)"],
+      "forbidden": ["sweet|chips?|fries|hash|mashed|patty|sticks?|salad|flour|flakes?|peel only|skin only|soup|scalloped|with (?:butter|sour cream|cheese|meat|chili|vegetables)"],
+      "status": "resolved",
+      "preparation": "boiled",
+      "queries": [
+        {"en": "boiled potato", "he": "תפוח אדמה מורתח"},
+        {"en": "potato boiled", "he": "תפוחי אדמה מורתחים"}
+      ]
+    },
+    {
+      "id": "baked-potato",
+      "acceptable": ["^potato(?:es)?(?:,|$)"],
+      "forbidden": ["sweet|chips?|fries|hash|mashed|patty|sticks?|salad|flour|flakes?|peel only|skin only|soup|scalloped|with (?:butter|sour cream|cheese|meat|chili|vegetables)"],
+      "status": "resolved",
+      "preparation": "baked",
+      "queries": [
+        {"en": "baked potato", "he": "תפוח אדמה אפוי"},
+        {"en": "potato baked", "he": "תפוחי אדמה אפויים"}
+      ]
+    },
+    {
+      "id": "raw-potato",
+      "acceptable": ["^potato(?:es)?(?:,|$)"],
+      "forbidden": ["sweet|chips?|fries|hash|mashed|patty|sticks?|salad|flour|flakes?|peel only|skin only|soup|scalloped|with (?:butter|sour cream|cheese|meat|chili|vegetables)"],
+      "status": "resolved",
+      "preparation": "raw",
+      "queries": [
+        {"en": "raw potato", "he": "תפוח אדמה נא"},
+        {"en": "uncooked potatoes", "he": "תפוח אדמה לא מבושל"}
+      ]
+    },
+    {
+      "id": "olive-oil",
+      "acceptable": ["^(?:olive oil|oil, olive)\\b"],
+      "forbidden": ["dressing|mayonnaise|blend|sauce|spray"],
+      "status": "resolved",
+      "queries": [
+        {"en": "olive oil", "he": "שמן זית"},
+        {"en": "10g olive oil", "he": "10 גרם שמן זית"},
+        {"en": "extra virgin olive oil", "he": "שמן זית כתית מעולה"}
+      ]
+    },
+    {
+      "id": "hummus",
+      "acceptable": ["^hummus\\b"],
+      "forbidden": ["chickpeas|garbanzo|flavored|sandwich|salad"],
+      "status": "resolved",
+      "queries": [
+        {"en": "hummus", "he": "חומוס"},
+        {"en": "humus", "he": "ממרח חומוס"},
+        {"en": "40g hummus", "he": "40 גרם חומוס"},
+        {"en": "khomos", "he": "חֻמוּס"}
+      ]
+    },
+    {
+      "id": "boiled-chickpea",
+      "acceptable": ["^chickpeas?\\b"],
+      "forbidden": ["hummus|salad|flour|puffed"],
+      "status": "resolved",
+      "preparation": "cooked",
+      "queries": [
+        {"en": "cooked chickpeas", "he": "גרגירי חומוס מבושלים"},
+        {"en": "boiled chickpeas", "he": "גרגרי חומוס מורתחים"},
+        {"en": "cooked garbanzo beans", "he": "גרגרי חומוס מבושלים"}
+      ]
+    },
+    {
+      "id": "dates",
+      "acceptable": ["^dates?\\b"],
+      "forbidden": ["syrup|paste|cookies?|bars?"],
+      "status": "resolved",
+      "queries": [
+        {"en": "dates", "he": "תמרים"},
+        {"en": "medjool dates", "he": "תמר מג׳הול"},
+        {"en": "1 g dates", "he": "1 גרם תמר"}
+      ]
+    },
+    {
+      "id": "fig",
+      "acceptable": ["^figs?\\b"],
+      "forbidden": ["jam|cookie|bar|pie"],
+      "status": "resolved",
+      "queries": [
+        {"en": "figs", "he": "תאנים"},
+        {"en": "raw fig", "he": "תאנה נאה"},
+        {"en": "dried figs", "he": "תאנים מיובשות"}
+      ]
+    },
+    {
+      "id": "banana",
+      "acceptable": ["^bananas?\\b"],
+      "forbidden": ["bread|shake|pudding|nectar|juice|chips?|dessert|dried"],
+      "status": "resolved",
+      "queries": [
+        {"en": "banana", "he": "בננה"},
+        {"en": "bananas", "he": "בננות"},
+        {"en": "raw banana", "he": "בננה נאה"}
+      ]
+    },
+    {
+      "id": "apple",
+      "acceptable": ["^apples?\\b"],
+      "forbidden": ["pie|butter|candied|sauce|juice|cider|dessert|chips?"],
+      "status": "resolved",
+      "queries": [
+        {"en": "apple", "he": "תפוח עץ"},
+        {"en": "apples", "he": "תפוחים"},
+        {"en": "raw apple", "he": "תפוח עץ נא"}
+      ]
+    },
+    {
+      "id": "peach",
+      "acceptable": ["^peach(?:es)?\\b"],
+      "forbidden": ["nectar|juice|pie|cobbler|dessert"],
+      "status": "resolved",
+      "queries": [
+        {"en": "peach", "he": "אפרסק"},
+        {"en": "peaches", "he": "אפרסקים"}
+      ]
+    },
+    {
+      "id": "carrot",
+      "acceptable": ["^carrots?\\b"],
+      "forbidden": ["cake|juice|soup|babyfood|dehydrated"],
+      "status": "resolved",
+      "queries": [
+        {"en": "carrots", "he": "גזר"},
+        {"en": "raw carrot", "he": "גזר נא"}
+      ]
+    },
+    {
+      "id": "broccoli",
+      "acceptable": ["^broccoli\\b"],
+      "forbidden": ["raab|rabe|casserole|cheese|pasta|salad|soup"],
+      "status": "resolved",
+      "queries": [
+        {"en": "broccoli", "he": "ברוקולי"},
+        {"en": "raw broccoli", "he": "ברוקולי נא"},
+        {"en": "cooked broccoli", "he": "ברוקולי מבושל"}
+      ]
+    },
+    {
+      "id": "onion",
+      "acceptable": ["^onions?\\b"],
+      "forbidden": ["rings?|powder|dried|flakes|soup|dip"],
+      "status": "resolved",
+      "queries": [
+        {"en": "onions", "he": "בצל"},
+        {"en": "raw red onion", "he": "בצל אדום נא"}
+      ]
+    },
+    {
+      "id": "garlic",
+      "acceptable": ["^garlic\\b"],
+      "forbidden": ["bread|powder|oil|sauce|paste|dried"],
+      "status": "resolved",
+      "queries": [
+        {"en": "garlic", "he": "שום"},
+        {"en": "raw garlic", "he": "שום נא"}
+      ]
+    },
+    {
+      "id": "tuna",
+      "acceptable": ["^(?:fish, )?tuna\\b"],
+      "forbidden": ["salad|casserole|noodle|patty|sauce|sandwich"],
+      "status": "resolved",
+      "queries": [
+        {"en": "tuna", "he": "טונה"},
+        {"en": "raw tuna", "he": "טונה נאה"}
+      ]
+    },
+    {
+      "id": "salmon",
+      "acceptable": ["^(?:fish, )?salmon\\b"],
+      "forbidden": ["nuggets?|liver|breaded|salad|patty|sandwich"],
+      "status": "resolved",
+      "queries": [
+        {"en": "raw salmon", "he": "סלמון נא"},
+        {"en": "cooked salmon", "he": "סלמון מבושל"}
+      ]
+    },
+    {
+      "id": "cottage-cheese",
+      "acceptable": ["^(?:cheese, cottage|cottage cheese)\\b"],
+      "forbidden": ["pineapple|fruit|vegetables"],
+      "status": "resolved",
+      "queries": [
+        {"en": "cottage cheese", "he": "קוטג׳"},
+        {"en": "cottage", "he": "קוטג'"}
+      ]
+    },
+    {
+      "id": "parmesan",
+      "acceptable": ["^(?:cheese, parmesan|parmesan cheese)\\b"],
+      "forbidden": ["pasta|sauce|bread"],
+      "status": "resolved",
+      "queries": [
+        {"en": "parmesan cheese", "he": "פרמזן"},
+        {"en": "parmesan", "he": "פרמזַן"}
+      ]
+    },
+    {
+      "id": "whole-wheat-flour",
+      "acceptable": ["^flour, whole wheat\\b"],
+      "forbidden": ["bread|cake|tortilla|mix"],
+      "status": "resolved",
+      "queries": [
+        {"en": "whole wheat flour", "he": "קמח מלא"},
+        {"en": "flour whole wheat", "he": "קמח חיטה מלא"}
+      ]
+    },
+    {
+      "id": "plain-yogurt",
+      "acceptable": ["^yog(?:h)?urt, .*\\bplain\\b"],
+      "forbidden": ["drink|frozen|parfait|dessert|flavored"],
+      "status": "resolved",
+      "queries": [
+        {"en": "plain yogurt", "he": "יוגורט טבעי"},
+        {"en": "Greek yogurt plain", "he": "יוגורט יווני טבעי"}
+      ]
+    },
+    {
+      "id": "cooked-lentils",
+      "acceptable": ["^lentils?\\b"],
+      "forbidden": ["soup|sprouted|salad|flour|pasta"],
+      "status": "resolved",
+      "preparation": "cooked",
+      "queries": [
+        {"en": "cooked lentils", "he": "עדשים מבושלות"},
+        {"en": "boiled lentils", "he": "עדשים מורתחות"}
+      ]
+    },
+    {
+      "id": "cooked-quinoa",
+      "acceptable": ["^quinoa\\b"],
+      "forbidden": ["salad|puffed|flour|cereal"],
+      "status": "resolved",
+      "preparation": "cooked",
+      "queries": [
+        {"en": "cooked quinoa", "he": "קינואה מבושלת"},
+        {"en": "quinoa cooked", "he": "קינואה מבושלת 100 גרם"}
+      ]
+    },
+    {
+      "id": "avocado",
+      "acceptable": ["^avocados?\\b"],
+      "forbidden": ["oil|dressing|salad|dip|spread"],
+      "status": "resolved",
+      "queries": [
+        {"en": "avocado", "he": "אבוקדו"},
+        {"en": "raw avocado", "he": "אבוקדו נא"}
+      ]
+    },
+    {
+      "id": "oats",
+      "acceptable": ["^oats?\\b"],
+      "forbidden": ["puffed|milk|flour|bran|cereal|cookies?"],
+      "status": "resolved",
+      "queries": [
+        {"en": "oats", "he": "שיבולת שועל"},
+        {"en": "rolled oats", "he": "שבולת שועל"}
+      ]
+    },
+    {
+      "id": "cooked-pasta",
+      "acceptable": ["^pasta, cooked\\b"],
+      "forbidden": ["salad|sauce|cheese|stuffed|chicken"],
+      "status": "resolved",
+      "preparation": "cooked",
+      "queries": [
+        {"en": "cooked pasta", "he": "פסטה מבושלת"},
+        {"en": "pasta cooked", "he": "פסטה מבושלת 120 גרם"}
+      ]
+    },
+    {
+      "id": "reject",
+      "acceptable": [],
+      "forbidden": [".+"],
+      "status": "no-match",
+      "queries": [
+        {"en": "raw cooked rice", "he": "אורז נא ומבושל"},
+        {"en": "chicken breast raw and fried", "he": "חזה עוף נא ומטוגן"},
+        {"en": "milk chicken breast", "he": "חלב חזה עוף"},
+        {"en": "grilled milk", "he": "חלב צלוי"},
+        {"en": "raw olive oil", "he": "שמן זית נא"},
+        {"en": "banana qzx", "he": "בננה קזקט"},
+        {"en": "xqzp", "he": "קרטסז"},
+        {"en": "250 grams", "he": "250 גרם"},
+        {"en": "rice with blorf", "he": "אורז עם בלורף"},
+        {"en": "milk not fried", "he": "חלב לא מטוגן"},
+        {"en": "fried breast turkey xqz", "he": "חזה הודו קזקט"},
+        {"en": "USDA 321358", "he": "קטלוג 321358"}
+      ]
+    }
+  ]
+}

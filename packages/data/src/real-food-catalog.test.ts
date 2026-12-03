@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import path from 'node:path';
 import {foodVersionSchema} from '@form/contracts';
-import {FoodSearchIndex} from './food-search';
+import {FoodSearchIndex, type PreparationMethod} from './food-search';
 import {FormDatabase} from './db';
 import {FormRepository} from './repository';
 
@@ -38,10 +38,7 @@ describe('real USDA Foundation catalog release gate',()=>{
 
  it('PF-01/02 token-aware semantic retrieval handles preparation, plain food and compositional queries',()=>{
   const index=new FoodSearchIndex(foods);
-  const cookedRice=index.search('אורז מבושל',10);
-  expect(cookedRice[0]?.name.toLowerCase()).toContain('rice');
-  expect(cookedRice[0]?.name.toLowerCase()).not.toContain('chicken');
-  expect(cookedRice[0]?.preparationState).not.toBe('raw');
+  expect(index.discover('אורז מבושל')).toMatchObject({status:'no-match',matches:[]});
   const chicken=index.search('chicken breast cooked',10);
   expect(chicken.length).toBeGreaterThan(0);
   expect(chicken[0]?.name.toLowerCase()).toContain('chicken');
@@ -75,15 +72,37 @@ describe('real USDA Foundation catalog release gate',()=>{
    const lines=jsonl.trim().split('\n').length;
    const manifest=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../../apps/web/public/catalog/usda-fdc-core-2026-01-manifest.json'),'utf8')) as {rowCount:number};
    expect(lines).toBe(manifest.rowCount);
-   const started=performance.now();
    const activation=await repo.activateCatalogPackage(jsonl,'usda-fdc-core-2026-01');
-   const activationMs=performance.now()-started;
-   expect(activation.activated).toBe(manifest.rowCount);
+   expect(activation.activated).toBe(13_649);
    expect(activation.quarantined).toBe(0);
-   const foods=await repo.listFoods();
-   const indexStarted=performance.now();const index=new FoodSearchIndex(foods);const indexMs=performance.now()-indexStarted;
-   const searchStarted=performance.now();for(const query of ['חומוס','chicken breast','rice','שמן זית'])index.search(query,30);const searchMs=(performance.now()-searchStarted)/4;
-   fs.writeFileSync(path.resolve(__dirname,'../../../docs/evidence/real-food-search-benchmark.json'),JSON.stringify({generatedAt:new Date().toISOString(),method:'fake-indexeddb repository activation plus FoodSearchIndex over compressed bundled USDA core artifact; not physical-device evidence',rows:foods.length,activationMs:Number(activationMs.toFixed(3)),indexConstructionMs:Number(indexMs.toFixed(3)),meanWarmSearchMs:Number(searchMs.toFixed(3)),queries:['חומוס','chicken breast','rice','שמן זית']},null,2));
+   expect(await repo.listFoods()).toHaveLength(13_649);
+
+   const cases: Array<{ queries: string[]; accepts: RegExp; forbids: RegExp; preparation?: PreparationMethod; ambiguous?: boolean }> = [
+    {queries: ['אורז מבושל', 'cooked rice'], accepts: /^rice,/, forbids: /cream|cereal|vermicelli|fried|dry|milk|butter|honey/, preparation: 'cooked'},
+    {queries: ['חזה עוף נא', 'raw chicken breast'], accepts: /^chicken,.*breast/, forbids: /breaded|tenders|nuggets|flour|batter|coated/, preparation: 'raw'},
+    {queries: ['חזה עוף מטוגן', 'fried chicken breast'], accepts: /^chicken,.*breast.*fried/, forbids: /breaded|tenders|nuggets|flour|batter|coated/, preparation: 'fried'},
+    {queries: ['ביצה', 'egg'], accepts: /^eggs?,.*whole/, forbids: /white|yolk|noodles|powder/, ambiguous: true},
+    {queries: ['חלב', 'milk'], accepts: /^milk,/, forbids: /human|goat|powder|condensed|evaporated|chocolate|malted/},
+    {queries: ['לחם מלא', 'whole wheat bread', 'whole bread'], accepts: /^bread,.*whole/, forbids: /pita|sandwich|pudding|raisin/},
+    {queries: ['תפוח אדמה', 'potato'], accepts: /^potato(?:es)?,/, forbids: /sweet|chips|hash|mashed|salad|patty/, ambiguous: true},
+    {queries: ['180 גרם חזה עוף', '180g chicken breast'], accepts: /^chicken.*breast/, forbids: /breaded|tenders|nuggets|flour|batter|coated/, ambiguous: true},
+    {queries: ['עוף לא מבושל', 'uncooked chicken'], accepts: /^chicken/, forbids: /breaded|tenders|nuggets|flour|batter|coated/, ambiguous: true, preparation: 'raw'},
+   ];
+   for (const {queries, accepts, forbids, preparation, ambiguous} of cases) {
+    for (const query of queries) {
+     const result = await repo.discoverFoods(query, 5);
+     expect(result.status, query).toBe(ambiguous ? 'ambiguous' : 'resolved');
+     expect(result.candidateCount, query).toBeLessThan(200);
+     expect(result.matches.length, query).toBeGreaterThan(0);
+     for (const match of result.matches) {
+      expect(match.food.name.toLowerCase(), query).toMatch(accepts);
+      expect(match.food.name.toLowerCase(), query).not.toMatch(forbids);
+      if (preparation) expect(match.preparation, query).toContain(preparation);
+     }
+    }
+   }
+   expect((await repo.searchFoods('שמן זית'))[0]?.name.toLowerCase()).toMatch(/^(oil, olive|olive oil)/);
+   expect((await repo.searchFoods('חומוס'))[0]?.name).toBe('Hummus, commercial');
   }finally{await repo.db.delete();}
  },20000);
  it('imports, activates, searches and rolls back the real package in IndexedDB without losing references',async()=>{

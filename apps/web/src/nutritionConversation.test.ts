@@ -1,9 +1,12 @@
-import {describe,expect,it} from 'vitest';
+import {describe,expect,it,vi} from 'vitest';
+import {getFoodDiscoveryService} from '@form/data';
 import {cookedChicken100g} from '@form/test-data';
 import fs from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import type {FoodVersion} from '@form/contracts';
-import {parseConversationalMeal,parseFoodCorrectionIntent,rankFoods} from './nutritionConversation';
+import {buildMealDraftFromNamedItems,getMealDraftCommitItems,parseConversationalMeal,parseFoodCorrectionIntent,rankFoods,updateMealDraftItem} from './nutritionConversation';
+
+const runtimeFoods=gunzipSync(fs.readFileSync(new URL('../public/catalog/usda-fdc-core-2026-01.jsonl.gz',import.meta.url))).toString('utf8').trim().split('\n').map(line=>JSON.parse(line) as FoodVersion);
 
 describe('conversational nutrition parsing',()=>{
  it('parses multi-item Hebrew quantities without inventing food or nutrients',()=>{
@@ -21,7 +24,8 @@ describe('conversational nutrition parsing',()=>{
  });
 
  it('PF-01 conversational drafts select plain foods or require confirmation on the real USDA package',()=>{
-  const foods=gunzipSync(fs.readFileSync('public/catalog/usda-fdc-core-2026-01.jsonl.gz')).toString('utf8').trim().split('\n').map(line=>JSON.parse(line) as FoodVersion);
+  const foods=runtimeFoods;
+  expect(foods).toHaveLength(13_649);
   const rice=parseConversationalMeal('אכלתי 150 גרם אורז מבושל',foods);
   expect(rice.items[0]?.food?.name.toLowerCase()).toContain('rice');
   expect(rice.items[0]?.food?.name.toLowerCase()).not.toContain('cream of rice');
@@ -29,6 +33,61 @@ describe('conversational nutrition parsing',()=>{
   expect(oil.items[0]?.food?.name.toLowerCase()).toMatch(/^(oil, olive|olive oil)/);
   expect(oil.items[0]?.food?.name.toLowerCase()).not.toContain('mayonnaise');
  });
+ it('reuses one scored discovery result per item in a mixed full-catalog draft',()=>{
+  const spy=vi.spyOn(getFoodDiscoveryService(runtimeFoods),'discover');
+  try {
+   const draft=parseConversationalMeal('אכלתי 150 גרם אורז מבושל + 180 גרם חזה עוף',runtimeFoods);
+   expect(spy.mock.calls).toEqual([['אורז מבושל',30],['חזה עוף',30]]);
+   expect(draft.items[0]).toMatchObject({identityStatus:'resolved',quantityG:150});
+   expect(draft.items[1]).toMatchObject({identityStatus:'ambiguous',quantityG:180,food:null});
+   expect(draft.items[1]?.alternatives.some(food=>food.preparationState==='raw')).toBe(true);
+   expect(draft.items[1]?.alternatives.some(food=>food.preparationState==='cooked')).toBe(true);
+   expect(getMealDraftCommitItems(draft)).toBeNull();
+   const chicken=draft.items[1]?.alternatives.find(food=>food.preparationState==='raw');
+   expect(chicken).toBeDefined();
+   const selected=updateMealDraftItem(draft,1,{foodId:chicken!.id});
+   expect(selected.items[1]).toMatchObject({identityStatus:'selected',food:chicken});
+   expect(selected.unresolved).toEqual([]);
+   expect(getMealDraftCommitItems(selected)).toEqual([
+    {foodVersionId:draft.items[0]?.food?.id,quantity:150},
+    {foodVersionId:chicken?.id,quantity:180},
+   ]);
+  } finally {
+   spy.mockRestore();
+  }
+ });
+
+ it('blocks all commit inputs if any row is unmatched, ambiguous or has invalid grams',()=>{
+  const foods=[cookedChicken100g];
+  const unmatched=parseConversationalMeal('180g cooked chicken breast + 100g unknown xqz',foods);
+  expect(unmatched.items[1]).toMatchObject({identityStatus:'no-match',food:null,alternatives:[]});
+  expect(getMealDraftCommitItems(unmatched)).toBeNull();
+  expect(getMealDraftCommitItems(updateMealDraftItem(unmatched,1,{foodId:cookedChicken100g.id}))).toBeNull();
+  const typo=parseConversationalMeal('180g chiken breast',foods);
+  expect(typo.items[0]).toMatchObject({identityStatus:'ambiguous',food:null});
+  expect(getMealDraftCommitItems(typo)).toBeNull();
+  const invalid=parseConversationalMeal('5001g cooked chicken breast',foods);
+  expect(invalid.items[0]).toMatchObject({identityStatus:'resolved'});
+  expect(getMealDraftCommitItems(invalid)).toBeNull();
+  expect(getMealDraftCommitItems(updateMealDraftItem(invalid,0,{quantityG:180}))).toEqual([
+   {foodVersionId:cookedChicken100g.id,quantity:180},
+  ]);
+ });
+
+ it('requires an explicit catalog selection for named suggestions from meal images',()=>{
+  const draft=buildMealDraftFromNamedItems([{name:'cooked chicken breast',quantityG:120,sourceText:'cooked chicken breast'}],'lunch',[cookedChicken100g],true);
+  expect(draft.items[0]).toMatchObject({identityStatus:'ambiguous',food:null,alternatives:[cookedChicken100g]});
+  expect(getMealDraftCommitItems(draft)).toBeNull();
+ });
+
+ it('refuses to create a partial draft when the item limit is exceeded',()=>{
+  const input=Array.from({length:13},()=>'20g cooked chicken breast').join(' + ');
+  const draft=parseConversationalMeal(input,[cookedChicken100g]);
+  expect(draft.items).toEqual([]);
+  expect(draft.unresolved).toHaveLength(1);
+  expect(getMealDraftCommitItems(draft)).toBeNull();
+ });
+
 });
 
 describe('food correction intent parsing',()=>{

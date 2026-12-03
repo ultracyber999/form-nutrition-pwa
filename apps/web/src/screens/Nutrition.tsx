@@ -10,7 +10,7 @@ import { Card, DateNavigator, EmptyState, MacroBar, PageHeader } from '../compon
 import { fmt, mealLabels, nullableNumber, nutrientText } from '../utils';
 import { authFetch, authConfig } from '../lib/auth-client';
 import { sanitizeImageForProvider } from '../imageSanitize';
-import { parseConversationalMeal, parseFoodCorrectionIntent, rankFoods, type MealDraft } from '../nutritionConversation';
+import { buildMealDraftFromNamedItems, getMealDraftCommitItems, parseConversationalMeal, parseFoodCorrectionIntent, updateMealDraftItem, type MealDraft } from '../nutritionConversation';
 
 type Mode = 'search' | 'chat' | 'manual' | 'templates' | 'recipes' | 'custom-food' | 'barcode' | 'label' | 'meal-image';
 
@@ -378,13 +378,15 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
           <div className="form-grid">
             <label className="field"><span>רישום ארוחה בשפה חופשית</span><textarea className="input" rows={3} value={mealText} onChange={(event)=>{setMealText(event.target.value);setMealDraft(null);}} placeholder={'אכלתי 180 גרם חזה עוף + 100 גרם אורז לארוחת צהריים'} /></label>
             <button className="secondary-button" type="button" disabled={!mealText.trim()} onClick={()=>void execute(async()=>{const correction=parseFoodCorrectionIntent(mealText);if(correction){const candidates=[...entries].filter((entry)=>entry.deletedAt===null&&entry.basis==='mass-grams').sort((a,b)=>b.createdAt.localeCompare(a.createdAt));const target=correction.target.kind==='latest'?candidates[0]:candidates.find((entry)=>entry.labelSnapshot.includes((correction.target as {kind:'label';label:string}).label));if(!target)throw new Error('לא נמצא רישום גרמים מתאים לתיקון');if(target.quantity===correction.quantity){setMealText('');onDone('הרישום כבר נמצא בכמות המבוקשת; לא בוצעה כפילות');return;}if(!window.confirm(`לתקן את הרישום (${target.labelSnapshot}) ל-${correction.quantity} גרם?`))return;await repo.updateFoodEntry(target.id,{quantity:correction.quantity});setMealText('');onDone('הרישום תוקן לאחר אישור');return;}setMealDraft(parseConversationalMeal(mealText,foods));},'',false)}>ניתוח מקומי לטיוטה</button>
-            {mealDraft?<div className="stack"><p className="card-muted">הניתוח מקומי ודטרמיניסטי. כל שורה דורשת אישור; שום ערך תזונתי לא נוצר או מומצא.</p>{mealDraft.unresolved.length?<p className="notice warn">{mealDraft.unresolved.join(' · ')}</p>:null}{mealDraft.items.map((item,index)=><div className="inline-fields" key={index}><label className="field"><span>מזון מותאם — {item.sourceText}</span><select className="input" value={item.food?.id??''} onChange={(event)=>{const nextFood=item.alternatives.find((food)=>food.id===event.target.value)??null;setMealDraft({...mealDraft,items:mealDraft.items.map((row,rowIndex)=>rowIndex===index?{...row,food:nextFood}:row)});}}>{item.alternatives.map((food)=><option key={food.id} value={food.id}>{food.name}{food.brand?` · ${food.brand}`:''} · {food.preparationState}</option>)}{!item.alternatives.length?<option value=''>לא נמצא מועמד</option>:null}</select></label><label className="field"><span>כמות גרם</span><input className="input" inputMode="decimal" value={item.quantityG===null?'':String(item.quantityG)} onChange={(event)=>setMealDraft({...mealDraft,items:mealDraft.items.map((row,rowIndex)=>rowIndex===index?{...row,quantityG:nullableNumber(event.target.value)}:row)})} /></label></div>)}<label className="field"><span>ארוחה</span><select className="input" value={mealDraft.mealType} onChange={(event)=>setMealDraft({...mealDraft,mealType:event.target.value as FoodEntry['mealType']})}>{Object.entries(mealLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label><button className="primary-button" type="button" disabled={saving||!mealDraft.items.length||mealDraft.items.some((item)=>!item.food||item.quantityG===null||item.quantityG<=0)} onClick={()=>void execute(async()=>{
+            {mealDraft?<div className="stack"><p className="card-muted">הניתוח מקומי ודטרמיניסטי. כל שורה דורשת אישור; שום ערך תזונתי לא נוצר או מומצא.</p>{mealDraft.unresolved.length?<p className="notice warn">{mealDraft.unresolved.join(' · ')}</p>:null}{mealDraft.items.map((item,index)=><div className="inline-fields" key={index}><label className="field"><span>מזון מותאם — {item.sourceText}</span><select className="input" value={item.food?.id??''} onChange={(event)=>setMealDraft(updateMealDraftItem(mealDraft,index,{foodId:event.target.value}))}><option value='' disabled>{item.alternatives.length?'יש לבחור מזון':'לא נמצא מועמד'}</option>{item.alternatives.map((food)=><option key={food.id} value={food.id}>{food.name}{food.brand?` · ${food.brand}`:''} · {food.preparationState}</option>)}</select></label><label className="field"><span>כמות גרם</span><input className="input" inputMode="decimal" value={item.quantityG===null?'':String(item.quantityG)} onChange={(event)=>setMealDraft(updateMealDraftItem(mealDraft,index,{quantityG:nullableNumber(event.target.value)}))} /></label></div>)}<label className="field"><span>ארוחה</span><select className="input" value={mealDraft.mealType} onChange={(event)=>setMealDraft({...mealDraft,mealType:event.target.value as FoodEntry['mealType']})}>{Object.entries(mealLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label><button className="primary-button" type="button" disabled={saving||!getMealDraftCommitItems(mealDraft)} onClick={()=>void execute(async()=>{
               if(!mealDraft)return;
-              await repo.addFoodEntriesAtomic(mealDraft.items.map((item) => ({
+              const commitItems = getMealDraftCommitItems(mealDraft);
+              if(!commitItems)return;
+              await repo.addFoodEntriesAtomic(commitItems.map((item) => ({
                 localDate: date,
                 mealType: mealDraft.mealType,
-                foodVersionId: item.food?.id ?? '',
-                quantity: item.quantityG ?? 0,
+                foodVersionId: item.foodVersionId,
+                quantity: item.quantity,
                 unit: 'g'
               })));
               setMealDraft(null);setMealText('');
@@ -455,10 +457,9 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
                 const record=row&&typeof row==='object'&&!Array.isArray(row)?row as {name?:unknown;quantityG?:unknown}:{};
                 const name=typeof record.name==='string'?record.name.slice(0,120):'';
                 const quantityG=typeof record.quantityG==='number'&&Number.isFinite(record.quantityG)&&record.quantityG>0&&record.quantityG<=5000?record.quantityG:null;
-                const alternatives=name?rankFoods(name,foods):[];
-                return {food:alternatives[0]??null,quantityG,sourceText:name||'פריט לא מזוהה',alternatives};
+                return {name,quantityG,sourceText:name||'פריט לא מזוהה'};
               });
-              setMealDraft({items,mealType,unresolved:items.filter((item)=>!item.food||item.quantityG===null).map((item)=>`${item.sourceText}: נדרש אימות מזון וכמות`)});
+              setMealDraft(buildMealDraftFromNamedItems(items,mealType,foods,true));
               setMode('chat');
             },'זוהו מועמדים בלבד — נדרש אישור מלא לפני שמירה',false);}}/></label>
             <p className="card-muted">זיהוי תמונה אינו מזינת כופית ואינו שומר דבר. המשך מתבצע במסך הטיוטה השיחתית עם עריכת שם, כמות וארוחה.</p>
