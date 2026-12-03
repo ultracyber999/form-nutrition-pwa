@@ -309,3 +309,22 @@ export function assessCuttingStrengthRetention(
   }
   return results;
 }
+
+// ——— Cache invalidation fingerprints (directive §49) ———
+// Deterministic source-revision fingerprints: any change to underlying records
+// produces a different fingerprint, so cached conclusions that conflict with current
+// records are never shown.
+
+export function adaptiveSourceFingerprint(sessions: CanonicalWorkoutSession[], extra?: string): string {
+  const parts = sessions
+    .map((session) => `${session.id}:${session.revision}:${session.updatedAt}:${session.localDate}:${session.status}`)
+    .sort();
+  const raw = `${extra ?? ''}|${parts.join('|')}`;
+  // FNV-1a 64-bit — deterministic, fast, sufficient for invalidation (not cryptographic).
+  let hash = 0xcbf29ce484222325n;
+  for (let index = 0; index < raw.length; index++) {
+    hash ^= BigInt(raw.charCodeAt(index));
+    hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn;
+  }
+  return hash.toString(16);
+}

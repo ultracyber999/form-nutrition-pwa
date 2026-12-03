@@ -1,21 +1,21 @@
 {
   "environment": "fake-indexeddb deterministic harness, synthetic owner records only",
-  "populationMs": 2656,
+  "populationMs": 2742,
   "backupBytes": 12695,
-  "exportMs": 410,
-  "measuredRecoveryTimeMs": 11,
-  "catalogReinstallMs": 1551,
+  "exportMs": 605,
+  "measuredRecoveryTimeMs": 17,
+  "catalogReinstallMs": 1774,
   "recoveryPoint": "export commit point: every committed owner record at export time is recovered; RPO is zero for records committed before export, unbounded for records committed after export (no continuous replication in the local-first design)",
   "catalogRowsBeforeReinstall": 1,
   "entriesDebug": [
     {
-      "id": "26c7b503",
+      "id": "3bd7e462",
       "mealType": "lunch",
       "kcal": 237,
       "deleted": false
     },
     {
-      "id": "f80a4be6",
+      "id": "6819efe9",
       "mealType": "dinner",
       "kcal": null,
       "deleted": false

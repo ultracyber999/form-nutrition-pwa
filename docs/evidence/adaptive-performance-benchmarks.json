@@ -8,30 +8,30 @@
   },
   "realistic500sessions10kSets": {
     "weeklyComparison": {
-      "p50": 0.08,
-      "p95": 0.44
+      "p50": 0.15,
+      "p95": 0.64
     },
     "trend12Weeks": {
-      "p50": 0.17,
-      "p95": 0.24
+      "p50": 0.27,
+      "p95": 0.38
     },
     "adaptiveBaseline": {
-      "p50": 7.35,
-      "p95": 10.31
+      "p50": 21.82,
+      "p95": 28.12
     },
     "deloadProposal": {
-      "p50": 9.02,
-      "p95": 9.12
+      "p50": 13.47,
+      "p95": 14.87
     }
   },
   "stress2000sessions50kSets": {
     "weeklyComparison": {
-      "p50": 0.14,
-      "p95": 0.66
+      "p50": 0.59,
+      "p95": 1
     },
     "adaptiveBaseline": {
-      "p50": 5.89,
-      "p95": 6.52
+      "p50": 15.53,
+      "p95": 18.86
     }
   }
 }

@@ -82,3 +82,4 @@ describe('Milestone 4 deload proposal engine', () => {
     expect(transitionDeload('completed', 'modify', '2026-03-09T10:00:00Z')).toMatchObject({ error: expect.stringContaining('illegal') });
   });
 });
+
