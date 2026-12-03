@@ -60,6 +60,24 @@ try{
   return{result,entries:await window.formTest.repo.db.foodEntries.count(),stored:(await window.formTest.repo.db.foodVersions.toArray()).filter(row=>row.source.provider==='usda-fdc').length,foods:(await window.formTest.repo.listFoods()).filter(row=>row.source.provider==='usda-fdc').length};
  });
  check('rollbackPreservesPersonalCatalogEntryAndDoesNotLoseReferencedVersion',rollback.result.restored===0&&rollback.entries===1&&rollback.stored===1&&rollback.foods===0,rollback);
+ const concurrent=await Promise.all([page,crossTab].map(tab=>tab.evaluate(async()=>{
+  const repo=window.formTest.repo;
+  const compressed=await fetch('/catalog/usda-fdc-core-2026-01.jsonl.gz').then(r=>r.arrayBuffer());
+  const manifest=await fetch('/catalog/usda-fdc-core-2026-01-manifest.json').then(r=>r.json());
+  const jsonl=await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  try{
+   const activation=await repo.activateCatalogPackage(jsonl,'usda-fdc-core-2026-01',{rowCount:manifest.rowCount,normalizedSha256:manifest.normalizedSha256,provider:manifest.provider,license:manifest.license,sourceVersions:manifest.sourceVersions,minMacroKnown:manifest.qualityGates?.minMacroKnown,maxQuarantined:manifest.qualityGates?.maxQuarantined});
+   return{fulfilled:true,activation};
+  }catch(error){return{fulfilled:false,error:error instanceof Error?error.message:String(error)};}
+ })));
+ const concurrentFinal=await page.evaluate(async()=>{
+  const repo=window.formTest.repo;
+  const stored=await repo.db.foodVersions.where('source.provider').equals('usda-fdc').count();
+  const active=(await repo.db.meta.get('catalog-active-usda-fdc'))?.value;
+  const mapping=(await repo.db.meta.get('catalog-active-version-usda-fdc'))?.value;
+  return{stored,rowCount:active?.rowCount,fingerprint:typeof active?.activeVersionFingerprint==='string',mappingEntries:Object.keys(mapping??{}).length,entries:await repo.db.foodEntries.count()};
+ });
+ check('concurrentIdenticalActivationAcrossTabsTransactionalNoDuplication',concurrent.every(row=>row.fulfilled&&row.activation.activated===concurrentFinal.rowCount)&&concurrentFinal.stored===concurrentFinal.rowCount&&concurrentFinal.mappingEntries===concurrentFinal.rowCount&&concurrentFinal.fingerprint===true&&concurrentFinal.entries===1,{concurrent,concurrentFinal});
  await context.close();
 }catch(error){report.fatal=error instanceof Error?error.message:String(error);}
 finally{if(browser)await browser.close().catch(()=>null);if(server)server.close();}
