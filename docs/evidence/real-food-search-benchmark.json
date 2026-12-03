@@ -1,0 +1,14 @@
+{
+  "generatedAt": "2026-12-03T14:51:08.323Z",
+  "method": "fake-indexeddb repository activation plus FoodSearchIndex over compressed bundled USDA core artifact; not physical-device evidence",
+  "rows": 13649,
+  "activationMs": 1246.459,
+  "indexConstructionMs": 173.998,
+  "meanWarmSearchMs": 4.978,
+  "queries": [
+    "חומוס",
+    "chicken breast",
+    "rice",
+    "שמן זית"
+  ]
+}

@@ -193,11 +193,22 @@ function CatalogPackageCard(){
  const [text,setText]=useState('');
  const [provider,setProvider]=useState('synthetic');
  const [status,setStatus]=useState('לא הופעלה חבילת קטלוג חיצונית.');
+  async function activateBundledUsda(){
+   setStatus('מוריד ומפעיל חבילת USDA מקומית; פעולה זו עשויה לקחת זמן במכשירים חלשים.');
+   try{
+    const response=await fetch('/catalog/usda-fdc-core-2026-01.jsonl.gz');
+    if(!response.ok||!response.body)throw new Error('קובץ חבילת USDA לא נמצא או לא נטען');
+    const decompressed=response.body.pipeThrough(new DecompressionStream('gzip'));
+    const jsonl=await new Response(decompressed).text();
+    const result=await repo.activateCatalogPackage(jsonl,'usda-fdc-core-2026-01');
+    setStatus(`הופעלה חבילת USDA: ${result.activated} מזונות; ${result.quarantined} הושלכו להסגר. החבילה נשמרת מקומית ותהיה זמינה לאחר ההפעלה.`);
+   }catch(cause){setStatus(cause instanceof Error?`הפעלת USDA נכשלה: ${cause.message}`:'הפעלת USDA נכשלה');}
+  }
  return <Card>
   <h2>קטלוג מזון מתוקתק</h2>
   <p className="card-muted">הפעלה מקומית של קובץ JSONL מנורמל בלבד. רשומות לא תקינות נכנסות להסגר, לא נשמרות, וניתן לשחזר את מצב הספק הקודם.</p>
   <label className="file-input field"><span>קובץ קטלוג JSONL מנורמל</span><input type="file" accept=".jsonl,application/x-ndjson" onChange={(event)=>{const file=event.target.files?.[0];if(file)void file.text().then(setText);}} /></label>
-  <div className="button-row"><button className="primary-button" type="button" disabled={!text.trim()} onClick={()=>void repo.activateCatalogPackage(text,`owner-import-${Date.now()}`).then((result)=>setStatus(`הופעלו ${result.activated} מזונות; ${result.quarantined} הושלכו להסגר`)).catch((cause:unknown)=>setStatus(cause instanceof Error?cause.message:'הפעלת הקטלוג נכשלה'))}>הפעלת חבילה</button></div>
+  <div className="button-row"><button className="primary-button" type="button" onClick={()=>void activateBundledUsda()}>הפעלת קטלוג USDA מקומי</button><button className="secondary-button" type="button" disabled={!text.trim()} onClick={()=>void repo.activateCatalogPackage(text,`owner-import-${Date.now()}`).then((result)=>setStatus(`הופעלו ${result.activated} מזונות; ${result.quarantined} הושלכו להסגר`)).catch((cause:unknown)=>setStatus(cause instanceof Error?cause.message:'הפעלת הקטלוג נכשלה'))}>הפעלת חבילה</button></div>
   <div className="inline-fields"><label className="field"><span>ספק לשחזור</span><select className="input" value={provider} onChange={(event)=>setProvider(event.target.value)}><option value="synthetic">synthetic</option><option value="usda-fdc">usda-fdc</option><option value="open-food-facts">open-food-facts</option><option value="legacy-import">legacy-import</option></select></label><button className="secondary-button" type="button" onClick={()=>void repo.rollbackCatalogPackage(provider).then((result)=>setStatus(`שוחזרו ${result.restored} רשומות קודמות עבור ${provider}`)).catch((cause:unknown)=>setStatus(cause instanceof Error?cause.message:'השחזור נכשל'))}>שחזור גרסת ספק</button></div>
   <p className="card-muted">{status}</p>
  </Card>;

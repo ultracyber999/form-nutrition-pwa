@@ -1,12 +1,12 @@
 {
   "environment": "chromium; upgrade/rollback between two distinct production builds; service worker enabled; synthetic only",
   "buildA": "/home/ubuntu/repos/form//.tmp/staging-build-a",
-  "buildB": "/home/ubuntu/repos/form/.tmp/static-beta-clean",
+  "buildB": "/home/ubuntu/repos/form//apps/web/dist",
   "checks": {
     "twoDistinctBuildFingerprints": {
       "status": "PASS",
       "nameA": "form-shell-build-e2ca96c19d5a",
-      "nameB": "form-shell-build-9fe85e4830fd"
+      "nameB": "form-shell-build-83cdc32cdcc2"
     },
     "initialBuildServiceWorkerAndSyntheticState": {
       "status": "PASS",
@@ -32,11 +32,11 @@
     "upgradeToDistinctBuildPreservesExistingUserState": {
       "status": "PASS",
       "keys": [
-        "form-shell-build-9fe85e4830fd"
+        "form-shell-build-83cdc32cdcc2"
       ],
       "rows": 1,
       "kcal": 297,
-      "expected": "form-shell-build-9fe85e4830fd"
+      "expected": "form-shell-build-83cdc32cdcc2"
     },
     "staticArtifactExternalApisAbsentIncludingOpenFoodFacts": {
       "status": "PASS",
@@ -48,7 +48,7 @@
       "status": "PASS",
       "testUtilsCached": false,
       "keys": [
-        "form-shell-build-9fe85e4830fd"
+        "form-shell-build-83cdc32cdcc2"
       ]
     },
     "rollbackToPriorDistinctBuildPreservesExistingUserState": {

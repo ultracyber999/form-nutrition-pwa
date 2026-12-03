@@ -260,3 +260,17 @@ describe('Live historical comparison eligibility',()=>{
   expect(selectComparableHistoricalExercise(active,'current',[history('2026-01-03',matching)])).toBeNull();
  });
 });
+
+describe('strict historical exact-evidence eligibility',()=>{
+ it('rejects approximate or missing historical load/repetition facts even when semantics match',()=>{
+  const prov={source:'test' as const,sourceId:null,raw:null,confidence:'explicit' as const};
+  const makeSegment=(patch:Partial<CanonicalSegment>)=>segment({id:stableUuid(`strict-${JSON.stringify(patch)}`),loadValue:20,loadBasis:'per_hand',loadUnit:'kg',sidesPerformed:2,fullReps:8,repStatus:'exact',...patch});
+  const exerciseWith=(id:string,seg:CanonicalSegment):CanonicalExercise=>({id,ordinal:1,displayNameHe:'לחיצה',displayNameEn:null,aliases:[],movementPattern:null,muscleTags:[],variant:'flat',equipment:'dumbbell',equipmentConfirmed:true,loadBasis:'per_hand',loadUnit:'kg',sets:[{id:`${id}-set`,ordinal:1,kind:'working',performedAt:null,groupFailure:null,groupRir:null,restAfterSeconds:null,status:'complete',segments:[seg],notes:'',provenance:prov}],provenance:prov});
+  const active=exerciseWith('active-strict',makeSegment({id:'active-strict-segment'}));
+  const historical=(id:string,seg:CanonicalSegment):CanonicalWorkoutSession=>({schemaVersion:1,id:`hist-${id}`,legacySourceId:null,localDate:'2026-01-01',timezone:'Asia/Jerusalem',title:'',phase:'unknown',status:'completed',revision:1,startedAt:null,completedAt:null,createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:00Z',notes:'',exercises:[exerciseWith(id,seg)],provenance:prov});
+  expect(selectComparableHistoricalExercise(active,'current',[historical('approx',makeSegment({repStatus:'approximate'}))])).toBeNull();
+  expect(selectComparableHistoricalExercise(active,'current',[historical('missing-load',makeSegment({loadValue:null}))])).toBeNull();
+  expect(selectComparableHistoricalExercise(active,'current',[historical('missing-reps',makeSegment({fullReps:null}))])).toBeNull();
+  expect(selectComparableHistoricalExercise(active,'current',[historical('valid',makeSegment({}))])?.exercise.sets).toHaveLength(1);
+ });
+});

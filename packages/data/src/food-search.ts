@@ -23,16 +23,22 @@ function editDistance(a:string,b:string,max:number):number{
  }
  return prev[b.length]??max+1;
 }
+function isValidGtin(value:string):boolean{
+ if(!/^(\d{8}|\d{12}|\d{13}|\d{14})$/.test(value))return false;
+ const digits=Array.from(value).map(Number);const check=digits.pop()??-1;
+ const sum=digits.reverse().reduce((total,digit,index)=>total+digit*(index%2===0?3:1),0);
+ return (10-(sum%10))%10===check;
+}
 type Candidate={food:FoodVersion;score:number};
 export class FoodSearchIndex{
  private readonly byToken=new Map<string,Set<string>>();
  private readonly byId=new Map<string,FoodVersion>();
- private readonly barcode=new Map<string,string>();
+ private readonly barcode=new Map<string,Set<string>>();
  constructor(private readonly foods:FoodVersion[]){
   for(const food of foods){
    this.byId.set(food.id,food);
-   for(const barcode of new Set([food.source.externalId??'',...food.aliases].filter(value=>/^\d{6,14}$/.test(value)))){
-    if(barcode)this.barcode.set(barcode,food.id);
+   if(food.gtin&&isValidGtin(food.gtin)){
+    const bucket=this.barcode.get(food.gtin)??new Set<string>();bucket.add(food.id);this.barcode.set(food.gtin,bucket);
    }
    const normalizedNames=[food.name,food.brand??'',...food.aliases].flatMap(value=>[...forms(value)]);
    const tokens=new Set<string>();
@@ -46,8 +52,12 @@ export class FoodSearchIndex{
   }
  }
  lookupBarcode(code:string):FoodVersion|null{
-  const id=this.barcode.get(code.trim());
-  return id?this.byId.get(id)??null:null;
+  const ids=this.barcode.get(code.trim());
+  if(!ids||ids.size!==1)return null;
+  return this.byId.get([...ids][0]??'')??null;
+ }
+ barcodeCollisionCount():number{
+  return [...this.barcode.values()].filter(ids=>ids.size>1).length;
  }
  search(query:string,limit=30):FoodVersion[]{
   const raw=query.trim();
@@ -76,6 +86,10 @@ export class FoodSearchIndex{
   if(candidates.size===0)for(const food of this.foods){
    const hay=normalize(`${food.name}${food.brand??''}${food.aliases.join(' ')}`);
    if(hay.includes(needle))add(food,3);
+  }
+  for(const candidate of candidates.values()){
+   const localized=Object.values(candidate.food.localizedNames??{}).map(normalize);
+   if(localized.some(value=>value.includes(needle)))candidate.score-=0.5;
   }
   return [...candidates.values()].sort((a,b)=>a.score-b.score||(a.food.brand?0:1)-(b.food.brand?0:1)||a.food.name.localeCompare(b.food.name,'he')).map(row=>row.food).slice(0,limit);
  }

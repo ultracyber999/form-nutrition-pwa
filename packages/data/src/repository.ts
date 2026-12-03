@@ -23,7 +23,7 @@ import type {
   WorkoutTemplateExercise
 } from '@form/contracts';
 import { historyArchiveSchema, localIdentitySchema, workoutsSchema, workoutSessionSchema, workoutTemplateSchema, exportBundleSchema, foodEntrySchema, measurementSchema, dailyCheckinSchema, diaryDaySchema, nutritionPlanSchema, profileSchema, goalSchema, foodVersionSchema, mealTemplateSchema, recipeSchema, coachReviewSchema, canonicalWorkoutStoreSchema, canonicalWorkoutSessionSchema, liveStateSchema } from '@form/contracts';
-import { calculateConsumed, compareDates, deriveCarbTargetG, todayInTimeZone, validatePlanTargets, canonicalFromLegacyWorkout, canonicalFromArchiveSession, legacyFromCanonicalWorkout, repairCanonicalWorkoutInvariants } from '@form/domain';
+import { calculateConsumed, compareDates, deriveCarbTargetG, todayInTimeZone, validatePlanTargets, canonicalFromLegacyWorkout, canonicalFromArchiveSession, legacyFromCanonicalWorkout, repairCanonicalWorkoutInvariants, repairCanonicalBarMassInvariantDeep } from '@form/domain';
 import { builtinFoods } from '@form/test-data';
 import type { Table } from 'dexie';
 import { FormDatabase, allEntityTables, type OutboxOperation } from './db';
@@ -265,7 +265,7 @@ export class FormRepository {
       const parsed=foodVersionSchema.safeParse(item.row);
       if(!parsed.success){quarantine.push({index:item.index,error:item.error??'schema_invalid'});continue;}
       const food=parsed.data;
-      const duplicateKey=typeof food.source.externalId==='string'&&food.source.externalId.length>0?[food.source.provider,food.source.externalId].join('|'):[food.source.provider,'fallback',food.name.toLocaleLowerCase('he-IL'),food.brand??''].join('|');
+      const duplicateKey=typeof food.source.externalId==='string'&&food.source.externalId.length>0?[food.source.provider,food.sourceVersion??'unversioned',food.source.externalId].join('|'):[food.source.provider,food.sourceVersion??'unversioned','fallback',food.name.toLocaleLowerCase('he-IL'),food.brand??''].join('|');
       if(seenIds.has(food.id))quarantine.push({index:item.index,id:food.id,error:'duplicate_id_in_package'});
       else if(seen.has(duplicateKey))quarantine.push({index:item.index,id:food.id,error:'duplicate_in_package'});
       else{seen.add(duplicateKey);seenIds.add(food.id);valid.push(food);}
@@ -276,7 +276,7 @@ export class FormRepository {
     if(!['synthetic','usda-fdc','builtin-generic'].includes(provider))throw new RepositoryError('provider-not-catalog-managed','User-created, vision-derived or immutable legacy provider rows cannot be replaced by catalog activation');
     const rollbackKey=`catalog-rollback-${provider}-v1`;
     const packageHash=await sha256Text(jsonl);
-    const semantic=(row:FoodVersion)=>stableStringify({name:row.name,brand:row.brand,aliases:row.aliases,preparationState:row.preparationState,basis:row.basis,nutrients:row.nutrients,servingGrams:row.servingGrams,source:row.source,sourceVersion:row.sourceVersion});
+    const semantic=(row:FoodVersion)=>stableStringify({name:row.name,brand:row.brand,aliases:row.aliases,preparationState:row.preparationState,basis:row.basis,nutrients:row.nutrients,servingGrams:row.servingGrams,micronutrients:row.micronutrients,gtin:row.gtin,qualityIssues:row.qualityIssues,householdServings:row.householdServings,sourcePublicationDate:row.sourcePublicationDate,sourceRelease:row.sourceRelease,category:row.category,localizedNames:row.localizedNames,energySelection:row.energySelection,source:row.source,sourceVersion:row.sourceVersion});
     await inTransaction(this.db,[this.db.foodVersions,this.db.foodEntries,this.db.meta],async()=>{
       const existing=(await this.db.foodVersions.toArray()).filter((row)=>row.source.provider===provider);
       const existingParsed=existing.map((row)=>foodVersionSchema.parse(row));
@@ -966,8 +966,8 @@ export class FormRepository {
 
   private async readCanonicalStore(): Promise<CanonicalWorkoutStore> {
     const row = await this.db.meta.get('nivne-canonical-workouts-v1');
-    const store=canonicalWorkoutStoreSchema.parse(row?.value ?? { format:'nivne-canonical-workouts', schemaVersion:1, sessions:[] });
-    return {...store,sessions:store.sessions.map(repairCanonicalWorkoutInvariants)};
+    const store=canonicalWorkoutStoreSchema.parse(repairCanonicalBarMassInvariantDeep(row?.value ?? { format:'nivne-canonical-workouts', schemaVersion:1, sessions:[] }));
+    return {...store,sessions:store.sessions.map((session)=>repairCanonicalWorkoutInvariants(repairCanonicalBarMassInvariantDeep(session)))};
   }
 
   async migrateLegacyWorkoutsToCanonical(): Promise<{ migrated: number; alreadyMigrated: boolean }> {
@@ -1027,7 +1027,7 @@ export class FormRepository {
 
   async createCanonicalWorkout(input: Omit<CanonicalWorkoutSession,'schemaVersion'|'id'|'revision'|'createdAt'|'updatedAt'> & { id?: string }): Promise<CanonicalWorkoutSession> {
     const now = this.now();
-    const session = canonicalWorkoutSessionSchema.parse(repairCanonicalWorkoutInvariants({ ...input, schemaVersion:1, id:input.id ?? newUuid(), revision:0, createdAt:now, updatedAt:now }));
+    const session = canonicalWorkoutSessionSchema.parse(repairCanonicalWorkoutInvariants(repairCanonicalBarMassInvariantDeep({ ...input, schemaVersion:1, id:input.id ?? newUuid(), revision:0, createdAt:now, updatedAt:now })));
     await inTransaction(this.db,[this.db.meta],async()=>{
       await this.migrateLegacyWorkoutsToCanonical();
       const store = await this.readCanonicalStore();
@@ -1047,7 +1047,7 @@ export class FormRepository {
       const existing = store.sessions[index];
       if (!existing) throw new RepositoryError('workout-not-found', 'canonical workout not found');
       if (existing.revision !== expectedRevision) throw new RepositoryError('stale-workout-revision', `expected revision ${expectedRevision}, current revision ${existing.revision}`);
-      const next = canonicalWorkoutSessionSchema.parse(repairCanonicalWorkoutInvariants({ ...session, revision: existing.revision + 1, createdAt: existing.createdAt, updatedAt: this.now() }));
+      const next = canonicalWorkoutSessionSchema.parse(repairCanonicalWorkoutInvariants(repairCanonicalBarMassInvariantDeep({ ...session, revision: existing.revision + 1, createdAt: existing.createdAt, updatedAt: this.now() })));
       const sessions = store.sessions.slice();
       sessions[index] = next;
       await this.db.meta.put({ key:'nivne-canonical-workouts-v1', value:{ ...store, sessions } });
@@ -1058,7 +1058,7 @@ export class FormRepository {
 
   async getLiveState(): Promise<LiveState | null> {
     const row = await this.db.meta.get('nivne-live-state-v1');
-    return row?.value ? liveStateSchema.parse(row.value) : null;
+    return row?.value ? liveStateSchema.parse(repairCanonicalBarMassInvariantDeep(row.value)) : null;
   }
 
   async saveLiveState(state: LiveState): Promise<void> {
@@ -1074,7 +1074,7 @@ export class FormRepository {
       const existing = store.sessions[index];
       if (!existing) throw new RepositoryError('workout-not-found', 'canonical workout not found');
       if (existing.revision !== expectedRevision) throw new RepositoryError('stale-workout-revision', `expected revision ${expectedRevision}, current revision ${existing.revision}`);
-      const next = canonicalWorkoutSessionSchema.parse(repairCanonicalWorkoutInvariants({ ...session, revision: existing.revision + 1, createdAt: existing.createdAt, updatedAt: this.now() }));
+      const next = canonicalWorkoutSessionSchema.parse(repairCanonicalWorkoutInvariants(repairCanonicalBarMassInvariantDeep({ ...session, revision: existing.revision + 1, createdAt: existing.createdAt, updatedAt: this.now() })));
       const sessions = store.sessions.slice();
       sessions[index] = next;
       await this.db.meta.put({ key:'nivne-canonical-workouts-v1', value:{ ...store, sessions } });
@@ -1183,7 +1183,7 @@ export class FormRepository {
   async importBundle(text: string, mode: 'merge-skip-duplicates' | 'replace-all'): Promise<{ backup: ExportBundle; counts: Record<string, number> }> {
     const preview = await this.previewImport(text);
     if (!preview.valid) throw new RepositoryError('invalid-import', preview.errors.join('; '));
-    const bundle = exportBundleSchema.parse(JSON.parse(text));
+    const bundle = exportBundleSchema.parse(repairCanonicalBarMassInvariantDeep(JSON.parse(text)));
     const backup = await this.exportBundle();
     const tables = allEntityTables.map((name) => this.db.table(name));
     await inTransaction(this.db, [...tables, this.db.meta], async () => {

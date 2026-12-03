@@ -1,10 +1,26 @@
 {
+  "macroAvailability": {
+    "kcal": 374,
+    "proteinG": 407,
+    "carbG": 364,
+    "fatG": 393,
+    "fiberG": 234
+  },
+  "preparationDistribution": {
+    "packaged": 31,
+    "raw": 165,
+    "cooked": 16,
+    "prepared": 15,
+    "unknown": 197
+  },
+  "qualityIssueRows": 223,
+  "gtinRows": 0,
   "inputRows": 424,
   "outputRows": 424,
   "rejectedRows": 0,
   "rejected": [],
-  "inputHash": "00472abede8e0375ee0bd5cb115ade68e7b8581c9b03a477cccf32dd1eb4eedd",
-  "outputHash": "e9a5c84ad8d85ea6b630eda53da9d748cfe653efc45ee7f705e7d96bc290404e",
+  "inputHash": "3b32ed87dacb9135e7348a4005463e16fef19feb3f648ea0f0843f9fa29ce694",
+  "outputHash": "58b66f8724b8dee43be4a3d1df68ffe9a73a14a2dd88718468e28879343f71ba",
   "licensePolicy": [
     "CC0-1.0",
     "ODbL-1.0",
@@ -18,5 +34,5 @@
     "sourceVersion": "2026-10-29"
   },
   "timestamp": "2026-10-29T00:00:00.000Z",
-  "generatedAt": "2026-12-03T10:50:43.932Z"
+  "generatedAt": "2026-12-03T14:39:00.770Z"
 }

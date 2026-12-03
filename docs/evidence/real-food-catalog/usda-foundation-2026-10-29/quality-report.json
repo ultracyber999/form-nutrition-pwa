@@ -1,0 +1,98 @@
+{
+  "pass": true,
+  "errors": [],
+  "rows": {
+    "raw": 424,
+    "normalized": 424,
+    "usableAllMacros": 201,
+    "hebrewLocalized": 45,
+    "negativeCarbohydrateProvenance": 10
+  },
+  "hashes": {
+    "adapterOutput": "3b32ed87dacb9135e7348a4005463e16fef19feb3f648ea0f0843f9fa29ce694",
+    "normalized": "1d1668f4aab654a8f868734f79fda05ae683d5f9e4b13e5ce3746d83081f805f",
+    "zipSha256": "dd414cc9f1a132626bad354ef6655972c78b44aff14f16114dc899708663c579"
+  },
+  "nutrientIdMapping": {
+    "protein": {
+      "id": 1003,
+      "number": "203"
+    },
+    "fat": {
+      "id": 1004,
+      "number": "204"
+    },
+    "carbohydrateByDifference": {
+      "id": 1005,
+      "number": "205"
+    },
+    "traditionalEnergy": {
+      "id": 1008,
+      "number": "208"
+    },
+    "fiber": {
+      "id": 1079,
+      "number": "291"
+    },
+    "atwaterGeneralEnergy": {
+      "id": 2047,
+      "number": "957"
+    },
+    "atwaterSpecificEnergy": {
+      "id": 2048,
+      "number": "958"
+    }
+  },
+  "macroAvailability": {
+    "kcal": {
+      "known": 374,
+      "zero": 0,
+      "unknown": 50
+    },
+    "proteinG": {
+      "known": 407,
+      "zero": 4,
+      "unknown": 17
+    },
+    "carbG": {
+      "known": 364,
+      "zero": 29,
+      "unknown": 60
+    },
+    "fatG": {
+      "known": 393,
+      "zero": 1,
+      "unknown": 31
+    },
+    "fiberG": {
+      "known": 234,
+      "zero": 7,
+      "unknown": 190
+    }
+  },
+  "preparationCounts": {
+    "packaged": 31,
+    "raw": 165,
+    "cooked": 16,
+    "prepared": 15,
+    "unknown": 197
+  },
+  "preparationEvaluation": {
+    "passed": 7,
+    "total": 7
+  },
+  "hebrewEvaluation": {
+    "goldenQueries": 15,
+    "rowsWithDirectAliasHit": 15,
+    "note": "Executable ranking correctness is enforced by packages/data/src/real-food-catalog.test.ts"
+  },
+  "gtin": {
+    "rows": 0,
+    "collisions": 0
+  },
+  "structuralVsUsability": {
+    "structurallyNormalized": 424,
+    "usableAllMacros": 201
+  },
+  "catastrophicMacroLoss": "none when pass=true"
+}

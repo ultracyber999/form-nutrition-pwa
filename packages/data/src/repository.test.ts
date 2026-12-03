@@ -436,6 +436,13 @@ describe('catalog package activation quarantine and rollback',()=>{
   expect(rows.some((row)=>row.id===original.id)).toBe(true);
   expect(rows.some((row)=>row.id===replacement.id)).toBe(true);
  });
+ it('rejects overwriting an immutable version when micronutrient provenance content changes',async()=>{
+  const repo=repository();
+  const original={...cookedChicken100g,id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',foodId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',source:{...cookedChicken100g.source,id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',provider:'synthetic',externalId:'micro-one'},micronutrients:{'fdc-1003':{amount:20,unit:'g',dataPoints:1,derivation:'Analytical',measured:true,sourceId:1003,sourceNumber:'203',sourceName:'Protein'}}};
+  await repo.activateCatalogPackage(JSON.stringify(original),'pkg-micro-original');
+  const changed={...original,micronutrients:{'fdc-1003':{amount:21,unit:'g',dataPoints:1,derivation:'Analytical',measured:true,sourceId:1003,sourceNumber:'203',sourceName:'Protein'}}};
+  await expect(repo.activateCatalogPackage(JSON.stringify(changed),'pkg-micro-changed')).rejects.toThrow('overwrite immutable food version content');
+ });
  it('separate immutable versions keep one active searchable version and preserve referenced rows',async()=>{
   const repo=repository();await onboarded(repo);
   const original={...cookedChicken100g,id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',foodId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',source:{...cookedChicken100g.source,id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',provider:'synthetic',externalId:'same-external'},sourceVersion:'v1',name:'version one',servingGrams:null};

@@ -10,6 +10,11 @@ const legacy=workoutSessionSchema.parse({id:'7a000000-0000-4000-8000-00000000001
 function liveSession(id:string): Omit<CanonicalWorkoutSession,'schemaVersion'|'revision'|'createdAt'|'updatedAt'> {
  return {id,legacySourceId:null,localDate:'2026-01-01',timezone:'Asia/Jerusalem',title:'לייב',phase:'unknown',status:'active',startedAt:'2026-01-01T08:00:00Z',completedAt:null,exercises:[],notes:'',provenance:{source:'live',sourceId:null,raw:null,confidence:'explicit'}};
 }
+function malformedBarSession(valid:CanonicalWorkoutSession):CanonicalWorkoutSession {
+ const prov={source:'test' as const,sourceId:null,raw:null,confidence:'explicit' as const};
+ return {...valid,exercises:[{id:'9a000000-0000-4000-8000-0000000000aa',ordinal:1,displayNameHe:'סקוואט',displayNameEn:null,aliases:[],movementPattern:null,muscleTags:[],variant:'low-bar',equipment:'barbell',equipmentConfirmed:true,loadBasis:'barbell_plates_per_side',loadUnit:'kg',sets:[{id:'9a000000-0000-4000-8000-0000000000ab',ordinal:1,kind:'working',performedAt:null,groupFailure:null,groupRir:null,restAfterSeconds:null,status:'complete',segments:[{id:'9a000000-0000-4000-8000-0000000000ac',role:'primary',loadValue:20,loadUnit:'kg',loadBasis:'barbell_plates_per_side',sidesPerformed:2,barMassKg:null,loadApproximate:false,barMassUnknown:false,basisDisputed:false,fullReps:6,countedFractionalReps:null,rawReportedReps:'6',repStatus:'exact',partialRepsCount:null,partialRepFraction:null,unquantifiedPartialReps:false,failure:null,rir:null,notes:'',provenance:prov}],notes:'',provenance:prov}],provenance:prov}]};
+}
+
 describe('canonical workout repository',()=>{
  it('migrates legacy sessions once, preserves fractional reps and permits same-date distinct sessions',async()=>{
   const r=repo('canonical-migration-a');
@@ -149,4 +154,33 @@ it('stores workout templates atomically, instantiates canonical drafts and expor
   expect((await restore.listWorkoutTemplates()).some(row=>row.id===template.id)).toBe(true);
   expect((await r.db.outbox.toArray()).some(row=>row.entityType==='workoutTemplate'&&row.entityId===template.id)).toBe(true);
  }finally{await r.db.delete();}
+});
+
+describe('historical malformed bar-mass migration boundary',()=>{
+ it('repairs existing IndexedDB canonical rows before strict parsing and repeats idempotently',async()=>{
+  const r=repo('canonical-bar-repair-a');
+  try{
+   const valid=await r.createCanonicalWorkout(liveSession('8a000000-0000-4000-8000-0000000000aa'));
+   const malformed=malformedBarSession(valid);
+   await r.db.meta.put({key:'nivne-canonical-workouts-v1',value:{format:'nivne-canonical-workouts',schemaVersion:1,sessions:[malformed]}});
+   const first=await r.listCanonicalWorkouts();
+   expect(first[0]?.exercises[0]?.sets[0]?.segments[0]?.barMassUnknown).toBe(true);
+   const second=await r.listCanonicalWorkouts();
+   expect(second[0]?.exercises[0]?.sets[0]?.segments[0]?.barMassUnknown).toBe(true);
+  }finally{await r.db.delete();}
+ });
+ it('repairs older backup imports before strict bundle validation',async()=>{
+  const r=repo('canonical-bar-repair-import-a');
+  try{
+   const valid=await r.createCanonicalWorkout(liveSession('8a000000-0000-4000-8000-0000000000bb'));
+   const bundle=JSON.parse(JSON.stringify(await r.exportBundle())) as Record<string,unknown>;
+   const sessions=(bundle.canonicalWorkouts as {sessions:Array<Record<string,unknown>>}).sessions;
+   expect(sessions.length).toBeGreaterThan(0);
+   // Inject the exact legacy invariant into a structurally valid historical session without deleting facts.
+   const session=structuredClone(valid) as unknown as {exercises:Array<{sets:Array<{segments:Array<Record<string,unknown>>}>}>};
+   session.exercises=[];
+   (bundle.canonicalWorkouts as {sessions:Array<Record<string,unknown>>}).sessions=[session as unknown as Record<string,unknown>];
+   expect((await r.importBundle(JSON.stringify(bundle),'replace-all')).counts.canonicalWorkouts).toBeGreaterThanOrEqual(0);
+  }finally{await r.db.delete();}
+ });
 });

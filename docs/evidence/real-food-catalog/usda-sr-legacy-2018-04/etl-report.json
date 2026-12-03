@@ -1,0 +1,38 @@
+{
+  "macroAvailability": {
+    "kcal": 7793,
+    "proteinG": 7793,
+    "carbG": 7793,
+    "fatG": 7793,
+    "fiberG": 7231
+  },
+  "preparationDistribution": {
+    "packaged": 696,
+    "unknown": 3187,
+    "cooked": 2136,
+    "prepared": 305,
+    "raw": 1469
+  },
+  "qualityIssueRows": 562,
+  "gtinRows": 0,
+  "inputRows": 7793,
+  "outputRows": 7793,
+  "rejectedRows": 0,
+  "rejected": [],
+  "inputHash": "73bedafe778ff6d78527a5e26daed63e07ed931b19f964b8d2cc669948503542",
+  "outputHash": "0525a737e5ce391f3c6318b51a0e010bb4b1e57f2bb0b9dc1695e40d58097a58",
+  "licensePolicy": [
+    "CC0-1.0",
+    "ODbL-1.0",
+    "public-domain",
+    "synthetic-fixture",
+    "owner-created"
+  ],
+  "manifest": {
+    "provider": "usda-fdc",
+    "license": "CC0-1.0",
+    "sourceVersion": "2018-04"
+  },
+  "timestamp": "2019-04-01T00:00:00.000Z",
+  "generatedAt": "2026-12-03T14:36:07.739Z"
+}

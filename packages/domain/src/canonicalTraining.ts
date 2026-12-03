@@ -108,6 +108,19 @@ function canonicalSegmentSchemaSkeleton(v: Omit<CanonicalSegment,'barMassKg'|'ba
   return { barMassKg: null, barMassUnknown: false, basisDisputed: false, partialRepsCount: null, partialRepFraction: null, unquantifiedPartialReps: false, failure: null, rir: null, notes: '', ...v };
 }
 
+
+/** Bounded pre-validation migration for the exact historical bar-mass invariant. JSON-like input is cloned;
+ * only malformed plate-per-side segments with neither explicit bar mass nor explicit unknown uncertainty are repaired. */
+export function repairCanonicalBarMassInvariantDeep<T>(value: T): T {
+  if (Array.isArray(value)) return (value as unknown[]).map((item) => repairCanonicalBarMassInvariantDeep(item)) as unknown as T;
+  if (!value || typeof value !== 'object') return value;
+  const source = value as Record<string, unknown>;
+  const repaired: Record<string, unknown> = { ...source };
+  if (repaired['loadBasis'] === 'barbell_plates_per_side' && repaired['barMassKg'] === null && repaired['barMassUnknown'] === false) repaired['barMassUnknown'] = true;
+  for (const [key, item] of Object.entries(repaired)) repaired[key] = repairCanonicalBarMassInvariantDeep(item);
+  return repaired as unknown as T;
+}
+
 export function repairCanonicalSegmentInvariants(segment: CanonicalSegment): CanonicalSegment {
   if (segment.loadBasis === 'barbell_plates_per_side' && segment.barMassKg === null && !segment.barMassUnknown) return { ...segment, barMassUnknown: true };
   return segment;
@@ -256,12 +269,13 @@ export function canonicalComparableExerciseSegment(
 
 
 export function selectComparableHistoricalExercise(activeExercise: CanonicalExercise, currentSessionId: string, sessions: CanonicalWorkoutSession[]): { date: string; exercise: CanonicalExercise } | null {
+  const currentSession=sessions.find((row)=>row.id===currentSessionId);
   const reference = [...activeExercise.sets].sort((a, b) => b.ordinal - a.ordinal).flatMap((set) => set.segments).find((segment) => segment.role === 'primary' && segment.repStatus === 'exact' && !segment.loadApproximate);
   if (!reference) return null;
   return sessions
-    .filter((row) => row.id !== currentSessionId && row.status === 'completed')
+    .filter((row) => row.id !== currentSessionId && row.status === 'completed' && (!currentSession || row.localDate <= currentSession.localDate))
     .flatMap((row) => row.exercises.filter((exercise) => canonicalComparableExercise(activeExercise, exercise)).map((exercise) => {
-      const sets = exercise.sets.filter((set) => set.status === 'complete' && set.kind !== 'warmup' && set.segments.some((segment) => segment.role === 'primary' && canonicalComparableExerciseSegment(activeExercise, reference, exercise, segment)));
+      const sets = exercise.sets.filter((set) => set.status === 'complete' && set.kind !== 'warmup' && set.segments.some((segment) => segment.role === 'primary' && segment.repStatus === 'exact' && !segment.loadApproximate && segment.fullReps !== null && segment.loadValue !== null && canonicalComparableExerciseSegment(activeExercise, reference, exercise, segment)));
       return sets.length ? { date: row.localDate, exercise: { ...exercise, sets } } : null;
     }).filter((row): row is { date: string; exercise: CanonicalExercise } => row !== null))
     .sort((a, b) => b.date.localeCompare(a.date))[0] ?? null;

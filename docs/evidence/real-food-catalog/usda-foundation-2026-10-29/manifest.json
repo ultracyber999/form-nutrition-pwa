@@ -3,11 +3,41 @@
   "license": "CC0-1.0",
   "sourceVersion": "2026-10-29",
   "rowCount": 424,
-  "inputSha256": "00472abede8e0375ee0bd5cb115ade68e7b8581c9b03a477cccf32dd1eb4eedd",
+  "inputSha256": "3b32ed87dacb9135e7348a4005463e16fef19feb3f648ea0f0843f9fa29ce694",
   "zipSha256": "dd414cc9f1a132626bad354ef6655972c78b44aff14f16114dc899708663c579",
   "sourceUrl": "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_foundation_food_json_2026-10-29.zip",
   "licenseUrl": "https://fdc.nal.usda.gov/data-documentation/",
-  "retrievedAt": "2026-12-03T10:50:43.807Z",
+  "retrievedAt": "2026-12-03T14:39:00.423Z",
   "rejectedRows": 0,
-  "rejected": []
+  "rejected": [],
+  "nutrientIdMapping": {
+    "protein": {
+      "id": 1003,
+      "number": "203"
+    },
+    "fat": {
+      "id": 1004,
+      "number": "204"
+    },
+    "carbohydrateByDifference": {
+      "id": 1005,
+      "number": "205"
+    },
+    "traditionalEnergy": {
+      "id": 1008,
+      "number": "208"
+    },
+    "fiber": {
+      "id": 1079,
+      "number": "291"
+    },
+    "atwaterGeneralEnergy": {
+      "id": 2047,
+      "number": "957"
+    },
+    "atwaterSpecificEnergy": {
+      "id": 2048,
+      "number": "958"
+    }
+  }
 }

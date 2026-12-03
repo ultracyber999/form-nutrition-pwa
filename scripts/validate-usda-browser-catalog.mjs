@@ -1,0 +1,57 @@
+/* eslint-disable no-undef */
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import { createProductionServer } from './serve-production.mjs';
+const { chromium } = createRequire(new URL('../apps/web/package.json', import.meta.url))('playwright');
+const root=new URL('..',import.meta.url).pathname;
+const dist=process.env.FORM_DIST??`${root}/apps/web/dist`;
+const port=4627;
+const report={environment:'production build, Chromium, real browser IndexedDB, synthetic personal fixture only',checks:{}};
+function check(name,pass,details={}){report.checks[name]={status:pass?'PASS':'FAIL',...details};}
+let browser,server;
+try{
+ if(!fs.existsSync(`${dist}/catalog/usda-fdc-core-2026-01.jsonl.gz`))throw new Error('compressed USDA package missing from production dist');
+ browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH??'/home/ubuntu/.local/bin/google-chrome'});
+ const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ process.env.FORM_TEST_UTILS=`${root}/.tmp/browser-test-utils.js`;
+ server=createProductionServer(dist);await new Promise(resolve=>server.listen(port,resolve));
+ const page=await context.newPage();
+ await page.goto(`http://localhost:${port}/settings`,{waitUntil:'domcontentloaded'});
+ await page.addScriptTag({url:'/test-utils.js'});await page.waitForFunction(()=>window.formTest);
+ const first=await page.evaluate(async()=>{
+  const repo=window.formTest.repo;await repo.clearLocalData();
+  const compressed=await fetch('/catalog/usda-fdc-core-2026-01.jsonl.gz').then(r=>r.arrayBuffer());
+  const manifest=await fetch('/catalog/usda-fdc-core-2026-01-manifest.json').then(r=>r.json());
+  const jsonl=await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  const t0=performance.now();const activation=await repo.activateCatalogPackage(jsonl,'usda-fdc-core-2026-01');const activationMs=performance.now()-t0;
+  const foods=await repo.listFoods();
+  const hummus=foods.find(row=>row.source.externalId==='321358'&&row.sourceVersion==='2026-10-29');
+  if(!hummus)return{activation,activationMs,rowCount:foods.length,manifestRows:manifest.rowCount,hummusMissing:true,sample:foods.slice(0,5).map(row=>[row.name,row.source.externalId,row.sourceVersion]),foundationCount:foods.filter(row=>row.sourceVersion==='2026-10-29').length};
+  const entry=await repo.addFoodEntry({localDate:'2026-12-03',mealType:'lunch',foodVersionId:hummus.id,quantity:100,unit:'g'});
+  return{activation,activationMs,rowCount:foods.length,manifestRows:manifest.rowCount,hummus:{name:hummus.name,macros:hummus.nutrients},entryId:entry.id};
+ });
+ check('runtimeImportActivatedExactRowsAndHummusMacros',first.activation.activated===first.manifestRows&&first.activation.quarantined===0&&first.rowCount===first.manifestRows&&Boolean(first.hummus)&&Math.round(first.hummus?.macros.kcal)===229&&Math.abs(first.hummus?.macros.proteinG-7.35)<0.01,first);
+ const searches=await page.evaluate(async()=>{
+  const rows=[];
+  for(const query of ['חומוס','chicken breast','rice','שמן זית','hummus']){
+   const t0=performance.now();const result=await window.formTest.repo.searchFoods(query);rows.push({query,ms:performance.now()-t0,count:result.length,first:result[0]?.name??null});
+  }
+  return rows;
+ });
+ const hummusHit=searches.find(row=>row.query==='חומוס');
+ check('hebrewAndEnglishSearchOperationalInBrowser',hummusHit?.count>0&&hummusHit.first==='Hummus, commercial'&&searches.every(row=>row.count>=0&&row.ms<500),searches);
+ await page.reload({waitUntil:'domcontentloaded'});await page.addScriptTag({url:'/test-utils.js'});await page.waitForFunction(()=>window.formTest);
+ const persisted=await page.evaluate(async()=>({foods:(await window.formTest.repo.listFoods()).filter(row=>row.source.provider==='usda-fdc').length,entries:await window.formTest.repo.db.foodEntries.count()}));
+ check('catalogAndPersonalEntryPersistAcrossReloadInIndexedDB',persisted.foods===first.manifestRows&&persisted.entries===1,persisted);
+ const rollback=await page.evaluate(async()=>{
+  const result=await window.formTest.repo.rollbackCatalogPackage('usda-fdc');
+  return{result,entries:await window.formTest.repo.db.foodEntries.count(),foods:(await window.formTest.repo.listFoods()).filter(row=>row.source.provider==='usda-fdc').length};
+ });
+ check('rollbackPreservesPersonalCatalogEntryAndDoesNotLoseReferencedVersion',rollback.result.restored===0&&rollback.entries===1&&rollback.foods===1,rollback);
+ await context.close();
+}catch(error){report.fatal=error instanceof Error?error.message:String(error);}
+finally{if(browser)await browser.close().catch(()=>null);if(server)server.close();}
+report.summary={total:Object.keys(report.checks).length,passed:Object.values(report.checks).filter(row=>row.status==='PASS').length,failed:Object.values(report.checks).filter(row=>row.status==='FAIL').length};
+fs.writeFileSync(`${root}/docs/evidence/usda-browser-catalog-validation.json`,JSON.stringify(report,null,2));
+console.log(JSON.stringify(report.summary));
+if(report.fatal||report.summary.failed)process.exit(1);

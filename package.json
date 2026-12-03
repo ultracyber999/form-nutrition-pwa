@@ -10,11 +10,11 @@
   },
   "scripts": {
     "build": "pnpm -r --if-present build",
-    "test": "pnpm -r --if-present test && node scripts/validate-api.mjs && node scripts/validate-food-catalog-etl.mjs",
+    "test": "pnpm -r --if-present test && node scripts/validate-api.mjs && node scripts/validate-food-catalog-etl.mjs && node scripts/validate-acceptance-matrix.mjs && node scripts/validate-food-data-quality.mjs && python3 scripts/validate_usda_core_quality.py",
     "typecheck": "pnpm -r --if-present typecheck && tsc --noEmit -p api/tsconfig.json",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "ci": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+    "ci": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && node scripts/build-browser-test-utils.mjs && node scripts/validate-usda-browser-catalog.mjs"
   },
   "devDependencies": {
     "@eslint/js": "9.39.1",

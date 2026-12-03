@@ -9,11 +9,14 @@ export const uuidSchema = z.uuid();
 export const nullableNumber = z.number().nullable();
 
 export const nutrientDetailSchema = z.object({
-  amount: z.number().min(0).max(100000).nullable(),
+  amount: z.number().min(-1000).max(100000).nullable(),
   unit: z.string().max(20),
   dataPoints: z.number().int().nonnegative().nullable().default(null),
-  derivation: z.string().max(200).nullable().default(null),
-  measured: z.boolean().nullable().default(null)
+  derivation: z.string().max(500).nullable().default(null),
+  measured: z.boolean().nullable().default(null),
+  sourceId: z.number().int().positive().nullable().default(null),
+  sourceNumber: z.string().max(20).nullable().default(null),
+  sourceName: z.string().max(160).nullable().default(null)
 });
 export type NutrientDetail = z.infer<typeof nutrientDetailSchema>;
 export const nutrientProfileSchema = z.object({
@@ -83,17 +86,32 @@ export const foodSourceSchema = z.object({
 });
 export type FoodSource = z.infer<typeof foodSourceSchema>;
 
+export const householdServingSchema = z.object({
+  description: z.string().min(1).max(160),
+  gramWeight: z.number().positive().max(5000),
+  amount: z.number().positive().max(1000).nullable().default(null),
+  unit: z.string().max(80).nullable().default(null)
+});
+export type HouseholdServing = z.infer<typeof householdServingSchema>;
 export const foodVersionSchema = z.object({
   id: uuidSchema,
   foodId: uuidSchema,
   source: foodSourceSchema,
-  name: z.string().min(1).max(160),
+  name: z.string().min(1).max(220),
   brand: z.string().max(160).nullable(),
   aliases: z.array(z.string().min(1).max(160)).default([]),
   preparationState: z.enum(['raw', 'cooked', 'prepared', 'packaged', 'unknown']),
   basis: z.enum(['per-100g', 'per-serving', 'consumed-total']),
   nutrients: nutrientProfileSchema,
   micronutrients: z.record(z.string(), nutrientDetailSchema).optional(),
+  gtin: z.string().regex(/^\d{8}$|^\d{12}$|^\d{13}$|^\d{14}$/).nullable().optional(),
+  qualityIssues: z.array(z.string().min(1).max(120)).optional(),
+  householdServings: z.array(householdServingSchema).optional(),
+  sourcePublicationDate: z.string().max(40).nullable().optional(),
+  sourceRelease: z.string().max(80).nullable().optional(),
+  category: z.string().max(160).nullable().optional(),
+  localizedNames: z.record(z.string(),z.string().min(1).max(160)).optional(),
+  energySelection: z.object({policy:z.string().max(160),selectedFdcId:z.number().int().positive().nullable(),generalAtwaterKcal:z.number().min(0).max(10000).nullable(),specificAtwaterKcal:z.number().min(0).max(10000).nullable()}).optional(),
   servingGrams: z.number().positive().max(5000).nullable(),
   version: z.number().int().positive(),
   createdAt: isoDateTimeSchema,

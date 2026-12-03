@@ -1,0 +1,78 @@
+{
+  "environment": "production build, Chromium, real browser IndexedDB, synthetic personal fixture only",
+  "checks": {
+    "runtimeImportActivatedExactRowsAndHummusMacros": {
+      "status": "PASS",
+      "activation": {
+        "activated": 13649,
+        "quarantined": 0,
+        "rollbackKey": "catalog-rollback-usda-fdc-v1"
+      },
+      "activationMs": 1508.6000000238419,
+      "rowCount": 13649,
+      "manifestRows": 13649,
+      "hummus": {
+        "name": "Hummus, commercial",
+        "macros": {
+          "kcal": 229,
+          "proteinG": 7.35,
+          "carbG": 14.9,
+          "fatG": 17.1,
+          "fiberG": 5.4
+        }
+      },
+      "entryId": "e2ad4fe2-b7d2-43d6-89bf-9f932f26378f"
+    },
+    "hebrewAndEnglishSearchOperationalInBrowser": {
+      "0": {
+        "query": "חומוס",
+        "ms": 167.20000004768372,
+        "count": 18,
+        "first": "Hummus, commercial"
+      },
+      "1": {
+        "query": "chicken breast",
+        "ms": 4.099999904632568,
+        "count": 30,
+        "first": "Chicken breast tenders, breaded, cooked, microwaved"
+      },
+      "2": {
+        "query": "rice",
+        "ms": 2.700000047683716,
+        "count": 30,
+        "first": "Rice and vermicelli mix, beef flavor, prepared with 80% margarine"
+      },
+      "3": {
+        "query": "שמן זית",
+        "ms": 4.100000023841858,
+        "count": 4,
+        "first": "Oil, olive, extra virgin"
+      },
+      "4": {
+        "query": "hummus",
+        "ms": 1.7999999523162842,
+        "count": 5,
+        "first": "Hummus, commercial"
+      },
+      "status": "PASS"
+    },
+    "catalogAndPersonalEntryPersistAcrossReloadInIndexedDB": {
+      "status": "PASS",
+      "foods": 13649,
+      "entries": 1
+    },
+    "rollbackPreservesPersonalCatalogEntryAndDoesNotLoseReferencedVersion": {
+      "status": "PASS",
+      "result": {
+        "restored": 0
+      },
+      "entries": 1,
+      "foods": 1
+    }
+  },
+  "summary": {
+    "total": 4,
+    "passed": 4,
+    "failed": 0
+  }
+}
