@@ -43,8 +43,8 @@ Bell 2023 Delphi, Coleman 2024, Bell 2026 practical — research-informed princi
 - AT-04 COMPLETE(core): deloadPlannedDates exclusion; breadth by distinct exercise identity parts 0-3 (names+variant+equipment) — config variants collapse (QA7 regression). canonicalComparableExercise full reuse partially open.
 - AT-07 COMPLETE(engine): compareExerciseWeeks per-exercise direct metrics (same-load reps, same-rep load, working sets, RIR coverage, PR, not-trained states), rolling-7-day mode, exerciseWeeklyTrend uncompressed missing weeks, future-leak fix; 7/7 tests. UI report + heatmap + month/custom ranges + muscle-group coverage PENDING.
 - AT-09/10 COMPLETE(core): evidenceEpisodeKey stable identity, resolveStaleNotifications auto-resolution, supersession; 5/5 QA tests; Progress consumer wired. Cross-tab consistency + non-Progress triggers (workout completion/app open) PARTIAL-open.
-- AT-08 PENDING: program-based deload planning (remove referenceSets=3 hardcode, derive from active program version, editable side-by-side, snapshot preservation, lifecycle into Live).
-- AT-11 PENDING: post-deload reassessment engine.
+- AT-08 PARTIAL: referenceSets now derived from actual observed working-set counts (median), provisional-estimate labeling honest since NO training-program entity exists in architecture (only nutrition plans). Still open: editable side-by-side prescriptions UI, snapshot-on-confirm (null is now HONEST since no program exists), scheduling/activation/Live overlay.
+- AT-11 COMPLETE(engine): assessPostDeload in deloadEngine.ts — frozen baseline comparison at matched loads, deload-period exclusion, advisory-only, 3 tests in integration file. UI/assistant surfacing PENDING.
 - AT-12 PENDING: remaining assistant routes (exercise-specific weekly, trends, muscle groups, cutting retention, post-deload), extended coach.weeklyReview, Hebrew/English/mixed deload queries, user-facing route validation.
 - SECTION 10 PENDING: M3 context integration (weekly bodyweight averages, protein adherence, cutting boundaries).
 - SECTION 11 QA: regressions 1,2,3,4,5,7,8,9,10,14,15 covered; 6,11,12,13,16,17,18 open.
