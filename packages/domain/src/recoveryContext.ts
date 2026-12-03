@@ -107,7 +107,7 @@ export function resolveRecoveryContext(
     medianSleepHours,
     medianEnergy,
     explicitConcern: explicitConcernDates.size > 0,
-    coverageNote: evidenceSufficient === null ? 'no-recovery-evidence-unknown' : evidenceSufficient === false ? 'sparse-coverage-below-sufficiency' : 'coverage-sufficient',
+    coverageNote: evidenceSufficient === null ? 'no-recovery-evidence-unknown' : !evidenceSufficient ? 'sparse-coverage-below-sufficiency' : 'coverage-sufficient',
     evidenceDates: dates
   };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CanonicalExercise, CanonicalSegment, CanonicalWorkoutSession } from '@form/contracts';
-import { assessAdaptivePerformance, defaultBaselinePolicy, eligibleExerciseObservations, unifiedAdaptiveDecision } from './adaptiveTraining';
+import { assessAdaptivePerformance, eligibleExerciseObservations, unifiedAdaptiveDecision } from './adaptiveTraining';
 import { stableUuid } from './canonicalTraining';
 
 const prov = { source: 'test' as const, sourceId: null, raw: null, confidence: 'explicit' as const };

@@ -174,7 +174,6 @@ export function assessPostDeload(
   const groupResults: PostDeloadAssessment['groups'] = [];
   let restoredCount = 0;
   let improvedCount = 0;
-  let persistentCount = 0;
   let assessed = 0;
   for (const [groupKey, baseline] of Object.entries(input.frozenBaseline)) {
     const rows = (groups.get(groupKey) ?? []).sort((a, b) => a.date.localeCompare(b.date));
@@ -187,7 +186,6 @@ export function assessPostDeload(
       assessed++;
       if (repChange !== null && repChange >= 0) restoredCount++;
       else if (repChange !== null && repChange >= -1) improvedCount++;
-      else persistentCount++;
     }
     groupResults.push({
       groupKey,

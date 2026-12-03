@@ -203,7 +203,7 @@ export function assessAdaptivePerformance(
       const baselineMedianReps = median(baselineMatched.map((row) => row.reps));
       const recentMedianReps = median(recentMatched.map((row) => row.reps));
       const absoluteChange = baselineMedianReps !== null && recentMedianReps !== null ? recentMedianReps - baselineMedianReps : null;
-      const pctChange = baselineMedianReps !== null && baselineMedianReps > 0 && recentMedianReps !== null ? (absoluteChange! / baselineMedianReps) * 100 : null;
+      const pctChange = baselineMedianReps !== null && baselineMedianReps > 0 && absoluteChange !== null ? (absoluteChange / baselineMedianReps) * 100 : null;
       sameLoad = { matched: true, baselineMedian: baselineMedianReps, recentMedian: recentMedianReps, absoluteChange, pctChange, matchedPairCount: Math.min(baselineMatched.length, recentMatched.length) };
       // Per-observation deterioration: compare each recent observation against the
       // baseline median repetitions AT THE SAME LOAD.
@@ -226,7 +226,7 @@ export function assessAdaptivePerformance(
       const baselineMedianLoad = median(baselineMatchedReps.map((row) => row.loadKg));
       const recentMedianLoad = median(recentMatchedReps.map((row) => row.loadKg));
       const absoluteChange = baselineMedianLoad !== null && recentMedianLoad !== null ? recentMedianLoad - baselineMedianLoad : null;
-      const pctChange = baselineMedianLoad !== null && baselineMedianLoad > 0 && recentMedianLoad !== null ? (absoluteChange! / baselineMedianLoad) * 100 : null;
+      const pctChange = baselineMedianLoad !== null && baselineMedianLoad > 0 && absoluteChange !== null ? (absoluteChange / baselineMedianLoad) * 100 : null;
       sameRep = { matched: true, baselineMedian: baselineMedianLoad, recentMedian: recentMedianLoad, absoluteChange, pctChange, matchedPairCount: Math.min(baselineMatchedReps.length, recentMatchedReps.length) };
     }
 
@@ -235,7 +235,7 @@ export function assessAdaptivePerformance(
     const recentRir = recentRows.map((row) => row.rir).filter((value): value is number => value !== null);
     const effort = {
       baselineMedian: median(baselineRir), recentMedian: median(recentRir),
-      change: median(baselineRir) !== null && median(recentRir) !== null ? median(recentRir)! - median(baselineRir)! : null,
+      change: (() => { const b = median(baselineRir); const r = median(recentRir); return b !== null && r !== null ? r - b : null; })(),
       coverageNote: baselineRir.length === 0 && recentRir.length === 0 ? 'rir-unknown-not-assumed-equivalent' : baselineRir.length + recentRir.length < 3 ? 'sparse-rir-coverage' : 'rir-recorded'
     };
 

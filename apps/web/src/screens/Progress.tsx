@@ -62,7 +62,8 @@ export function ProgressScreen() {
       void kinds;
       const resolved = resolveStaleNotifications(store.notifications, supportedKeys, kind, nowIso);
       for (let index = 0; index < store.notifications.length; index++) {
-        if (store.notifications[index] !== resolved[index]) store.notifications[index] = resolved[index]!;
+        const resolvedRow = resolved[index];
+        if (resolvedRow && store.notifications[index] !== resolvedRow) store.notifications[index] = resolvedRow;
       }
     }
     if (store.notifications.length !== adaptiveStore.notifications.length || store.notifications.some((row, index) => row !== adaptiveStore.notifications[index])) {
