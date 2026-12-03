@@ -433,8 +433,9 @@ describe('catalog package activation quarantine and rollback',()=>{
   const replacement={...original,id:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',foodId:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',source:{...original.source,id:'ffffffff-ffff-4fff-8fff-ffffffffffff',externalId:'two'},name:'replacement synthetic'};
   await repo.activateCatalogPackage(JSON.stringify(replacement),'pkg-replacement');
   const rows=(await repo.listFoods()).filter((row)=>row.source.provider==='synthetic');
-  expect(rows.some((row)=>row.id===original.id)).toBe(true);
+  expect(rows.some((row)=>row.id===original.id)).toBe(false);
   expect(rows.some((row)=>row.id===replacement.id)).toBe(true);
+  expect(await repo.db.foodVersions.get(original.id)).toBeTruthy();
  });
  it('rejects overwriting an immutable version when micronutrient provenance content changes',async()=>{
   const repo=repository();
@@ -459,4 +460,34 @@ describe('catalog package activation quarantine and rollback',()=>{
   expect((await repo.listFoods()).some((row)=>row.id===original.id)).toBe(true);
   expect(await repo.db.foodVersions.get(updated.id)).toBeTruthy();
  });
+ it('preserves meal-template and recipe references as historical-only rows during catalog replacement',async()=>{
+  const repo=repository();await onboarded(repo);
+  const original={...cookedChicken100g,id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',foodId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',source:{...cookedChicken100g.source,id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',provider:'synthetic',externalId:'same-external'},sourceVersion:'v1',name:'referenced original'};
+  await repo.activateCatalogPackage(JSON.stringify(original),'pkg-reference-v1');
+  const entry=await repo.addFoodEntry({localDate:'2026-11-25',mealType:'lunch',foodVersionId:original.id,quantity:100,unit:'g'});
+  await repo.saveTemplateFromEntries('reference meal',[entry.id]);
+  const now=new Date().toISOString();
+  await repo.db.recipes.add({id:'abababab-abab-4bab-8bab-abababababab',name:'reference recipe',ingredients:[{id:'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',foodVersionId:original.id,labelSnapshot:original.name,quantityG:100,nutrientSnapshotPer100g:original.nutrients,sortOrder:0}],yieldG:100,servingCount:null,createdAt:now,updatedAt:now,deletedAt:null,version:1});
+  const updated={...original,id:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',sourceVersion:'v2',name:'referenced updated'};
+  await repo.activateCatalogPackage(JSON.stringify(updated),'pkg-reference-v2');
+  const visible=await repo.listFoods();
+  expect(visible.some((row)=>row.id===updated.id)).toBe(true);
+  expect(visible.some((row)=>row.id===original.id)).toBe(false);
+  expect(await repo.db.foodVersions.get(original.id)).toBeTruthy();
+ });
+ it('trusted catalog verification enforces exact hash row count releases license and catastrophic-loss gates before activation',async()=>{
+  const repo=repository();
+  const row={...cookedChicken100g,id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',foodId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',source:{...cookedChicken100g.source,id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',provider:'synthetic',license:'synthetic-fixture',externalId:'verified'},sourceVersion:'v1',nutrients:{...cookedChicken100g.nutrients,proteinG:null}};
+  const jsonl=`${JSON.stringify(row)}\n`;
+  const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(jsonl)))].map((byte)=>byte.toString(16).padStart(2,'0')).join('');
+  const verification={normalizedSha256:hash,rowCount:1,provider:'synthetic',license:'synthetic-fixture',sourceVersions:['v1'],minMacroKnown:{kcal:1},maxQuarantined:0};
+  await expect(repo.activateCatalogPackage(jsonl,'pkg-verified',verification)).resolves.toMatchObject({activated:1,quarantined:0});
+  const second=repository();
+  await expect(second.activateCatalogPackage(jsonl,'pkg-hash',{...verification,normalizedSha256:'0'.repeat(64)})).rejects.toThrow('content hash');
+  await expect(second.activateCatalogPackage(jsonl,'pkg-rows',{...verification,rowCount:2})).rejects.toThrow('row count');
+  await expect(second.activateCatalogPackage(jsonl,'pkg-license',{...verification,license:'CC0-1.0'})).rejects.toThrow('license');
+  await expect(second.activateCatalogPackage(jsonl,'pkg-release',{...verification,sourceVersions:['v2']})).rejects.toThrow('source releases');
+  await expect(second.activateCatalogPackage(jsonl,'pkg-macro',{...verification,minMacroKnown:{proteinG:1}})).rejects.toThrow('macro-availability');
+ });
+
 });

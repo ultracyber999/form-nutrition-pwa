@@ -10,7 +10,7 @@ import { Card, DateNavigator, EmptyState, MacroBar, PageHeader } from '../compon
 import { fmt, mealLabels, nullableNumber, nutrientText } from '../utils';
 import { authFetch, authConfig } from '../lib/auth-client';
 import { sanitizeImageForProvider } from '../imageSanitize';
-import { buildMealDraftFromNamedItems, getMealDraftCommitItems, parseConversationalMeal, parseFoodCorrectionIntent, rankFoods, updateMealDraftItem, type MealDraft } from '../nutritionConversation';
+import { buildMealDraftFromNamedItems, getMealDraftCommitItems, parseConversationalMeal, parseFoodCorrectionIntent, updateMealDraftItem, type MealDraft } from '../nutritionConversation';
 import { NutritionInsights, RecipeBuilder, RecipePortionPicker, RepeatMeal, unitLabel } from './NutritionIntelligence';
 
 type Mode = 'search' | 'chat' | 'manual' | 'templates' | 'recipes' | 'custom-food' | 'barcode' | 'label' | 'meal-image';

@@ -266,8 +266,8 @@ export class FormRepository {
     if (epoch !== this.catalogCacheEpoch) return this.listFoods();
     this.allFoodsCache=rows.filter((food)=>{
       const mapping=activeMaps.find((row)=>row.key===`catalog-active-version-${food.source.provider}`)?.value as Record<string,unknown>|undefined;
-      const activeId=mapping?.[food.foodId];
-      return typeof activeId!=='string'||activeId===food.id;
+      if(!mapping)return true;
+      return mapping[food.foodId]===food.id;
     });
     return this.allFoodsCache;
   }
@@ -287,7 +287,7 @@ export class FormRepository {
     return this.foodSearchIndex.discover(query, limit);
   }
 
-  async activateCatalogPackage(jsonl:string,packageId:string):Promise<{activated:number;quarantined:number;rollbackKey:string}> {
+  async activateCatalogPackage(jsonl:string,packageId:string,verification?:{normalizedSha256?:string;rowCount?:number;provider?:string;license?:string;sourceVersions?:string[];minMacroKnown?:Partial<Record<keyof NutrientProfile,number>>;maxQuarantined?:number}):Promise<{activated:number;quarantined:number;rollbackKey:string}> {
     if(!/^[\w.-]{1,80}$/.test(packageId))throw new RepositoryError('invalid-catalog-package','Catalog package id is invalid');
     if(jsonl.length>100_000_000)throw new RepositoryError('catalog-package-too-large','Catalog package exceeds the bounded import size');
     const rows=jsonl.split(/\n/).filter(Boolean).map((line,index)=>{
@@ -307,11 +307,32 @@ export class FormRepository {
     if(valid.length===0)throw new RepositoryError('empty-catalog-package','Catalog package contains no valid food rows');
     const provider=valid[0]?.source.provider;
     if(!provider||valid.some((row)=>row.source.provider!==provider))throw new RepositoryError('mixed-provider-package','Catalog package must contain one provider per activation');
+    if(verification){
+      if(verification.provider&&provider!==verification.provider)throw new RepositoryError('catalog-provider-mismatch','Catalog package provider does not match its trusted manifest');
+      if(verification.license&&valid.some((row)=>row.source.license!==verification.license))throw new RepositoryError('catalog-license-mismatch','Catalog package license does not match its trusted manifest');
+      if(verification.rowCount!==undefined&&valid.length!==verification.rowCount)throw new RepositoryError('catalog-row-count-mismatch','Catalog package row count does not match its trusted manifest');
+      if(verification.normalizedSha256){
+        const exactText=jsonl.endsWith('\n')?jsonl:`${jsonl}\n`;
+        if(await sha256Text(exactText)!==verification.normalizedSha256)throw new RepositoryError('catalog-content-hash-mismatch','Catalog package content hash does not match its trusted manifest');
+      }
+      if(verification.sourceVersions){
+        const actual=[...new Set(valid.map((row)=>row.sourceVersion??''))].sort();
+        const expected=[...verification.sourceVersions].sort();
+        if(actual.length!==expected.length||actual.some((value,index)=>value!==expected[index]))throw new RepositoryError('catalog-release-mismatch','Catalog package source releases do not match its trusted manifest');
+      }
+      if(verification.minMacroKnown){
+        for(const [key,minimum] of Object.entries(verification.minMacroKnown) as Array<[keyof NutrientProfile,number]>){
+          const actual=valid.filter((row)=>typeof row.nutrients[key]==='number').length;
+          if(actual<minimum)throw new RepositoryError('catalog-catastrophic-macro-loss','Catalog package fails the trusted macro-availability gate');
+        }
+      }
+    }
     if(!['synthetic','usda-fdc','builtin-generic'].includes(provider))throw new RepositoryError('provider-not-catalog-managed','User-created, vision-derived or immutable legacy provider rows cannot be replaced by catalog activation');
+    if(verification?.maxQuarantined!==undefined&&quarantine.length>verification.maxQuarantined)throw new RepositoryError('catalog-quarantine-threshold-exceeded','Catalog package exceeds the trusted quarantine threshold');
     const rollbackKey=`catalog-rollback-${provider}-v1`;
     const packageHash=await sha256Text(jsonl);
-    const semantic=(row:FoodVersion)=>stableStringify({name:row.name,brand:row.brand,aliases:row.aliases,preparationState:row.preparationState,basis:row.basis,nutrients:row.nutrients,servingGrams:row.servingGrams,micronutrients:row.micronutrients,gtin:row.gtin,qualityIssues:row.qualityIssues,householdServings:row.householdServings,sourcePublicationDate:row.sourcePublicationDate,sourceRelease:row.sourceRelease,category:row.category,localizedNames:row.localizedNames,energySelection:row.energySelection,source:row.source,sourceVersion:row.sourceVersion});
-    await inTransaction(this.db,[this.db.foodVersions,this.db.foodEntries,this.db.meta],async()=>{
+    const semantic=(row:FoodVersion)=>stableStringify({name:row.name,brand:row.brand,aliases:row.aliases,preparationState:row.preparationState,basis:row.basis,nutrients:row.nutrients,servingGrams:row.servingGrams,micronutrients:row.micronutrients,gtin:row.gtin,qualityIssues:row.qualityIssues,householdServings:row.householdServings,sourcePublicationDate:row.sourcePublicationDate,sourceRelease:row.sourceRelease,category:row.category,localizedNames:row.localizedNames,energySelection:row.energySelection,projection:row.projection,source:row.source,sourceVersion:row.sourceVersion});
+    await inTransaction(this.db,[this.db.foodVersions,this.db.foodEntries,this.db.mealTemplates,this.db.recipes,this.db.meta],async()=>{
       const existing = await this.db.foodVersions.where('source.provider').equals(provider).toArray();
       const existingParsed=existing.map((row)=>foodVersionSchema.parse(row));
       const existingById=new Map(existingParsed.map((row)=>[row.id,row]));
@@ -322,13 +343,16 @@ export class FormRepository {
       const activeKey=`catalog-active-version-${provider}`;
       const previousActive=((await this.db.meta.get(activeKey))?.value??{}) as Record<string,unknown>;
       await this.db.meta.put({key:rollbackKey,value:{packageId,packageHash,createdAt:this.now(),rows:existingParsed,activeVersions:previousActive}});
-      // WebKit can fail to open a nextunique cursor on an empty index.
-      const referenced = new Set(await this.db.foodEntries.orderBy('foodVersionId').keys());
+      // WebKit can fail to open a nextunique cursor on an empty index. Preserve every immutable
+      // version pinned by diary rows, meal templates or recipes; listFoods keeps those rows historical-only.
+      const referenced = new Set((await this.db.foodEntries.orderBy('foodVersionId').keys()).filter((id):id is string=>typeof id==='string'));
+      for(const template of await this.db.mealTemplates.toArray())for(const item of template.items)if(item.foodVersionId)referenced.add(item.foodVersionId);
+      for(const recipe of await this.db.recipes.toArray())for(const item of recipe.ingredients)if(item.foodVersionId)referenced.add(item.foodVersionId);
       const toRemove = existing.flatMap((row) => referenced.has(row.id) ? [] : [row.id]);
       const writeBatchSize = 512;
       for (let i = 0; i < toRemove.length; i += writeBatchSize) await this.db.foodVersions.bulkDelete(toRemove.slice(i, i + writeBatchSize));
       for (let i = 0; i < valid.length; i += writeBatchSize) await this.db.foodVersions.bulkPut(valid.slice(i, i + writeBatchSize));
-      const nextActive={...previousActive} as Record<string,string>;
+      const nextActive={} as Record<string,string>;
       for(const row of valid)nextActive[row.foodId]=row.id;
       await this.db.meta.put({key:activeKey,value:nextActive});
       const nullNutrientCount=valid.reduce((sum,row)=>sum+Object.values(row.nutrients).filter((value)=>value===null).length,0);
@@ -341,7 +365,7 @@ export class FormRepository {
 
   async rollbackCatalogPackage(provider:string):Promise<{restored:number}> {
     let restored=0;
-    await inTransaction(this.db,[this.db.foodVersions,this.db.foodEntries,this.db.meta],async()=>{
+    await inTransaction(this.db,[this.db.foodVersions,this.db.foodEntries,this.db.mealTemplates,this.db.recipes,this.db.meta],async()=>{
       const rollback=(await this.db.meta.get(`catalog-rollback-${provider}-v1`))?.value as {packageId?:unknown;createdAt?:unknown;rows?:unknown;activeVersions?:unknown}|undefined;
       if(!rollback||typeof rollback.packageId!=='string'||typeof rollback.createdAt!=='string'||!Array.isArray(rollback.rows)||(rollback.activeVersions!==undefined&&(typeof rollback.activeVersions!=='object'||rollback.activeVersions===null||Array.isArray(rollback.activeVersions))))throw new RepositoryError('catalog-rollback-snapshot-missing','A valid catalog rollback snapshot is required; provider rows were not deleted');
       const parsedRows:FoodVersion[]=[];
@@ -354,6 +378,8 @@ export class FormRepository {
       const current=(await this.db.foodVersions.toArray()).filter((row)=>row.source.provider===provider);
       const rollbackIds=new Set(parsedRows.map((row)=>row.id));
       const referencedNow=new Set((await this.db.foodEntries.toArray()).map((row)=>row.foodVersionId).filter((id):id is string=>typeof id==='string'));
+      for(const template of await this.db.mealTemplates.toArray())for(const item of template.items)if(item.foodVersionId)referencedNow.add(item.foodVersionId);
+      for(const recipe of await this.db.recipes.toArray())for(const item of recipe.ingredients)if(item.foodVersionId)referencedNow.add(item.foodVersionId);
       for(const row of current)if(!referencedNow.has(row.id)&&!rollbackIds.has(row.id))await this.db.foodVersions.delete(row.id);
       if(parsedRows.length)await this.db.foodVersions.bulkPut(parsedRows);
       await this.db.meta.put({key:`catalog-active-version-${provider}`,value:(rollback.activeVersions??{}) as Record<string,string>});

@@ -10,7 +10,7 @@ const allowedLicenses=new Set(['CC0-1.0','ODbL-1.0','public-domain','synthetic-f
 const runtimeProviders=new Set(['builtin-generic','user-label','user-estimate','open-food-facts','usda-fdc','minimax-vision','legacy-import','synthetic']);
 const nutrientBounds={kcal:10000,proteinG:1000,carbG:1200,fatG:1000,fiberG:300};
 function validGtin(value){
- if(typeof value!=='string'||!/^(\d{8}|\d{12}|\d{13}|\d{14})$/.test(value))return false;
+ if(typeof value!=='string'||!/^(\d{8}|\d{12}|\d{13}|\d{14})$/.test(value)||/^0+$/.test(value))return false;
  const digits=[...value].map(Number);const check=digits.pop();let sum=0;
  digits.reverse().forEach((digit,index)=>{sum+=digit*(index%2===0?3:1);});
  return (10-(sum%10))%10===check;
@@ -68,25 +68,29 @@ export function transform(text,options={}){
    if(manifest.sourceVersion!==undefined&&row.sourceVersion!==manifest.sourceVersion)errors.push('manifest_source_version_mismatch');
   }
   const hasExternal=row&&typeof row==='object'&&typeof row.externalId==='string'&&row.externalId.trim().length>0;
-  const sourceIdentity=hasExternal?`${row.provider}|${row.sourceVersion??'unversioned'}|${row.externalId}`:'';
+  const stableSourceIdentity=hasExternal?`${row.provider}|${row.externalId}`:'';
+  const sourceIdentity=hasExternal?`${stableSourceIdentity}|${row.sourceVersion??'unversioned'}`:'';
   if(!errors.length&&hasExternal){
    const sourceFingerprint=JSON.stringify({name:String(row.name??'').trim().toLocaleLowerCase('he-IL'),brand:row.brand??null});
    const previous=sourceSeen.get(sourceIdentity);
    if(previous&&previous!==sourceFingerprint)errors.push('conflicting_external_id');
    sourceSeen.set(sourceIdentity,sourceFingerprint);
   }
-  const identity=hasExternal?sourceIdentity:`${row.provider}|${row.sourceVersion??'unversioned'}|fallback|${String(row.name??'').trim().toLocaleLowerCase('he-IL')}|${row.brand??''}`;
+  const stableIdentity=hasExternal?stableSourceIdentity:`${row.provider}|fallback|${String(row.name??'').trim().toLocaleLowerCase('he-IL')}|${row.brand??''}`;
+  const identity=hasExternal?sourceIdentity:`${stableIdentity}|${row.sourceVersion??'unversioned'}`;
   if(!errors.length&&seen.has(identity))errors.push('duplicate_row');
   if(errors.some(error=>error.startsWith('manifest_')))throw new Error(`catalog manifest mismatch at row ${index+1}`);
   if(errors.length){rejected.push({row:index+1,errors});return;}
   seen.add(identity);
-  const digest=crypto.createHash('sha256').update(identity).digest('hex');
-  const semanticContent={identity,name:row.name.trim(),brand:row.brand??null,preparationState:row.preparationState??'unknown',basis:'per-100g',servingGrams:row.servingGrams??null,householdServings:row.householdServings??[],nutrients:row.nutrientsPer100g,micronutrients:row.micronutrients??{},qualityIssues:row.qualityIssues??[],gtin:row.gtin??null,provider:row.provider,license:row.license,attribution:row.attribution??null,externalId:row.externalId??null,sourceVersion:row.sourceVersion??null,sourcePublicationDate:row.sourcePublicationDate??null,sourceRelease:row.sourceRelease??null,category:row.category??null,localizedNames:row.localizedNames??{},energySelection:row.energySelection??null};
+  const digest=crypto.createHash('sha256').update(stableIdentity).digest('hex');
+  const versionDigest=crypto.createHash('sha256').update(identity).digest('hex');
+  const aliases=[...new Set([row.name.trim(),typeof row.nameHe==='string'?row.nameHe.trim().slice(0,160):null,...(Array.isArray(row.hebrewAliases)?row.hebrewAliases:[])].filter(value=>typeof value==='string'&&value.length>0&&value.length<=160))];
+  const semanticContent={identity,name:row.name.trim(),brand:row.brand??null,aliases,preparationState:row.preparationState??'unknown',basis:'per-100g',servingGrams:row.servingGrams??null,householdServings:row.householdServings??[],nutrients:row.nutrientsPer100g,micronutrients:row.micronutrients??{},qualityIssues:row.qualityIssues??[],gtin:row.gtin??null,provider:row.provider,license:row.license,attribution:row.attribution??null,externalId:row.externalId??null,sourceVersion:row.sourceVersion??null,sourcePublicationDate:row.sourcePublicationDate??null,sourceRelease:row.sourceRelease??null,category:row.category??null,localizedNames:row.localizedNames??{},energySelection:row.energySelection??null};
   const contentDigest=crypto.createHash('sha256').update(stable(semanticContent)).digest('hex');
   normalized.push({
-   id:uuidFromDigest(contentDigest,0),foodId:uuidFromDigest(digest,8),source:{id:uuidFromDigest(digest,16),provider:row.provider,license:row.license,attribution:typeof row.attribution==='string'?row.attribution:`${row.provider} imported catalog`,externalId:row.externalId??null},
+   id:uuidFromDigest(contentDigest,0),foodId:uuidFromDigest(digest,8),source:{id:uuidFromDigest(versionDigest,16),provider:row.provider,license:row.license,attribution:typeof row.attribution==='string'?row.attribution:`${row.provider} imported catalog`,externalId:row.externalId??null},
    name:row.name.trim(),brand:typeof row.brand==='string'?row.brand:null,
-   aliases:[...new Set([row.name.trim(),typeof row.nameHe==='string'?row.nameHe.trim().slice(0,160):null,...(Array.isArray(row.hebrewAliases)?row.hebrewAliases:[])].filter(value=>typeof value==='string'&&value.length>0&&value.length<=160))],
+   aliases,
    preparationState:row.preparationState??'unknown',basis:'per-100g',nutrients:row.nutrientsPer100g,micronutrients:row.micronutrients,gtin:row.gtin??null,qualityIssues:row.qualityIssues??[],householdServings:row.householdServings??[],sourcePublicationDate:row.sourcePublicationDate??null,sourceRelease:row.sourceRelease??null,category:row.category??null,localizedNames:row.localizedNames,energySelection:row.energySelection,servingGrams:row.servingGrams??null,
    version:1,createdAt:packageTimestamp,updatedAt:packageTimestamp,sourceVersion:row.sourceVersion??null
   });

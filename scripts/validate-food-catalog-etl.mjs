@@ -20,6 +20,15 @@ assert('multi-error invalid row counts as one rejected row',result.rejected.leng
 assert('unknown nutrients and runtime bounds reject rows',result.rejected.some(row=>row.errors.some(error=>error.startsWith('unknown_nutrient'))),result.rejected);
 assert('source versions and deterministic timestamps are preserved',result.normalized.every(row=>row.sourceVersion==='synthetic-v1'&&row.createdAt==='2026-01-01T00:00:00.000Z'),result.normalized.slice(0,1));
 assert('null nutrients remain null rather than zero',result.normalized[0]?.nutrients.proteinG===null,result.normalized[0]?.nutrients);
+
+const releaseOne=transform([JSON.stringify({name:'Stable food',provider:'synthetic',license:'synthetic-fixture',externalId:'stable',nutrientsPer100g:{kcal:100,proteinG:null,carbG:20,fatG:null,fiberG:0},sourceVersion:'v1',hebrewAliases:['מזון יציב']})].join('\n'),{timestamp:'2026-01-01T00:00:00.000Z'}).normalized[0];
+const releaseTwo=transform([JSON.stringify({name:'Stable food',provider:'synthetic',license:'synthetic-fixture',externalId:'stable',nutrientsPer100g:{kcal:100,proteinG:null,carbG:20,fatG:null,fiberG:0},sourceVersion:'v2',hebrewAliases:['מזון יציב']})].join('\n'),{timestamp:'2026-01-01T00:00:00.000Z'}).normalized[0];
+assert('food identity is stable across source releases',releaseOne.foodId===releaseTwo.foodId&&releaseOne.id!==releaseTwo.id,{one:releaseOne,two:releaseTwo});
+const aliasChanged=transform([JSON.stringify({name:'Stable food',provider:'synthetic',license:'synthetic-fixture',externalId:'stable',nutrientsPer100g:{kcal:100,proteinG:null,carbG:20,fatG:null,fiberG:0},sourceVersion:'v1',hebrewAliases:['שם אחר']})].join('\n'),{timestamp:'2026-01-01T00:00:00.000Z'}).normalized[0];
+assert('aliases participate in immutable version content identity',aliasChanged.id!==releaseOne.id,{aliasChanged:aliasChanged.id,original:releaseOne.id});
+const zeroGtin=transform([JSON.stringify({name:'bad gtin',provider:'synthetic',license:'synthetic-fixture',externalId:'zero',gtin:'0000000000000',nutrientsPer100g:{kcal:100,proteinG:null,carbG:20,fatG:null,fiberG:0},sourceVersion:'v1'})].join('\n'),{timestamp:'2026-01-01T00:00:00.000Z'});
+assert('all-zero GTIN is rejected',zeroGtin.normalized.length===0&&zeroGtin.rejected[0]?.errors.includes('invalid_gtin_checksum'),zeroGtin);
+
 fs.mkdirSync('.tmp/catalog-validation',{recursive:true});
 fs.writeFileSync('.tmp/catalog-validation/input.jsonl',lines);
 fs.writeFileSync('.tmp/catalog-validation/manifest.json',JSON.stringify({provider:'synthetic',license:'synthetic-fixture',sourceVersion:'synthetic-v1',rowCount:6,inputSha256:(await import('node:crypto')).createHash('sha256').update(lines).digest('hex')}));
@@ -31,4 +40,4 @@ fs.writeFileSync('.tmp/catalog-validation/bad-manifest.json',JSON.stringify({pro
 let tamperRejected=false;
 try{execFileSync(process.execPath,['scripts/food-catalog-etl.mjs','--input','.tmp/catalog-validation/input.jsonl','--output','.tmp/catalog-validation/tampered.jsonl','--report','.tmp/catalog-validation/tampered-report.json','--manifest','.tmp/catalog-validation/bad-manifest.json'],{stdio:'pipe'});}catch{tamperRejected=true;}
 assert('manifest source-version tampering fails closed',tamperRejected);
-console.log(JSON.stringify({total:8,passed:8,failed:0}));
+console.log(JSON.stringify({total:11,passed:11,failed:0}));

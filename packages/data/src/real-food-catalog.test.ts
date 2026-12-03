@@ -29,6 +29,15 @@ describe('real USDA Foundation catalog release gate',()=>{
   expect(hummus?.energySelection?.selectedFdcId).toBe(1008);
   expect(hummus?.micronutrients?.['fdc-1003']?.sourceNumber).toBe('203');
  });
+ it('compact runtime rows expose explicit projection identity linked to the full immutable version',()=>{
+  const compressed=fs.readFileSync(path.resolve(__dirname,'../../../apps/web/public/catalog/usda-fdc-core-2026-01.jsonl.gz'));
+  const compact=gunzipSync(compressed).toString('utf8').trim().split('\n').map(line=>JSON.parse(line) as (typeof foods)[number]);
+  const first=compact.find(food=>food.source.externalId==='321358'&&food.sourceVersion==='2026-10-29');
+  expect(first?.projection?.kind).toBe('compact-runtime');
+  expect(first?.projection?.fullVersionId).toMatch(/^[0-9a-f-]{36}$/);
+  expect(first?.id).not.toBe(first?.projection?.fullVersionId);
+  expect(first?.foodId).toBe(foods.find(food=>food.source.externalId==='321358')?.foodId);
+ });
  it('never treats FDC IDs as GTIN barcodes',()=>{
   const index=new FoodSearchIndex(foods);
   expect(index.lookupBarcode('321358')).toBeNull();

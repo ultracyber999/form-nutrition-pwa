@@ -1,8 +1,26 @@
 {
   "packageId": "usda-fdc-core-2026-01",
   "rowCount": 13649,
-  "normalizedSha256": "5d01ada625cd96724b0fc0a354de18916231f31a5a641cd9f2344d29a8942ffe",
-  "gzipSha256": "de0f8d4187c0bda7846b6e2389a220a20497a766bbbc031444df59503a739925",
+  "normalizedSha256": "e75076fb4fcf9ea6cbd83a5453423b686189b0dba957decfb075f4153b58b540",
+  "gzipSha256": "9a85c0dcca58812facacb7bbfde52304bc89044b1413da020d59de0e6cc07532",
+  "compressedBytes": 3282666,
+  "provider": "usda-fdc",
+  "license": "CC0-1.0",
+  "sourceVersions": [
+    "2026-10-29",
+    "2018-04",
+    "2024-10-31"
+  ],
+  "qualityGates": {
+    "minMacroKnown": {
+      "kcal": 13598,
+      "proteinG": 13631,
+      "carbG": 13588,
+      "fatG": 13617,
+      "fiberG": 12896
+    },
+    "maxQuarantined": 0
+  },
   "components": {
     "foundation": {
       "release": "2026-10-29",
@@ -18,5 +36,5 @@
     }
   },
   "compactMicronutrientPolicy": "retains macro details plus selected sodium/potassium/calcium/iron/vitamin-D/magnesium/zinc/saturated-fat/sugar/Atwater details; full provenance artifacts are separate",
-  "identityPolicy": "deterministic food identity includes provider, source release and external FDC ID; raw external IDs are preserved without treating them as GTINs"
+  "identityPolicy": "foodId is stable for provider plus external FDC ID across source releases; immutable compact row IDs are derived from complete projected semantic content and link to fullVersionId; raw external IDs are preserved without treating them as GTINs"
 }
