@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { weeklyPlannedAdherence, currentProgramVersion, resolveRecoveryContext, adaptiveSourceFingerprint, evidenceEpisodeKey, resolveStaleNotifications, applyNotificationAction, assessAdaptivePerformance, canonicalPerformanceIntelligence, evaluateNotification, generateDeloadProposal, transitionDeload, compareWeeks, completeDayIntakes, filterRange, goalProgress, preferredDailyMeasurements, sleepPerformanceCorrelation, todayInTimeZone, trailingAverage, unifiedAdaptiveDecision, type RangeKey } from '@form/domain';
+import { generateProgramDeloadAdjustment, weeklyPlannedAdherence, currentProgramVersion, resolveRecoveryContext, adaptiveSourceFingerprint, evidenceEpisodeKey, resolveStaleNotifications, applyNotificationAction, assessAdaptivePerformance, canonicalPerformanceIntelligence, evaluateNotification, generateDeloadProposal, transitionDeload, compareWeeks, completeDayIntakes, filterRange, goalProgress, preferredDailyMeasurements, sleepPerformanceCorrelation, todayInTimeZone, trailingAverage, unifiedAdaptiveDecision, type RangeKey } from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, MetricTile, PageHeader } from '../components/common';
@@ -160,6 +160,7 @@ export function ProgressScreen() {
         {!activeDeload && adaptiveDecision.deloadProposal.proposed && deloadDraft ? (
           <div className="notice" role="status">
             <p>זוהתה ירידה מתמשכת רחבה עם ראיות התאוששות. הצעת דילואד (טיוטה): {deloadDraft.exercises.length} תרגילים, הפחתת נפח ~40% עם שמירת עצימות למשך {deloadDraft.durationDays} ימים.</p>
+            {activeProgram ? <p className="card-muted">תוכנית פעילה: {activeProgram.name} — אישור ייצור שכבת דילואד זמנית על התוכנית. גרסת המקור {activeProgram.currentVersion} נשמרת ללא שינוי.</p> : <p className="card-muted">אין תוכנית פעילה — זו הצעה זמנית מבוססת היסטוריית אימונים בלבד, מסומנת במפורש כזמנית, ואינה מניחה תוכנית קיימת.</p>}
             {deloadDraft.exercises.length > 0 ? <ul className="compact-list">{deloadDraft.exercises.slice(0, 4).map((row) => <li key={row.groupKey}>{row.groupKey.split('|')[0]}: <bdi>{row.referenceLoadKg}→{row.proposedLoadKg} ק״ג</bdi> × {row.proposedSetsPerSession} סטים</li>)}</ul> : null}
             <div className="row-actions">
               <button type="button" className="primary-action" onClick={() => {
@@ -171,7 +172,14 @@ export function ProgressScreen() {
                   durationDays: deloadDraft.durationDays, state: 'confirmed', evidenceDates: deloadDraft.evidenceDates,
                   scheduledStartDate: today, originalProgramSnapshot: null,
                   lifecycleEvents: [transition.event], createdAt: now, updatedAt: now
-                }).then(() => forceRefresh((value) => value + 1));
+                }).then(async () => {
+                  if (activeProgram) {
+                    const endDate = new Date(new Date(today + 'T00:00:00Z').getTime() + (deloadDraft.durationDays - 1) * 86400000).toISOString().slice(0, 10);
+                    const adjustment = generateProgramDeloadAdjustment(activeProgram, { id: crypto.randomUUID(), startDate: today, endDate });
+                    if (adjustment && !('error' in adjustment)) await repo.saveTemporaryAdjustment(adjustment);
+                  }
+                  forceRefresh((value) => value + 1);
+                });
               }}>אשר דילואד</button>
               <button type="button" onClick={() => {
                 const now = new Date().toISOString();
