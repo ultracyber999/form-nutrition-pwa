@@ -1,5 +1,8 @@
 import {describe,expect,it} from 'vitest';
 import {cookedChicken100g} from '@form/test-data';
+import fs from 'node:fs';
+import {gunzipSync} from 'node:zlib';
+import type {FoodVersion} from '@form/contracts';
 import {parseConversationalMeal,parseFoodCorrectionIntent,rankFoods} from './nutritionConversation';
 
 describe('conversational nutrition parsing',()=>{
@@ -15,6 +18,16 @@ describe('conversational nutrition parsing',()=>{
   const food={...cookedChicken100g,aliases:['chicken breast']};
   expect(rankFoods('chiken breast',[food])[0]?.id).toBe(food.id);
   expect(parseConversationalMeal('180g chicken breast for dinner',[food]).items[0]).toMatchObject({quantityG:180});
+ });
+
+ it('PF-01 conversational drafts select plain foods or require confirmation on the real USDA package',()=>{
+  const foods=gunzipSync(fs.readFileSync('public/catalog/usda-fdc-core-2026-01.jsonl.gz')).toString('utf8').trim().split('\n').map(line=>JSON.parse(line) as FoodVersion);
+  const rice=parseConversationalMeal('אכלתי 150 גרם אורז מבושל',foods);
+  expect(rice.items[0]?.food?.name.toLowerCase()).toContain('rice');
+  expect(rice.items[0]?.food?.name.toLowerCase()).not.toContain('cream of rice');
+  const oil=parseConversationalMeal('אכלתי 10 גרם שמן זית',foods);
+  expect(oil.items[0]?.food?.name.toLowerCase()).toMatch(/^(oil, olive|olive oil)/);
+  expect(oil.items[0]?.food?.name.toLowerCase()).not.toContain('mayonnaise');
  });
 });
 

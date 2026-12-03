@@ -1,35 +1,18 @@
 import type { FoodEntry, FoodVersion } from '@form/contracts';
+import { scoreFoodForQuery } from '@form/data';
 
 export type MealDraftItem={food:FoodVersion|null;quantityG:number|null;sourceText:string;alternatives:FoodVersion[]};
 export type MealDraft={items:MealDraftItem[];mealType:FoodEntry['mealType'];unresolved:string[]};
 export const normalizeFoodText=(value:string)=>value.toLocaleLowerCase('he-IL').replace(/[׳'"’`.,()\-_\s]+/g,'');
-function levenshtein(a:string,b:string):number{
- if(Math.abs(a.length-b.length)>2)return 99;
- const rows:number[][]=[[...Array(b.length+1).keys()]];
- for(let i=1;i<=a.length;i+=1){
-  rows[i]=[i];
-  for(let j=1;j<=b.length;j+=1){
-   const current=rows[i]??[],previous=rows[i-1]??[];
-   current[j]=Math.min((previous[j]??0)+1,(current[j-1]??0)+1,(previous[j-1]??0)+(a[i-1]===b[j-1]?0:1));
-  }
- }
- return rows[a.length]?.[b.length]??99;
-}
 export function rankFoods(needleRaw:string,foods:FoodVersion[]):FoodVersion[]{
- const needle=normalizeFoodText(needleRaw);if(!needle)return [];
- return foods.map((food)=>{
-  const names=[food.name,food.brand??'',...food.aliases].filter(Boolean).map(normalizeFoodText);
-  let score=999;
-  for(const name of names){
-   if(name===needle)score=Math.min(score,0);else if(name.includes(needle)||needle.includes(name))score=Math.min(score,1);
-   for(const token of needle.match(/[a-zא-ת]+/g)??[])if(token.length>2&&name.includes(token))score=Math.min(score,2);
-   score=Math.min(score,10+levenshtein(needle,name));
-  }
-  if(food.preparationState==='cooked'&&/cooked|מבושל/.test(needleRaw))score-=0.2;
-  if(food.preparationState==='raw'&&/raw|נא|טרי/.test(needleRaw))score-=0.2;
-  if(food.brand&&/מותג|brand/.test(needleRaw))score-=0.2;
-  return {food,score};
- }).filter(row=>row.score<13).sort((a,b)=>a.score-b.score).slice(0,6).map(row=>row.food);
+ const scored=foods.flatMap(food=>{
+  const score=scoreFoodForQuery(food,needleRaw);
+  return score===null?[]:[{food,score}];
+ }).sort((a,b)=>a.score-b.score);
+ if(!scored.length)return [];
+ const best=scored[0]?.score??999;
+ if(best>15)return [];
+ return scored.filter(row=>row.score<=best+1.5).slice(0,6).map(row=>row.food);
 }
 function mealType(text:string):FoodEntry['mealType']{
  if(/breakfast|בוקר/.test(text))return 'breakfast';
@@ -54,6 +37,8 @@ export function parseConversationalMeal(text:string,foods:FoodVersion[]):MealDra
   const alternatives=rankFoods(parsed.name,foods);
   if(parsed.quantityG===null||parsed.quantityG<=0||parsed.quantityG>5000)unresolved.push(`${parsed.name}: כמות לא תקינה או חסרה`);
   if(!alternatives.length)unresolved.push(`${parsed.name}: לא נמצא מזון תואם בקטלוג המקומי`);
+  const scored=foods.flatMap(food=>{const score=scoreFoodForQuery(food,parsed.name);return score===null?[]:[score]}).sort((a,b)=>a-b);
+  if(scored.length>1&&(scored[1]??999)-(scored[0]??999)<0.25)unresolved.push(`${parsed.name}: זיהוי המזון לא חד־משמעי ודורש אישור`);
   return {food:alternatives[0]??null,quantityG:parsed.quantityG,sourceText:piece,alternatives};
  });
  return {items,mealType:mealType(cleaned),unresolved};

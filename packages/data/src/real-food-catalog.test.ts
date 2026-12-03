@@ -35,6 +35,24 @@ describe('real USDA Foundation catalog release gate',()=>{
   expect(index.search('321358')).toHaveLength(0);
   expect(index.barcodeCollisionCount()).toBe(0);
  });
+
+ it('PF-01/02 token-aware semantic retrieval handles preparation, plain food and compositional queries',()=>{
+  const index=new FoodSearchIndex(foods);
+  const cookedRice=index.search('אורז מבושל',10);
+  expect(cookedRice[0]?.name.toLowerCase()).toContain('rice');
+  expect(cookedRice[0]?.name.toLowerCase()).not.toContain('chicken');
+  expect(cookedRice[0]?.preparationState).not.toBe('raw');
+  const chicken=index.search('chicken breast cooked',10);
+  expect(chicken.length).toBeGreaterThan(0);
+  expect(chicken[0]?.name.toLowerCase()).toContain('chicken');
+  expect(chicken[0]?.name.toLowerCase()).toContain('breast');
+  expect(chicken[0]?.name.toLowerCase()).not.toMatch(/breaded|nuggets|tenders/);
+  const olive=index.search('שמן זית',10);
+  expect(olive[0]?.name.toLowerCase()).toMatch(/^oil, olive/);
+  const rice=index.search('אורז',10);
+  expect(rice[0]?.name.toLowerCase()).not.toContain('cream of rice');
+ });
+
  it('answers reviewed Hebrew golden queries against actual catalog rows',()=>{
   const index=new FoodSearchIndex(foods);
   const cases:Array<[string,string]>=[
