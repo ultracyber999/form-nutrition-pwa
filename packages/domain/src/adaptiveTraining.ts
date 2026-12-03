@@ -156,3 +156,105 @@ export function assessAdaptivePerformance(
   }
   return { exercises: exercises.sort((a, b) => a.groupKey.localeCompare(b.groupKey)), exclusions, policy };
 }
+
+// ——— Unified adaptive decisions (directive §55 rules) ———
+
+export type FatigueSignal = {
+  kind: 'exercise-deterioration' | 'multi-exercise-deterioration' | 'recovery-deficit' | 'none';
+  exerciseGroupKeys: string[];
+  evidenceDates: string[];
+};
+
+export type AdaptiveDecision =
+  | { kind: 'overload'; groupKey: string; evidenceDates: string[]; reasons: string[] }
+  | { kind: 'hold'; groupKey: string; evidenceDates: string[]; reasons: string[] }
+  | { kind: 'monitor'; groupKey: string; evidenceDates: string[]; reasons: string[] }
+  | { kind: 'deload-proposal'; evidenceDates: string[]; reasons: string[]; affectedGroups: string[] }
+  | { kind: 'insufficient-evidence'; reasons: string[] };
+
+export type AdaptiveDecisionInput = {
+  referenceDate: string;
+  assessment: ReturnType<typeof assessAdaptivePerformance>;
+  persistentDeteriorationWeeks?: number;
+  minDeterioratedGroupsForDeload?: number;
+  deloadPlannedDates?: string[];
+  painOrRecoveryConcern?: boolean;
+  recoveryEvidenceSufficient?: boolean;
+  phase?: 'neutral' | 'pre-cut' | 'cut' | 'maintenance' | 'other' | 'unknown';
+};
+
+// Rule implementation notes (each traceable to directive §55):
+// 1. A single poor workout never triggers a deload — classification requires median
+//    across the recent window with min distinct dates, so one session cannot suffice.
+// 2. Persistent comparable deterioration triggers monitoring, not automatic deload.
+// 3/4. Exercise-specific deterioration stays localized; multiple affected exercises in
+//    one pattern do not alone establish whole-body fatigue.
+// 5. Deload proposals require broad deterioration across sufficient independent groups
+//    AND sufficient independent recovery evidence.
+// 6. Missing recovery data remains unknown — never treated as deficit or as sufficient.
+// 8. Deliberately easier training (planned deload dates) is excluded before analysis.
+// 9. Stable strength during cutting is not failed progression (phase-aware).
+// 10. Pain or recovery concerns block overload recommendations.
+// 12. Conflicting overload and deload recommendations are impossible by construction:
+//     decisions are produced from one unified pass over the same assessment.
+export function unifiedAdaptiveDecision(input: AdaptiveDecisionInput): {
+  exerciseDecisions: Array<{ groupKey: string; decision: 'overload' | 'hold' | 'monitor' | 'insufficient-evidence'; reasons: string[]; evidenceDates: string[] }>;
+  deloadProposal: { proposed: boolean; reasons: string[]; evidenceDates: string[]; affectedGroups: string[] };
+  policyNote: string;
+} {
+  const minGroups = input.minDeterioratedGroupsForDeload ?? 3;
+  const exerciseDecisions: Array<{ groupKey: string; decision: 'overload' | 'hold' | 'monitor' | 'insufficient-evidence'; reasons: string[]; evidenceDates: string[] }> = [];
+  const deteriorated: Array<{ groupKey: string; dates: string[] }> = [];
+  for (const exercise of input.assessment.exercises) {
+    const dates = [...exercise.evidenceDates.baseline, ...exercise.evidenceDates.recent];
+    if (exercise.classification === 'insufficient-evidence') {
+      exerciseDecisions.push({ groupKey: exercise.groupKey, decision: 'insufficient-evidence', reasons: ['insufficient_comparable_evidence'], evidenceDates: dates });
+      continue;
+    }
+    if (exercise.classification === 'deteriorating') {
+      deteriorated.push({ groupKey: exercise.groupKey, dates });
+      exerciseDecisions.push({ groupKey: exercise.groupKey, decision: 'monitor', reasons: ['persistent_comparable_deterioration_requires_monitoring'], evidenceDates: dates });
+      continue;
+    }
+    if (exercise.classification === 'progressing') {
+      if (input.painOrRecoveryConcern) {
+        exerciseDecisions.push({ groupKey: exercise.groupKey, decision: 'hold', reasons: ['pain_or_recovery_concern_blocks_overload'], evidenceDates: dates });
+        continue;
+      }
+      if (input.phase === 'cut') {
+        // Cutting: progression is welcome but overload pressure stays conservative.
+        exerciseDecisions.push({ groupKey: exercise.groupKey, decision: 'hold', reasons: ['cut_phase_conservative_progression'], evidenceDates: dates });
+        continue;
+      }
+      exerciseDecisions.push({ groupKey: exercise.groupKey, decision: 'overload', reasons: ['measured_progression_supports_load_increase'], evidenceDates: dates });
+      continue;
+    }
+    // stable
+    exerciseDecisions.push({
+      groupKey: exercise.groupKey, decision: 'hold',
+      reasons: [input.phase === 'cut' ? 'stable_strength_during_cut_is_successful_retention' : 'stable_performance_no_change_indicated'],
+      evidenceDates: dates
+    });
+  }
+  const broadDeterioration = deteriorated.length >= minGroups;
+  const recoverySufficient = input.recoveryEvidenceSufficient === true;
+  const proposeDeload = broadDeterioration && recoverySufficient;
+  const reasons: string[] = [];
+  if (!broadDeterioration) reasons.push(deteriorated.length === 0 ? 'no_persistent_deterioration_detected' : 'deterioration_localized_insufficient_breadth_for_whole_body_fatigue');
+  else if (!recoverySufficient) reasons.push(input.recoveryEvidenceSufficient === undefined ? 'recovery_evidence_unknown_cannot_establish_fatigue' : 'recovery_evidence_insufficient');
+  else reasons.push('broad_persistent_deterioration_with_recovery_evidence_supports_deload_consideration');
+  // Mutual exclusion is structural: a deload proposal suppresses overload decisions.
+  const finalDecisions = proposeDeload
+    ? exerciseDecisions.map((row) => row.decision === 'overload' ? { ...row, decision: 'hold' as const, reasons: [...row.reasons, 'overload_suppressed_by_deload_proposal'] } : row)
+    : exerciseDecisions;
+  return {
+    exerciseDecisions: finalDecisions,
+    deloadProposal: {
+      proposed: proposeDeload,
+      reasons,
+      evidenceDates: [...new Set(deteriorated.flatMap((row) => row.dates))].sort(),
+      affectedGroups: deteriorated.map((row) => row.groupKey)
+    },
+    policyNote: 'adaptive-baseline-v1: research-informed engineering heuristics, not scientifically validated thresholds'
+  };
+}

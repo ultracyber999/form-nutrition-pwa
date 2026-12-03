@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CanonicalExercise, CanonicalSegment, CanonicalWorkoutSession } from '@form/contracts';
-import { assessAdaptivePerformance, defaultBaselinePolicy, eligibleExerciseObservations } from './adaptiveTraining';
+import { assessAdaptivePerformance, defaultBaselinePolicy, eligibleExerciseObservations, unifiedAdaptiveDecision } from './adaptiveTraining';
 import { stableUuid } from './canonicalTraining';
 
 const prov = { source: 'test' as const, sourceId: null, raw: null, confidence: 'explicit' as const };
@@ -119,9 +119,9 @@ describe('Milestone 1 adaptive baselines — independent numerical fixtures', ()
     expect(exclusions['future_dated_evidence']).toBe(1);
   });
 
-  it('excludes partial repetitions, approximate loads and incomplete sets', () => {
+  it('excludes inexact repetitions, approximate loads and incomplete sets', () => {
     const partial = session('2026-02-20', [{ load: 100, reps: 8 }]);
-    partial.exercises[0]!.sets[0]!.segments[0]!.repStatus = 'partial';
+    partial.exercises[0]!.sets[0]!.segments[0]!.repStatus = 'approximate';
     const { observations, exclusions } = eligibleExerciseObservations([partial], REFERENCE);
     expect(observations).toHaveLength(0);
     expect(exclusions['inexact_repetitions']).toBe(1);
@@ -153,5 +153,94 @@ describe('Milestone 1 adaptive baselines — independent numerical fixtures', ()
     const result = assessAdaptivePerformance([], { referenceDate: REFERENCE });
     expect(result.policy.version).toBe('adaptive-baseline-v1');
     expect(result.policy).toEqual(defaultBaselinePolicy);
+  });
+});
+
+describe('Milestone 1 unified adaptive decisions — directive §55 regressions', () => {
+  const deterioratingHistory = [
+    session('2026-01-05', [{ load: 100, reps: 8 }]),
+    session('2026-01-19', [{ load: 100, reps: 8 }]),
+    session('2026-02-02', [{ load: 100, reps: 8 }]),
+    session('2026-02-18', [{ load: 100, reps: 6 }]),
+    session('2026-02-25', [{ load: 100, reps: 6 }])
+  ];
+
+  it('single poor workout never triggers deload — median window requires distinct dates', () => {
+    const sessions = [
+      session('2026-01-05', [{ load: 100, reps: 8 }]),
+      session('2026-01-19', [{ load: 100, reps: 8 }]),
+      session('2026-02-02', [{ load: 100, reps: 8 }]),
+      session('2026-02-18', [{ load: 100, reps: 8 }]),
+      session('2026-02-25', [{ load: 100, reps: 2 }])  // one terrible day; median of [8,2] reps window = 120.0? median of e1rm values
+    ];
+    const assessment = assessAdaptivePerformance(sessions, { referenceDate: REFERENCE });
+    const decision = unifiedAdaptiveDecision({ referenceDate: REFERENCE, assessment });
+    expect(decision.deloadProposal.proposed).toBe(false);
+  });
+
+  it('localized deterioration in one exercise does not propose deload', () => {
+    const assessment = assessAdaptivePerformance(deterioratingHistory, { referenceDate: REFERENCE });
+    const decision = unifiedAdaptiveDecision({ referenceDate: REFERENCE, assessment, recoveryEvidenceSufficient: true });
+    expect(decision.deloadProposal.proposed).toBe(false);
+    expect(decision.deloadProposal.reasons).toContain('deterioration_localized_insufficient_breadth_for_whole_body_fatigue');
+    expect(decision.exerciseDecisions[0]?.decision).toBe('monitor');
+  });
+
+  it('missing recovery evidence remains unknown — never establishes fatigue', () => {
+    const assessment = assessAdaptivePerformance(deterioratingHistory, { referenceDate: REFERENCE });
+    // even with fabricated breadth, unknown recovery blocks
+    // breadth requirement met artificially so the recovery gate is the deciding factor
+    const decision = unifiedAdaptiveDecision({ referenceDate: REFERENCE, assessment, minDeterioratedGroupsForDeload: 1 });
+    expect(decision.deloadProposal.proposed).toBe(false);
+    expect(decision.deloadProposal.reasons.some((r) => r.includes('recovery'))).toBe(true);
+  });
+
+  it('pain or recovery concern blocks overload even with measured progression', () => {
+    const progressing = [
+      session('2026-01-05', [{ load: 100, reps: 6 }]),
+      session('2026-01-19', [{ load: 100, reps: 6 }]),
+      session('2026-02-02', [{ load: 100, reps: 6 }]),
+      session('2026-02-18', [{ load: 100, reps: 10 }]),
+      session('2026-02-25', [{ load: 100, reps: 10 }])
+    ];
+    const assessment = assessAdaptivePerformance(progressing, { referenceDate: REFERENCE });
+    const decision = unifiedAdaptiveDecision({ referenceDate: REFERENCE, assessment, painOrRecoveryConcern: true });
+    expect(decision.exerciseDecisions[0]?.decision).toBe('hold');
+    expect(decision.exerciseDecisions[0]?.reasons).toContain('pain_or_recovery_concern_blocks_overload');
+  });
+
+  it('stable strength during cutting is retention success, not failed progression', () => {
+    const stable = [
+      session('2026-01-05', [{ load: 100, reps: 8 }]),
+      session('2026-01-19', [{ load: 100, reps: 8 }]),
+      session('2026-02-02', [{ load: 100, reps: 8 }]),
+      session('2026-02-18', [{ load: 100, reps: 8 }]),
+      session('2026-02-25', [{ load: 100, reps: 8 }])
+    ];
+    const assessment = assessAdaptivePerformance(stable, { referenceDate: REFERENCE });
+    const decision = unifiedAdaptiveDecision({ referenceDate: REFERENCE, assessment, phase: 'cut' });
+    expect(decision.exerciseDecisions[0]?.decision).toBe('hold');
+    expect(decision.exerciseDecisions[0]?.reasons).toContain('stable_strength_during_cut_is_successful_retention');
+  });
+
+  it('conflicting overload and deload recommendations are structurally impossible', () => {
+    // Construct broad deterioration across 3+ groups by giving the exercise distinct semantics keys.
+    const make = (date: string, reps: number, loadBasis: 'external_load' | 'machine_stack') => {
+      const s = session(date, [{ load: 100, reps }]);
+      s.exercises[0]!.sets[0]!.segments[0]!.loadBasis = loadBasis;
+      return s;
+    };
+    const sessions: CanonicalWorkoutSession[] = [];
+    for (const [d1, d2] of [['2026-01-05', '2026-01-06'], ['2026-01-19', '2026-01-20'], ['2026-02-02', '2026-02-03'], ['2026-02-18', '2026-02-19'], ['2026-02-25', '2026-02-26']] as const) {
+      sessions.push(make(d1, d1.includes('02-1') || d1.includes('02-2') ? 6 : 8, 'external_load'));
+      sessions.push(make(d2, d2.includes('02-1') || d2.includes('02-2') ? 6 : 8, 'machine_stack'));
+    }
+    const assessment = assessAdaptivePerformance(sessions, { referenceDate: REFERENCE });
+    const decision = unifiedAdaptiveDecision({ referenceDate: REFERENCE, assessment, recoveryEvidenceSufficient: true, minDeterioratedGroupsForDeload: 2 });
+    if (decision.deloadProposal.proposed) {
+      expect(decision.exerciseDecisions.every((row) => row.decision !== 'overload')).toBe(true);
+    }
+    // Either way: no exercise may simultaneously carry overload while a deload is proposed.
+    expect(!(decision.deloadProposal.proposed && decision.exerciseDecisions.some((row) => row.decision === 'overload'))).toBe(true);
   });
 });
