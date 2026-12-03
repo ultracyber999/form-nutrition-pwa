@@ -81,3 +81,41 @@ export function applyNotificationAction(
   if (action === 'resolve') return { ...notification, state: 'resolved', resolvedAt: now };
   return { ...notification, state: 'snoozed', snoozedUntil: new Date(Date.parse(now) + snoozeHours * 3_600_000).toISOString() };
 }
+
+// ——— AT-09/10: evidence-based notification identity ———
+// The dedupe discriminator must be derived from the supporting EVIDENCE, never from
+// today's date: unchanged evidence keeps one stable identity across days; new evidence
+// creates a new episode identity; evidence that no longer qualifies resolves the alert.
+
+export function evidenceEpisodeKey(evidenceDates: string[], affectedGroups?: string[]): string {
+  const basis = [...evidenceDates].sort().join(',') + '|' + [...(affectedGroups ?? [])].sort().join(',');
+  let hash = 0xcbf29ce484222325n;
+  for (let index = 0; index < basis.length; index++) {
+    hash ^= BigInt(basis.charCodeAt(index));
+    hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn;
+  }
+  return hash.toString(16).slice(0, 12);
+}
+
+export type NotificationEpisodeEvaluation = {
+  dedupeKeyValue: string;
+  shouldBeActive: boolean;
+};
+
+// Evaluate whether existing active/snoozed notifications of a kind are still supported
+// by current evidence. Notifications whose episode no longer qualifies are resolved —
+// corrected or improved performance resolves stale alerts (QA regression 15).
+export function resolveStaleNotifications(
+  existing: AdaptiveNotification[],
+  supportedEpisodeKeys: Set<string>,
+  kind: AdaptiveNotificationKind,
+  now: string
+): AdaptiveNotification[] {
+  return existing.map((row) => {
+    if (row.kind !== kind) return row;
+    if (row.state !== 'active' && row.state !== 'snoozed') return row;
+    const episode = row.dedupeKey.split(':').slice(1).join(':');
+    if (supportedEpisodeKeys.has(episode)) return row;
+    return { ...row, state: 'resolved' as const, resolvedAt: now };
+  });
+}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { resolveRecoveryContext, adaptiveSourceFingerprint, applyNotificationAction, assessAdaptivePerformance, canonicalPerformanceIntelligence, evaluateNotification, generateDeloadProposal, transitionDeload, compareWeeks, completeDayIntakes, filterRange, goalProgress, preferredDailyMeasurements, sleepPerformanceCorrelation, todayInTimeZone, trailingAverage, unifiedAdaptiveDecision, type RangeKey } from '@form/domain';
+import { resolveRecoveryContext, adaptiveSourceFingerprint, evidenceEpisodeKey, resolveStaleNotifications, applyNotificationAction, assessAdaptivePerformance, canonicalPerformanceIntelligence, evaluateNotification, generateDeloadProposal, transitionDeload, compareWeeks, completeDayIntakes, filterRange, goalProgress, preferredDailyMeasurements, sleepPerformanceCorrelation, todayInTimeZone, trailingAverage, unifiedAdaptiveDecision, type RangeKey } from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, MetricTile, PageHeader } from '../components/common';
@@ -35,9 +35,14 @@ export function ProgressScreen() {
     const decision = unifiedAdaptiveDecision({ referenceDate, assessment, recoveryEvidenceSufficient: recoveryContext.evidenceSufficient === true, recoveryImpaired: recoveryContext.impairedRecovery, painOrRecoveryConcern: recoveryContext.explicitConcern || undefined });
     const fingerprint = adaptiveSourceFingerprint(canonicalWorkouts);
     const evaluations: Array<[Parameters<typeof evaluateNotification>[0], string, string[]]> = [];
-    if (decision.deloadProposal.proposed) evaluations.push(['deload-proposed', referenceDate, decision.deloadProposal.evidenceDates]);
-    const deterioratingCount = assessment.exercises.filter((row) => row.classification === 'deteriorating').length;
-    if (deterioratingCount > 0) evaluations.push(['fatigue-detected', referenceDate, assessment.exercises.filter((row) => row.classification === 'deteriorating').flatMap((row) => row.evidenceDates.recent)]);
+    // AT-09/10: episode identity derives from the supporting evidence, never today's date —
+    // unchanged evidence keeps one stable notification across days.
+    if (decision.deloadProposal.proposed) evaluations.push(['deload-proposed', evidenceEpisodeKey(decision.deloadProposal.evidenceDates, decision.deloadProposal.affectedGroups), decision.deloadProposal.evidenceDates]);
+    const deterioratingRows = assessment.exercises.filter((row) => row.classification === 'deteriorating');
+    if (deterioratingRows.length > 0) {
+      const fatigueDates = deterioratingRows.flatMap((row) => row.evidenceDates.recent);
+      evaluations.push(['fatigue-detected', evidenceEpisodeKey(fatigueDates, deterioratingRows.map((row) => row.groupKey)), fatigueDates]);
+    }
     const store = { ...adaptiveStore, notifications: [...adaptiveStore.notifications] };
     for (const [kind, dedupeValue, evidenceDates] of evaluations) {
       const outcome = evaluateNotification(kind, dedupeValue, fingerprint, evidenceDates, store.notifications, nowIso);
@@ -48,6 +53,16 @@ export function ProgressScreen() {
           if (index >= 0) { const existingRow = store.notifications[index]; if (existingRow) store.notifications[index] = { ...existingRow, state: 'superseded', supersededBy: record.id }; }
         }
         store.notifications.push(record);
+      }
+    }
+    // Automatic resolution: alerts whose evidence episode no longer qualifies are resolved.
+    const supportedKeys = new Set(evaluations.map(([, key]) => key));
+    const kinds = new Set(evaluations.map(([kind]) => kind));
+    for (const kind of ['deload-proposed', 'fatigue-detected'] as const) {
+      void kinds;
+      const resolved = resolveStaleNotifications(store.notifications, supportedKeys, kind, nowIso);
+      for (let index = 0; index < store.notifications.length; index++) {
+        if (store.notifications[index] !== resolved[index]) store.notifications[index] = resolved[index]!;
       }
     }
     if (store.notifications.length !== adaptiveStore.notifications.length || store.notifications.some((row, index) => row !== adaptiveStore.notifications[index])) {
