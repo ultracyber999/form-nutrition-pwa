@@ -1,4 +1,4 @@
-import { FoodSearchIndex } from './food-search';
+import { getFoodDiscoveryService, type FoodDiscoveryResult, type FoodSearchIndex } from './food-search';
 import type {
   CoachReview,
   DailyCheckin,
@@ -249,8 +249,14 @@ export class FormRepository {
     const needle = normalize(query.trim());
     const foods = await this.listFoods();
     if (!needle) return foods.slice(0, 30);
-    this.foodSearchIndex??=new FoodSearchIndex(foods);
+    this.foodSearchIndex??=getFoodDiscoveryService(foods);
     return this.foodSearchIndex.search(query,30);
+  }
+
+  async discoverFoods(query: string, limit = 30): Promise<FoodDiscoveryResult> {
+    const foods = await this.listFoods();
+    this.foodSearchIndex ??= getFoodDiscoveryService(foods);
+    return this.foodSearchIndex.discover(query, limit);
   }
 
   async activateCatalogPackage(jsonl:string,packageId:string):Promise<{activated:number;quarantined:number;rollbackKey:string}> {
