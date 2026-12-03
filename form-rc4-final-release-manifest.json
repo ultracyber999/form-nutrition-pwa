@@ -1,29 +1,29 @@
 {
   "release": "rc4-final",
-  "commit": "3e1d2a0e70cd2155e5fccd119bf9060a4da5c943",
-  "buildFingerprint": "form-shell-build-aba307429a40",
+  "commit": "a328de0266c0778f8b6c1adf4e1e0db9ac9692cb",
+  "buildFingerprint": "form-shell-build-6fc5ca269d59",
   "createdFrom": "clean working tree, verified production build, raw CI log present",
   "artifacts": {
     "static": {
       "file": "form-rc4-final-static.tar.gz",
-      "sha256": "4dadb716aede4f0748f27278aa50616a9cf6252aaefb6d160d31ebb1bfc15f0f",
-      "bytes": 3817424,
+      "sha256": "7918df78be301369988314fe6151f867f3463c31ab8dbd9503e89110a94b7222",
+      "bytes": 3820040,
       "fileCount": 37
     },
     "sourcemaps": {
       "file": "form-rc4-final-sourcemaps.tar.gz",
-      "sha256": "ae17926b13e6f79fc13ddbd20eaf26cda5bf8e818ee46e8caa435a56bcd6c8d7",
-      "bytes": 1218228,
+      "sha256": "921b161a8286fc5b4f5b8834a90bae3880ff3b6b68505f50480516a76b37fec4",
+      "bytes": 1233081,
       "mapCount": 24,
       "distribution": "private — never ship in the static artifact"
     },
     "gitBundle": {
       "file": "form-rc4-final-source.bundle",
-      "sha256": "ec5bb63d5aa24c2efebdaad8574a4af7279a19d912b4737efc85b27a3287aec2",
-      "bytes": 209356577
+      "sha256": "635359fd8c7a59087abab6715cecabf326d7dc7f691e8b7c9235cc463e5093ab",
+      "bytes": 209467501
     }
   },
-  "staticInventorySha256": "da9630e809d13faf3309951a0f5e1f29095c388a8a2dcd2b19e7d64d4550a6a7",
+  "staticInventorySha256": "d5974a07057571e9b336b134f481b78d3d15540731eef2256c5aa447bb9edc64",
   "hygiene": {
     "sourceMapsInStatic": 0,
     "testUtilsInStatic": 0,

@@ -581,6 +581,116 @@ export const workoutTemplateSchema = z.object({
 export type WorkoutTemplateExercise = z.infer<typeof workoutTemplateExerciseSchema>;
 export type WorkoutTemplate = z.infer<typeof workoutTemplateSchema>;
 
+// ——— Training Program Management (approved architectural extension) ———
+// Backward-compatible: extends the existing template architecture, never replaces
+// canonical workout history. Unknown prescription values remain null, never fabricated.
+
+export const exercisePrescriptionSchema = z.object({
+  id: uuidSchema,
+  // Canonical identity mirrors template exercise conventions.
+  displayNameHe: z.string().trim().min(1).max(200),
+  displayNameEn: z.string().trim().max(200).nullable().default(null),
+  equipment: z.string().trim().max(200).default(''),
+  variant: z.string().trim().max(200).nullable().default(null),
+  loadBasis: canonicalLoadBasisSchema.default('unknown'),
+  loadUnit: z.enum(['kg','lb','bodyweight']).default('kg'),
+  ordinal: z.number().int().positive().max(100),
+  // Prescription targets — null means unknown, never assumed.
+  targetSets: z.number().int().min(1).max(20),
+  repRangeMin: z.number().int().min(1).max(100).nullable().default(null),
+  repRangeMax: z.number().int().min(1).max(100).nullable().default(null),
+  prescribedLoadValue: z.number().min(0).max(5000).nullable().default(null),
+  targetRir: z.number().int().min(0).max(10).nullable().default(null),
+  restSeconds: z.number().int().min(0).max(3600).nullable().default(null),
+  equipmentIncrementKg: z.number().positive().max(100).nullable().default(null),
+  progressionStrategy: z.enum(['double-progression','load-first','rep-first','manual','none']).default('double-progression'),
+  techniqueNotes: z.string().max(1000).nullable().default(null)
+}).strict();
+export type ExercisePrescription = z.infer<typeof exercisePrescriptionSchema>;
+
+export const trainingDaySchema = z.object({
+  id: uuidSchema,
+  label: z.string().trim().min(1).max(160),
+  // Optional weekday preference 0-6 (0=Sunday Israeli convention); null = flexible rotation, never forced.
+  preferredWeekday: z.number().int().min(0).max(6).nullable().default(null),
+  templateId: uuidSchema.nullable().default(null),
+  prescriptions: z.array(exercisePrescriptionSchema).max(40).default([]),
+  ordinal: z.number().int().positive().max(100)
+}).strict();
+export type TrainingDay = z.infer<typeof trainingDaySchema>;
+
+export const trainingProgramVersionSchema = z.object({
+  // Immutable version snapshot: edits create new versions, history never rewritten.
+  version: z.number().int().positive(),
+  trainingDays: z.array(trainingDaySchema).min(1).max(21),
+  createdAt: isoDateTimeSchema,
+  changeNote: z.string().max(500).nullable().default(null)
+}).strict();
+export type TrainingProgramVersion = z.infer<typeof trainingProgramVersionSchema>;
+
+export const trainingProgramSchema = z.object({
+  id: uuidSchema,
+  name: z.string().trim().min(1).max(160),
+  state: z.enum(['draft','active','archived']),
+  phase: z.enum(['neutral','pre-cut','cut','maintenance','other','unknown']).default('neutral'),
+  ownerGoalNote: z.string().max(500).nullable().default(null),
+  currentVersion: z.number().int().positive(),
+  versions: z.array(trainingProgramVersionSchema).min(1).max(200),
+  effectiveFromDate: isoDateSchema.nullable().default(null),
+  createdAt: isoDateTimeSchema,
+  updatedAt: isoDateTimeSchema,
+  deletedAt: isoDateTimeSchema.nullable().default(null)
+}).strict();
+export type TrainingProgram = z.infer<typeof trainingProgramSchema>;
+
+// Assignment links a completed/started workout to the exact program version and
+// training day in effect — historical associations are never invented retroactively.
+export const programAssignmentSchema = z.object({
+  id: uuidSchema,
+  programId: uuidSchema,
+  programVersion: z.number().int().positive(),
+  trainingDayId: uuidSchema.nullable().default(null),
+  canonicalSessionId: uuidSchema.nullable().default(null),
+  localDate: isoDateSchema,
+  executionState: z.enum(['planned','started','completed','skipped','substituted','unplanned']),
+  createdAt: isoDateTimeSchema,
+  updatedAt: isoDateTimeSchema
+}).strict();
+export type ProgramAssignment = z.infer<typeof programAssignmentSchema>;
+
+// Temporary adjustment overlay (deload etc.): never overwrites the source program.
+export const temporaryTrainingAdjustmentSchema = z.object({
+  id: uuidSchema,
+  programId: uuidSchema,
+  sourceProgramVersion: z.number().int().positive(),
+  kind: z.enum(['deload','custom']),
+  startDate: isoDateSchema,
+  endDate: isoDateSchema,
+  // Per-prescription adjustments keyed by source prescription id.
+  adjustments: z.array(z.object({
+    prescriptionId: uuidSchema,
+    targetSets: z.number().int().min(1).max(20).nullable().default(null),
+    prescribedLoadValue: z.number().min(0).max(5000).nullable().default(null),
+    targetRir: z.number().int().min(0).max(10).nullable().default(null),
+    repRangeMin: z.number().int().min(1).max(100).nullable().default(null),
+    repRangeMax: z.number().int().min(1).max(100).nullable().default(null)
+  }).strict()).max(200),
+  state: z.enum(['scheduled','active','cancelled','completed']),
+  createdAt: isoDateTimeSchema,
+  updatedAt: isoDateTimeSchema
+}).strict();
+export type TemporaryTrainingAdjustment = z.infer<typeof temporaryTrainingAdjustmentSchema>;
+
+export const trainingProgramStoreSchema = z.object({
+  format: z.literal('nivne-training-programs'),
+  schemaVersion: z.literal(1),
+  programs: z.array(trainingProgramSchema).max(100),
+  assignments: z.array(programAssignmentSchema).max(5000),
+  adjustments: z.array(temporaryTrainingAdjustmentSchema).max(200),
+  activeProgramId: uuidSchema.nullable().default(null)
+});
+export type TrainingProgramStore = z.infer<typeof trainingProgramStoreSchema>;
+
 export const canonicalWorkoutStoreSchema = z.object({
   format: z.literal('nivne-canonical-workouts'),
   schemaVersion: z.literal(1),
@@ -755,6 +865,7 @@ export const exportBundleSchema = z.object({
   canonicalWorkouts: canonicalWorkoutStoreSchema.optional(),
   liveState: liveStateSchema.nullable().optional(),
   catalogPackages: z.array(catalogPackageReferenceSchema).optional(),
-  adaptiveStore: adaptiveStoreSchema.optional()
+  adaptiveStore: adaptiveStoreSchema.optional(),
+  trainingProgramStore: trainingProgramStoreSchema.optional()
 });
 export type ExportBundle = z.infer<typeof exportBundleSchema>;

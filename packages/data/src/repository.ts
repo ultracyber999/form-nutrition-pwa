@@ -24,7 +24,7 @@ import type {
   WorkoutTemplate,
   WorkoutTemplateExercise
 } from '@form/contracts';
-import { adaptiveStoreSchema, type AdaptiveStore, type DeloadPlan, type AdaptiveNotificationRecord, historyArchiveSchema, localIdentitySchema, workoutsSchema, workoutSessionSchema, workoutTemplateSchema, exportBundleSchema, foodEntrySchema, measurementSchema, dailyCheckinSchema, diaryDaySchema, nutritionPlanSchema, profileSchema, goalSchema, foodVersionSchema, mealTemplateSchema, recipeSchema, coachReviewSchema, canonicalWorkoutStoreSchema, canonicalWorkoutSessionSchema, liveStateSchema } from '@form/contracts';
+import { adaptiveStoreSchema, trainingProgramStoreSchema, type TrainingProgramStore, type TrainingProgram, type ProgramAssignment, type TemporaryTrainingAdjustment, type AdaptiveStore, type DeloadPlan, type AdaptiveNotificationRecord, historyArchiveSchema, localIdentitySchema, workoutsSchema, workoutSessionSchema, workoutTemplateSchema, exportBundleSchema, foodEntrySchema, measurementSchema, dailyCheckinSchema, diaryDaySchema, nutritionPlanSchema, profileSchema, goalSchema, foodVersionSchema, mealTemplateSchema, recipeSchema, coachReviewSchema, canonicalWorkoutStoreSchema, canonicalWorkoutSessionSchema, liveStateSchema } from '@form/contracts';
 import { calculateConsumed, compareDates, deriveCarbTargetG, todayInTimeZone, validatePlanTargets, canonicalFromLegacyWorkout, canonicalFromArchiveSession, legacyFromCanonicalWorkout, repairCanonicalWorkoutInvariants, repairCanonicalBarMassInvariantDeep } from '@form/domain';
 import { canCorrectEntryPortion, dateRange, foodMicronutrientsPerBasis, foodPortionMicronutrients, latestRecipeVersions, nutritionInsights, recipePortionSnapshot } from '@form/domain';
 import { builtinFoods } from '@form/test-data';
@@ -1244,6 +1244,48 @@ export class FormRepository {
     });
   }
 
+  async getTrainingProgramStore(): Promise<TrainingProgramStore> {
+    const row = await this.db.meta.get('nivne-training-programs-v1');
+    return trainingProgramStoreSchema.parse(row?.value ?? { format: 'nivne-training-programs', schemaVersion: 1, programs: [], assignments: [], adjustments: [], activeProgramId: null });
+  }
+
+  async saveTrainingProgramStore(store: TrainingProgramStore): Promise<void> {
+    const validated = trainingProgramStoreSchema.parse(store);
+    await this.db.meta.put({ key: 'nivne-training-programs-v1', value: validated });
+  }
+
+  async saveTrainingProgram(program: TrainingProgram): Promise<void> {
+    await inTransaction(this.db, [this.db.meta], async () => {
+      const store = await this.getTrainingProgramStore();
+      const index = store.programs.findIndex((row) => row.id === program.id);
+      const programs = [...store.programs];
+      if (index >= 0) programs[index] = program; else programs.push(program);
+      // exactly one active program: activating supersedes; deactivating the active one clears it.
+      const activeProgramId = program.state === 'active' ? program.id : store.activeProgramId === program.id ? null : store.activeProgramId;
+      await this.saveTrainingProgramStore({ ...store, programs, activeProgramId });
+    });
+  }
+
+  async saveProgramAssignment(assignment: ProgramAssignment): Promise<void> {
+    await inTransaction(this.db, [this.db.meta], async () => {
+      const store = await this.getTrainingProgramStore();
+      const index = store.assignments.findIndex((row) => row.id === assignment.id);
+      const assignments = [...store.assignments];
+      if (index >= 0) assignments[index] = assignment; else assignments.push(assignment);
+      await this.saveTrainingProgramStore({ ...store, assignments });
+    });
+  }
+
+  async saveTemporaryAdjustment(adjustment: TemporaryTrainingAdjustment): Promise<void> {
+    await inTransaction(this.db, [this.db.meta], async () => {
+      const store = await this.getTrainingProgramStore();
+      const index = store.adjustments.findIndex((row) => row.id === adjustment.id);
+      const adjustments = [...store.adjustments];
+      if (index >= 0) adjustments[index] = adjustment; else adjustments.push(adjustment);
+      await this.saveTrainingProgramStore({ ...store, adjustments });
+    });
+  }
+
   async migrateLegacyWorkoutsToCanonical(): Promise<{ migrated: number; alreadyMigrated: boolean }> {
     return inTransaction(this.db,[this.db.meta],async()=>{
       const legacy = await this.readLegacyWorkouts();
@@ -1362,7 +1404,7 @@ export class FormRepository {
     // Transactionally consistent snapshot: every table is read inside one Dexie
     // read transaction so a concurrent write cannot produce a torn backup.
     const snapshotTables = [this.db.profiles, this.db.goals, this.db.nutritionPlans, this.db.foodVersions, this.db.foodEntries, this.db.diaryDays, this.db.measurements, this.db.dailyCheckins, this.db.mealTemplates, this.db.workoutTemplates, this.db.recipes, this.db.coachReviews, this.db.meta];
-    const [profile, goal, nutritionPlans, foodVersions, foodEntries, diaryDays, measurements, dailyCheckins, mealTemplates, workoutTemplates, recipes, coachReviews, workouts, historyArchive, localIdentity, canonicalWorkouts, liveState, adaptiveStore] = await inTransaction(this.db, snapshotTables, () => Promise.all([
+    const [profile, goal, nutritionPlans, foodVersions, foodEntries, diaryDays, measurements, dailyCheckins, mealTemplates, workoutTemplates, recipes, coachReviews, workouts, historyArchive, localIdentity, canonicalWorkouts, liveState, adaptiveStore, trainingProgramStore] = await inTransaction(this.db, snapshotTables, () => Promise.all([
       this.getProfile(),
       this.getCurrentGoal(),
       this.db.nutritionPlans.toArray(),
@@ -1380,7 +1422,8 @@ export class FormRepository {
       this.getLocalIdentity(),
       this.readCanonicalStore(),
       this.getLiveState(),
-      this.getAdaptiveStore()
+      this.getAdaptiveStore(),
+      this.getTrainingProgramStore()
     ]));
     const referencedFoodIds = new Set<string>();
     for (const entry of foodEntries) if (entry.foodVersionId) referencedFoodIds.add(entry.foodVersionId);
@@ -1426,7 +1469,8 @@ export class FormRepository {
       canonicalWorkouts,
       liveState,
       catalogPackages,
-      adaptiveStore
+      adaptiveStore,
+      trainingProgramStore
     };
     return exportBundleSchema.parse(bundle);
   }
@@ -1552,6 +1596,7 @@ export class FormRepository {
       }
       if(bundle.liveState&&(mode==='replace-all'||!(await this.getLiveState())))await this.db.meta.put({key:'nivne-live-state-v1',value:bundle.liveState});
       if(bundle.adaptiveStore!==undefined&&(mode==='replace-all'||(await this.getAdaptiveStore()).deloadPlans.length===0))await this.db.meta.put({key:'nivne-adaptive-store-v1',value:adaptiveStoreSchema.parse(bundle.adaptiveStore)});
+      if(bundle.trainingProgramStore!==undefined&&(mode==='replace-all'||(await this.getTrainingProgramStore()).programs.length===0))await this.db.meta.put({key:'nivne-training-programs-v1',value:trainingProgramStoreSchema.parse(bundle.trainingProgramStore)});
       if(bundle.historyArchive!==undefined&&mode==='replace-all')await this.db.meta.delete('nivne-history-undo-v1');
       // Older nutrition-only backups do not erase independently recorded workouts.
       if (bundle.workouts !== undefined) {
