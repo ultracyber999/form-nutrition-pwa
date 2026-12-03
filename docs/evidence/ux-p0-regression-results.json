@@ -4,6 +4,7 @@
   "UX-P02 proposal exposes basis units and rep detail": true,
   "UX-P02 drop proposal exposes exact persisted semantics": true,
   "UX-P03 proposal and composer remain visible": true,
+  "UX-P02 committed drop record matches proposal segment effort": true,
   "UX-P01 canonical comparability implemented": true,
   "UX-P07 recovery-oriented Hebrew errors implemented": true,
   "UX-P06 no unscrollable intrinsic overflow": true,

@@ -33,9 +33,10 @@ function segmentSummary(segment:CanonicalSegment){
  return `${fmt(segment.loadValue,1)} ${segment.loadUnit} × ${segment.fullReps??'?'}${partial} · ${detail.join(' · ')}`;
 }
 function setSummary(set:CanonicalSet){return set.segments.map(segmentSummary).join(' → ')+(set.groupRir!==null?` · RIR קבוצה ${set.groupRir}`:'')+(set.groupFailure?' · כשל':'');}
+function dropSegmentEffort(parsed:Extract<LiveParseResult,{kind:'drop'}>,index:number){const isFinal=index===parsed.segments.length-1;return{failure:isFinal?parsed.failure:null,rir:isFinal?parsed.rir:null};}
 function parsedFactLines(parsed:LiveParseResult):string[]{
  if(parsed.kind==='set')return [[`${basisText[parsed.loadBasis]??parsed.loadBasis} · ${parsed.loadUnit} · ${parsed.repStatus==='exact'?'חזרות מדויקות':parsed.repStatus==='approximate'?'חזרות משוערות':'חזרות לא ידועות'}`,parsed.partialRepsCount?`${parsed.partialRepsCount} חזרות חלקיות${parsed.partialRepFraction?` × ${parsed.partialRepFraction}`:''}`:null,parsed.rir!==null?`RIR ${parsed.rir}`:null,parsed.failure?'כשל':null,parsed.loadApproximate?'משקל משוער':null].filter((x):x is string=>Boolean(x)).join(' · ')];
- if(parsed.kind==='drop')return parsed.segments.map((segment,index)=>`מקטע ${index+1}: ${fmt(segment.loadValue,1)} ${parsed.loadUnit} × ${segment.fullReps??'לא ידוע'} · ${segment.repStatus==='exact'?'חזרות מדויקות':segment.repStatus==='approximate'?'חזרות משוערות':'חזרות לא ידועות'} · ${basisText[parsed.loadBasis]??parsed.loadBasis}${parsed.failure?' · כשל':''}${parsed.rir!==null?` · RIR ${parsed.rir}`:''}`);
+ if(parsed.kind==='drop')return parsed.segments.map((segment,index)=>{const effort=dropSegmentEffort(parsed,index);return `מקטע ${index+1}: ${fmt(segment.loadValue,1)} ${parsed.loadUnit} × ${segment.fullReps??'לא ידוע'} · ${segment.repStatus==='exact'?'חזרות מדויקות':segment.repStatus==='approximate'?'חזרות משוערות':'חזרות לא ידועות'} · ${basisText[parsed.loadBasis]??parsed.loadBasis}${effort.failure?' · כשל':''}${effort.rir!==null?` · RIR ${effort.rir}`:''}`;});
  return [];
 }
 
@@ -248,7 +249,7 @@ export function LiveScreen(){
    const segments:CanonicalSegment[]=parsed.segments.map((part,index)=>({
     id:uid(),role:index===0?'primary':'drop',loadValue:part.loadValue,loadUnit:parsed.loadUnit,loadBasis:parsed.loadBasis,sidesPerformed:parsed.sidesPerformed,barMassKg:null,loadApproximate:parsed.loadApproximate,barMassUnknown:false,basisDisputed:false,
     fullReps:part.fullReps,countedFractionalReps:null,rawReportedReps:part.fullReps===null?null:String(part.fullReps),repStatus:part.repStatus,partialRepsCount:null,partialRepFraction:null,
-    unquantifiedPartialReps:false,failure:parsed.failure&&index===parsed.segments.length-1,rir:index===parsed.segments.length-1?parsed.rir:null,notes:'',provenance:{...prov,raw:parsed.raw,confidence:parsed.inheritedLoad?'confirmed_context':'explicit'}
+    unquantifiedPartialReps:false,failure:dropSegmentEffort(parsed,index).failure,rir:dropSegmentEffort(parsed,index).rir,notes:'',provenance:{...prov,raw:parsed.raw,confidence:parsed.inheritedLoad?'confirmed_context':'explicit'}
    }));
    const set:CanonicalSet={id:uid(),ordinal:parsed.targetSetOrdinal??exercise.sets.length+1,kind:'drop',performedAt:nowIso(),groupFailure:null,groupRir:null,restAfterSeconds:null,status:segments.some(s=>s.fullReps===null)?'incomplete':'complete',segments,notes:'',provenance:prov};
    const existingIndex=parsed.targetSetOrdinal?exercise.sets.findIndex(row=>row.ordinal===parsed.targetSetOrdinal):-1;

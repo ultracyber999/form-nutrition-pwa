@@ -1,23 +1,23 @@
 {
   "clean": true,
   "forbidden": [],
-  "totalBytes": 887935,
-  "totalGzipBytes": 265397,
+  "totalBytes": 896256,
+  "totalGzipBytes": 267803,
   "largestAssets": [
     {
-      "file": "assets/index-DJVfdxyX.js",
-      "bytes": 574831,
-      "gzipBytes": 176446
+      "file": "assets/index-DATz05fw.js",
+      "bytes": 575559,
+      "gzipBytes": 176617
     },
     {
-      "file": "assets/index-2fWZLu0N.css",
-      "bytes": 53431,
-      "gzipBytes": 11338
+      "file": "assets/index-DkqPCF6W.css",
+      "bytes": 54482,
+      "gzipBytes": 11533
     },
     {
-      "file": "assets/Nutrition-DhN3hEbb.js",
-      "bytes": 38216,
-      "gzipBytes": 11581
+      "file": "assets/Nutrition-uDTpDuSw.js",
+      "bytes": 38218,
+      "gzipBytes": 11583
     },
     {
       "file": "icons/icon-512.png",
@@ -25,39 +25,39 @@
       "gzipBytes": 1030
     },
     {
-      "file": "assets/Live-B6QbjErc.js",
-      "bytes": 28043,
-      "gzipBytes": 9007
+      "file": "assets/Live-D7hL1RGZ.js",
+      "bytes": 28123,
+      "gzipBytes": 9039
     },
     {
-      "file": "assets/Training-CX4yPgL3.js",
+      "file": "assets/Training-DxyEy_Qg.js",
       "bytes": 25216,
-      "gzipBytes": 7227
+      "gzipBytes": 7224
     },
     {
-      "file": "assets/Settings-BLqV84QW.js",
+      "file": "assets/Settings-UHWoS3j6.js",
       "bytes": 22004,
       "gzipBytes": 6776
     },
     {
-      "file": "assets/Today-D_SfRL8F.js",
+      "file": "assets/Today-B4ZMbmk4.js",
       "bytes": 14227,
-      "gzipBytes": 4646
+      "gzipBytes": 4645
     },
     {
-      "file": "assets/History-D_UdwywQ.js",
+      "file": "assets/History-ejlPHt-6.js",
       "bytes": 12562,
       "gzipBytes": 4145
     },
     {
-      "file": "assets/Coach-B2Y7xJPR.js",
-      "bytes": 9876,
-      "gzipBytes": 3795
+      "file": "assets/Progress-DsA9heFi.js",
+      "bytes": 12332,
+      "gzipBytes": 3856
     },
     {
-      "file": "assets/Progress-BK844KjS.js",
-      "bytes": 9490,
-      "gzipBytes": 3183
+      "file": "assets/Coach-i98Nhwlf.js",
+      "bytes": 9877,
+      "gzipBytes": 3794
     },
     {
       "file": "assets/performance-DUGtkP2j.js",

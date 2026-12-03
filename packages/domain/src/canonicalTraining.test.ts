@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalFromLegacyWorkout, canonicalWorkoutMetrics, parseLiveInput, quantifySegment, canonicalRecordedPRs, canonicalComparableExercise, stableUuid } from './canonicalTraining';
+import { canonicalFromLegacyWorkout, canonicalWorkoutMetrics, parseLiveInput, quantifySegment, canonicalRecordedPRs, canonicalComparableExercise, canonicalComparableSegment, stableUuid } from './canonicalTraining';
 import type { CanonicalSegment, CanonicalWorkoutSession, WorkoutSession } from '@form/contracts';
 import type { LiveParseResult } from './canonicalTraining';
 
@@ -200,5 +200,26 @@ describe('canonical comparability adversarial regressions',()=>{
   expect(canonicalComparableExercise(base,{...base,loadUnit:'lb' as const})).toBe(false);
   expect(canonicalComparableExercise(base,{...base,loadBasis:'per_side' as const})).toBe(false);
   expect(canonicalComparableExercise({...base,variant:null},{...base,variant:null})).toBe(false);
+ });
+});
+
+describe('E02 segment-level comparability adversarial regressions',()=>{
+ const base=segment({loadValue:20,loadBasis:'machine_stack',loadUnit:'kg',sidesPerformed:1,fullReps:8,repStatus:'exact'});
+ it('rejects different basis, units, sides, unknown configuration and ambiguous bar mass',()=>{
+  expect(canonicalComparableSegment(base,base)).toBe(true);
+  expect(canonicalComparableSegment(base,{...base,loadBasis:'per_hand',sidesPerformed:2})).toBe(false);
+  expect(canonicalComparableSegment(base,{...base,loadUnit:'lb'})).toBe(false);
+  expect(canonicalComparableSegment(base,{...base,sidesPerformed:2})).toBe(false);
+  expect(canonicalComparableSegment(base,{...base,sidesPerformed:null})).toBe(false);
+  expect(canonicalComparableSegment({...base,loadBasis:'unknown'}, {...base,loadBasis:'unknown'})).toBe(false);
+  expect(canonicalComparableSegment({...base,barMassUnknown:true},{...base,barMassUnknown:true})).toBe(false);
+ });
+ it('requires known matching bar mass for plate-per-side barbell evidence',()=>{
+  const unknown=segment({loadBasis:'barbell_plates_per_side',sidesPerformed:2,barMassKg:null});
+  const twenty=segment({loadBasis:'barbell_plates_per_side',sidesPerformed:2,barMassKg:20});
+  const fifteen=segment({loadBasis:'barbell_plates_per_side',sidesPerformed:2,barMassKg:15});
+  expect(canonicalComparableSegment(unknown,unknown)).toBe(false);
+  expect(canonicalComparableSegment(twenty,twenty)).toBe(true);
+  expect(canonicalComparableSegment(twenty,fifteen)).toBe(false);
  });
 });

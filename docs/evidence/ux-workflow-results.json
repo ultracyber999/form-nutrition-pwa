@@ -2,13 +2,13 @@
   "environment": "Chromium production build, automated lower-bound timing; fills are machine-speed and not human completion claims",
   "workflows": {
     "morningWeight": {
-      "seconds": 0.29,
+      "seconds": 0.17,
       "interactions": 3,
       "targetSeconds": 10,
       "status": "MEASURED"
     },
     "recentFoodDefaultQuantity": {
-      "seconds": 0.19,
+      "seconds": 0.21,
       "interactions": 2,
       "targetSeconds": 10,
       "status": "MEASURED",
@@ -18,7 +18,7 @@
       "status": "PASS"
     },
     "unfamiliarManualFood": {
-      "seconds": 0.63,
+      "seconds": 0.56,
       "interactions": 6,
       "targetSeconds": 30,
       "status": "MEASURED"
@@ -37,22 +37,22 @@
       "note": "each set includes report, send and explicit confirmation"
     },
     "liveCorrectSpecificSet": {
-      "seconds": 0.13,
+      "seconds": 0.14,
       "interactions": 3,
       "status": "MEASURED"
     },
     "liveSwitchExercise": {
-      "seconds": 0.1,
+      "seconds": 0.09,
       "interactions": 4,
       "status": "MEASURED"
     },
     "liveDropSet": {
-      "seconds": 0.18,
+      "seconds": 0.16,
       "interactions": 3,
       "status": "MEASURED"
     },
     "liveCompleteWorkout": {
-      "seconds": 1.58,
+      "seconds": 1.56,
       "interactions": 33,
       "status": "MEASURED",
       "note": "complete workout includes exercise setup, five sets, correction, switch, drop set and finish; machine-speed lower bound"

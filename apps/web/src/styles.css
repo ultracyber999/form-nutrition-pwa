@@ -710,8 +710,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .live-page { padding-block-end: calc(96px + env(safe-area-inset-bottom, 0px)); }
   .chat-log { max-height: 24vh; }
   .live-chat:has(.proposal-card) .chat-log { max-height: 9rem; }
-  .proposal-card { max-height: min(42vh, 350px); }
-  .proposal-card .button-row { position: sticky; bottom: -14px; padding-block: 8px; background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(10px); z-index: 2; }
+  .proposal-card { max-height: min(44vh, 360px); padding-block-end: 70px; }
+  .proposal-card .button-row { position: sticky; bottom: 0; padding-block: 8px; background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(10px); z-index: 2; }
   .live-composer { max-height: 34vh; overflow-y: auto; }
 }
 @media (max-width: 430px) {
@@ -732,4 +732,24 @@ button, a { -webkit-tap-highlight-color: transparent; }
 @media (max-width: 900px) {
   .meal-group .meal-row { grid-template-columns: minmax(0, 1fr); }
   .meal-group .inline-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), minmax(0, 1fr))); }
+}
+
+/* RC3.1 performance cards: mobile uses per-exercise cards while desktop keeps the dense comparison table. */
+.performance-cards { display: none; }
+.mini-trend { width: 100%; max-width: 150px; height: 38px; display: block; margin-block: 8px; }
+.mini-trend polyline { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.performance-card { border: 1px solid var(--line); border-radius: 18px; padding: 12px; background: color-mix(in srgb, var(--surface-2) 78%, transparent); min-width: 0; }
+.performance-card dl { margin: 0; display: grid; gap: 8px; }
+.performance-card dl div { display: grid; gap: 2px; }
+.performance-card dt { font-size: 12px; color: var(--muted); }
+.performance-card dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.performance-card details { margin-block-start: 9px; }
+.performance-card ul { padding-inline-start: 18px; margin-block: 7px 0; }
+.policy-list { padding-inline-start: 20px; color: var(--muted); line-height: 1.55; }
+@media (max-width: 767px) {
+  .performance-table { display: none; }
+  .performance-cards { display: grid; gap: 10px; margin-block-start: 10px; }
+}
+@media (max-width: 430px) {
+  .proposal-facts { max-height: 20vh; overflow-y: auto; overscroll-behavior: contain; }
 }

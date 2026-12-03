@@ -225,6 +225,30 @@ export function canonicalComparableExercise(a: Pick<CanonicalExercise,'displayNa
   return canonicalIdentityKey(a) === canonicalIdentityKey(b);
 }
 
+/** Exact segment-level load semantics. Normalized-load equality alone is not evidence of comparable execution. */
+export function canonicalComparableSegment(a: Pick<CanonicalSegment,'loadBasis'|'loadUnit'|'sidesPerformed'|'barMassKg'|'barMassUnknown'|'basisDisputed'>, b: Pick<CanonicalSegment,'loadBasis'|'loadUnit'|'sidesPerformed'|'barMassKg'|'barMassUnknown'|'basisDisputed'>): boolean {
+  if (a.basisDisputed || b.basisDisputed || a.barMassUnknown || b.barMassUnknown) return false;
+  if (['unknown','unknown_cable_basis','bodyweight'].includes(a.loadBasis) || ['unknown','unknown_cable_basis','bodyweight'].includes(b.loadBasis)) return false;
+  if (a.loadBasis !== b.loadBasis || a.loadUnit !== b.loadUnit) return false;
+  if (a.sidesPerformed === null || b.sidesPerformed === null || a.sidesPerformed !== b.sidesPerformed) return false;
+  if (a.loadBasis === 'barbell_plates_per_side' && (a.barMassKg === null || b.barMassKg === null)) return false;
+  return (a.barMassKg ?? 0) === (b.barMassKg ?? 0);
+}
+
+export function canonicalComparableExerciseSegment(
+  exerciseA: Pick<CanonicalExercise,'displayNameHe'|'displayNameEn'|'variant'|'equipment'|'equipmentConfirmed'|'loadBasis'|'loadUnit'>,
+  segmentA: Pick<CanonicalSegment,'loadBasis'|'loadUnit'|'sidesPerformed'|'barMassKg'|'barMassUnknown'|'basisDisputed'>,
+  exerciseB: Pick<CanonicalExercise,'displayNameHe'|'displayNameEn'|'variant'|'equipment'|'equipmentConfirmed'|'loadBasis'|'loadUnit'>,
+  segmentB: Pick<CanonicalSegment,'loadBasis'|'loadUnit'|'sidesPerformed'|'barMassKg'|'barMassUnknown'|'basisDisputed'>
+): boolean {
+  return canonicalComparableExercise(exerciseA, exerciseB) && canonicalComparableSegment(segmentA, segmentB);
+}
+
+export function canonicalSegmentSemanticsKey(segment: Pick<CanonicalSegment,'loadBasis'|'loadUnit'|'sidesPerformed'|'barMassKg'|'barMassUnknown'|'basisDisputed'>): string | null {
+  if (!canonicalComparableSegment(segment, segment)) return null;
+  return [segment.loadBasis, segment.loadUnit, segment.sidesPerformed, segment.barMassKg ?? 0].join('|');
+}
+
 export type LiveContext = {
   exerciseName?: string | undefined;
   loadValue?: number | null | undefined;
@@ -388,15 +412,18 @@ export type CanonicalRecordedPR={key:string;exerciseName:string;equipment:string
 export function canonicalRecordedPRs(sessions:CanonicalWorkoutSession[]):CanonicalRecordedPR[]{
  const records=new Map<string,CanonicalRecordedPR>();
  for(const session of sessions){
+  if(session.status!=='completed')continue;
   for(const exercise of session.exercises){
    if(!canonicalComparableExercise(exercise,exercise))continue;
-   const key=canonicalIdentityKey(exercise);
    for(const set of exercise.sets){
-    if(set.kind==='warmup'||set.status==='cancelled')continue;
+    if(set.kind!=='working'||set.status!=='complete')continue;
     for(const segment of set.segments){
+     if(segment.role!=='primary')continue;
+     if(!canonicalComparableExerciseSegment(exercise,segment,exercise,segment))continue;
      if(segment.repStatus!=='exact'||segment.loadApproximate||segment.fullReps===null||segment.fullReps<=0)continue;
      const normalized=normalizeLoadKg(segment);
      if(normalized===null||normalized<=0)continue;
+     const key=`${canonicalIdentityKey(exercise)}|${canonicalSegmentSemanticsKey(segment)}`;
      const candidate={key,exerciseName:exercise.displayNameHe,equipment:exercise.equipment,loadKg:normalized,reps:segment.fullReps,date:session.localDate,sessionId:session.id,setOrdinal:set.ordinal};
      const prior=records.get(key);
      if(!prior||candidate.loadKg>prior.loadKg||(candidate.loadKg===prior.loadKg&&candidate.reps>prior.reps))records.set(key,candidate);

@@ -10,52 +10,52 @@
         "checkins": 365,
         "reused": false
       },
-      "seedMs": 959.5,
-      "coldLoadMs": 226.05716099999995,
+      "seedMs": 1020.4,
+      "coldLoadMs": 288.09140100000013,
       "warmLoadMs": {
         "samples": [
-          136,
-          449,
-          148
+          925,
+          138,
+          930
         ],
-        "median": 148.5,
-        "p95": 448.6
+        "median": 924.8,
+        "p95": 930.1
       },
-      "progressMs": 938.5918150000002,
-      "progressRepeatMs": 927.456122,
-      "coachMs": 137.41172599999936,
-      "coachRepeatMs": 927.7025000000003,
-      "settingsMs": 139.08983799999987,
-      "settingsRepeatMs": 139.2413490000008,
+      "progressMs": 930.0255149999994,
+      "progressRepeatMs": 942.4498469999999,
+      "coachMs": 147.28756200000043,
+      "coachRepeatMs": 448.89493500000026,
+      "settingsMs": 175.58690000000024,
+      "settingsRepeatMs": 133.64640899999995,
       "repositoryMicrobenchmarks": {
-        "searchMs": 3.3,
-        "createMs": 8.5,
-        "editMs": 3.9,
-        "queryMs": 0.6,
-        "exportMs": 171.2,
-        "importMs": 2118.1,
+        "searchMs": 2.3,
+        "createMs": 6.1,
+        "editMs": 4.5,
+        "queryMs": 0.8,
+        "exportMs": 160.7,
+        "importMs": 2101.3,
         "rows": 28,
         "exportBytes": 5150470
       },
-      "uiFoodSearchMs": 36.2,
-      "uiCreateInteractionMs": 541.9,
+      "uiFoodSearchMs": 25.4,
+      "uiCreateInteractionMs": 540.4,
       "runtime": {
         "longTasks": [],
         "longTaskCount": 0,
-        "memory": 35,
+        "memory": 77,
         "resources": [
           {
-            "name": "index-DJVfdxyX.js",
+            "name": "index-DATz05fw.js",
             "duration": 0,
             "transferSize": 0
           },
           {
-            "name": "index-2fWZLu0N.css",
+            "name": "index-DkqPCF6W.css",
             "duration": 0,
             "transferSize": 0
           },
           {
-            "name": "Nutrition-DhN3hEbb.js",
+            "name": "Nutrition-uDTpDuSw.js",
             "duration": 1,
             "transferSize": 0
           },
@@ -65,12 +65,12 @@
             "transferSize": 0
           },
           {
-            "name": "common-Vv3bHDw1.js",
+            "name": "common-KLHwDGwC.js",
             "duration": 0,
             "transferSize": 0
           },
           {
-            "name": "utils-CfJ4uFjT.js",
+            "name": "utils-DLbWC-4G.js",
             "duration": 0,
             "transferSize": 0
           },
