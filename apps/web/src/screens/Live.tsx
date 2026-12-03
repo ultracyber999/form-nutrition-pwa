@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { CanonicalExercise, CanonicalSegment, CanonicalSet, CanonicalWorkoutSession, LiveMessage, LiveProposal, LiveState } from '@form/contracts';
 import { canonicalWorkoutSessionSchema, liveProposalSchema } from '@form/contracts';
-import { canonicalComparableExercise, canonicalRecordedPRs, selectComparableHistoricalExercise, canonicalWorkoutMetrics, parseWorkoutTool, resolveExerciseLibraryEntry, validateLiveProposalForPersistence, validateUntrustedLiveProposal, workoutReportContext, type LiveParseResult } from '@form/domain';
+import { currentProgramVersion, effectivePrescription, canonicalComparableExercise, canonicalRecordedPRs, selectComparableHistoricalExercise, canonicalWorkoutMetrics, parseWorkoutTool, resolveExerciseLibraryEntry, validateLiveProposalForPersistence, validateUntrustedLiveProposal, workoutReportContext, type LiveParseResult } from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, PageHeader } from '../components/common';
@@ -81,7 +81,8 @@ export function LiveScreen(){
    const live=(await repo.getLiveState())??emptyLiveState();
    const session=live.activeSessionId?await repo.getCanonicalWorkout(live.activeSessionId):null;
    const allSessions=await repo.listCanonicalWorkouts();
-   return {live,session,allSessions};
+   const programStore=await repo.getTrainingProgramStore();
+   return {live,session,allSessions,programStore};
  },[]);
  const [input,setInput]=useState('');const [exerciseName,setExerciseName]=useState('');const [equipment,setEquipment]=useState('');const [variant,setVariant]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [visionEnabled,setVisionEnabled]=useState(false);
  const [visionCandidate,setVisionCandidate]=useState<{name:string;equipment:string}|null>(null);
@@ -277,6 +278,25 @@ export function LiveScreen(){
  }
  if(state.loading)return <main className="boot"><p>טוען NIVNE Live…</p></main>;
  return <div className="stack-lg live-page"><PageHeader kicker="02 / NIVNE LIVE" title="לייב אימון" subtitle="רישום שיחתי מקומי: הצעה, אישור, קבלת שמירה. אין AI מוסמך ואין כתיבה אוטומטית."/>
+ {(() => {
+   const store = state.data?.programStore;
+   const program = store?.programs.find((row) => row.id === store.activeProgramId) ?? null;
+   const version = program ? currentProgramVersion(program) : null;
+   if (!program || !version || !store) return null;
+   const today = new Date().toISOString().slice(0, 10);
+   // Flexible rotation: next planned day is the first training day without a completed
+   // assignment in the current rotation cycle — never a forced rigid weekday.
+   const completedDayIds = new Set(store.assignments.filter((row) => row.executionState === 'completed' && row.programVersion === program.currentVersion).map((row) => row.trainingDayId));
+   const nextDay = version.trainingDays.find((day) => !completedDayIds.has(day.id)) ?? version.trainingDays[0];
+   if (!nextDay) return null;
+   return <Card><div className="split"><div><p className="route-kicker">PLANNED</p><h2>אימון מתוכנן: {nextDay.label}</h2></div><span className="pill">{program.name} · גרסה {program.currentVersion}</span></div>
+     <ul className="compact-list">{nextDay.prescriptions.map((prescription) => {
+       const effective = effectivePrescription(prescription, store.adjustments, today);
+       return <li key={prescription.id}>{prescription.displayNameHe}: <bdi>{effective.targetSets}×{prescription.repRangeMin ?? '?'}-{prescription.repRangeMax ?? '?'}</bdi>{effective.prescribedLoadValue !== null ? ` · ${effective.prescribedLoadValue} ${prescription.loadUnit}` : ''}{effective.targetRir !== null ? ` · RIR ${effective.targetRir}` : ''}{effective.overlaid ? ' · דילואד' : ''}</li>;
+     })}</ul>
+     <small className="card-muted">רישום בפועל עצמאי מהתוכנית — סטים בפועל נרשמים כמין שהם; דילוג/החלפה/תוספת אינם שוברים את התוכנית.</small>
+   </Card>;
+ })()}
  <div className="button-row"><Link className="secondary-button" to="/training">אימונים</Link><Link className="secondary-button" to="/history">היסטוריה</Link></div>
  {state.error?<p className="notice danger" role="alert">{state.error}</p>:null}{error?<p className="notice danger" role="alert">{error}</p>:null}
  {!session?<Card className="training-hero"><p className="route-kicker">LOCAL-FIRST / OFFLINE</p><h2>אין אימון פעיל</h2><p>התחילו אימון מקומי. תמונות ונתונים לא יישלחו לספק; ניתוח תמונה מוצג ככבוי עד לאישור ואימות ספק.</p><button className="primary-button" type="button" disabled={busy} onClick={()=>void startWorkout()}>התחל אימון</button></Card>:<>
