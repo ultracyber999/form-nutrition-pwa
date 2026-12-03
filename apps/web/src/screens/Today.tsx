@@ -27,12 +27,14 @@ export function TodayScreen() {
       repo.getHistoryArchive(),
       repo.getLocalIdentity()
     ]);
-    return { entries, diary, plans, measurements, checkins, goal, diaryDays, workouts, archive, identity };
+    const liveState = await repo.getLiveState();
+    const activeCanonical = liveState?.activeSessionId ? await repo.getCanonicalWorkout(liveState.activeSessionId) : null;
+    return { entries, diary, plans, measurements, checkins, goal, diaryDays, workouts, archive, identity, activeCanonical };
   }, [date, timezone]);
 
   if (state.loading) return <PageHeader kicker="NIVNE / TODAY" title="טוען את המצב שלך" subtitle="טוען נתונים…" />;
   if (state.error || !state.data) return <div className="notice danger" role="alert">{state.error ?? 'לא ניתן לטעון'}</div>;
-  const { entries, diary, plans, measurements, checkins, goal, diaryDays, workouts, archive, identity } = state.data;
+  const { entries, diary, plans, measurements, checkins, goal, diaryDays, workouts, archive, identity, activeCanonical } = state.data;
   const plan = resolvePlanForDate(plans, date);
   const totals = sumEntryNutrients(entries);
   const activeEntries = entries.filter((entry) => entry.deletedAt === null);
@@ -70,7 +72,11 @@ export function TodayScreen() {
   return (
     <div className="stack-lg command-center">
       <div className="daily-heading"><div><p className="route-kicker">01 / DAILY</p><h2 className="page-title">{date === today ? identity ? 'שלום, ' + identity.displayName : 'היום שלי' : 'היום שנבחר'}</h2><p className="page-subtitle">{dateLabel(date)}</p></div><Link className="daily-coach-link secondary-button" to="/coach">סקירת NIVNE</Link></div>
-      <div className="button-row"><Link className="secondary-button" to="/profile">הפרופיל שלי</Link><Link className="secondary-button" to="/history">ניתוח היסטוריית כוח</Link></div>
+      <div className="command-strip" aria-label="פעולות יומיות מהירות">
+        <Link className="primary-button" to={`/nutrition/${date}?add=1`}><span aria-hidden="true">+</span> אוכל</Link>
+        <Link className="secondary-button" to="/live">{activeCanonical?.status === 'active' ? 'המשך אימון' : 'התחלת אימון'}</Link>
+        <Link className="secondary-button" to={`/check-in/${date}`}>צ׳ק-אין</Link>
+      </div>
       <DateNavigator date={date} onChange={(next) => { if (next) setSelectedDate(next === today ? null : next); }} />
       {date !== today ? <button className="ghost-button back-today" type="button" onClick={() => setSelectedDate(null)}>חזרה להיום</button> : null}
       <div className="desktop-two today-hero-grid">
@@ -88,10 +94,10 @@ export function TodayScreen() {
             </div>
           ) : <EmptyState title="לא נמצאה תכנית פעילה לתאריך זה" />}
           {totals.unknownCounts.kcal || totals.unknownCounts.proteinG || totals.unknownCounts.carbG || totals.unknownCounts.fatG || totals.unknownCounts.fiberG ? <p className="notice warn">חלק מהערכים אינם ידועים. מוצג סיכום חלקי, לא אפס מומצא.</p> : null}
-          <div className="button-row hero-actions command-actions"><Link className="primary-button" to={`/nutrition/${date}?add=1`}>+ הוספת אוכל</Link><Link className="secondary-button" to={`/check-in/${date}`}>צ׳ק-אין</Link></div>
+          <div className="button-row hero-actions command-actions"><Link className="primary-button" to={`/nutrition/${date}?add=1`}>+ רישום מהיר</Link><Link className="secondary-button" to={`/nutrition/${date}`}>יומן מלא</Link></div>
         </Card>
         <Card className="insight-panel">
-          <div className="insight-kicker"><span className="insight-mark" aria-hidden="true">✦</span><span>NIVNE / DAILY FOCUS</span></div>
+          <div className="insight-kicker"><span className="insight-mark" aria-hidden="true">✦</span><span>TODAY / NEXT DECISION</span></div>
           <h2>{action.title}</h2><p>{action.description}</p><Link className="secondary-button" to={action.to}>{action.action}<span aria-hidden="true"> ←</span></Link>
           <small className="card-muted">מבוסס על הנתונים שנרשמו · לא ייעוץ רפואי</small>
         </Card>

@@ -16,7 +16,7 @@ try {
   browser = await chromium.launch({ headless: true, executablePath: '/home/ubuntu/.local/bin/google-chrome', viewport: { width: 390, height: 844 } });
   const page = await browser.newPage();
   const inject = async () => { await page.addScriptTag({ url: '/test-utils.js' }); await page.waitForFunction(() => window.formTest); };
-  const nav = async (route) => { await page.goto(`${base}${route}`, { waitUntil: 'networkidle' }); await inject(); };
+  const nav = async (route) => { await page.goto(`${base}${route}`, { waitUntil: 'domcontentloaded' }); await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => null); await page.waitForTimeout(150); await inject(); };
   await nav('/today');
   await page.evaluate(() => window.formTest.ensureBase());
 
@@ -59,7 +59,9 @@ try {
   await page.evaluate(async () => {
     const repo = window.formTest.repo;
     await repo.db.measurements.clear();
-    for (const [date, value] of [['2026-11-01', 91], ['2026-11-02', 90.8], ['2026-11-10', 90.1]]) {
+    const zone = 'Asia/Jerusalem';
+    const isoDay = (offset) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() - offset * 86400000));
+    for (const [date, value] of [[isoDay(9), 91], [isoDay(8), 90.8], [isoDay(0), 90.1]]) {
       await repo.saveMeasurement({ type: 'weight', value, unit: 'kg', measuredAt: `${date}T06:00:00.000Z`, localDate: date, source: 'manual', externalSampleId: null });
     }
   });
@@ -106,7 +108,8 @@ try {
   report.checks.f08BrowserPreImportBackup = { status: backupCheck.backupEntries > 0 && backupCheck.currentEntries === 0 && body.includes('שחזור גיבוי זה') ? 'PASS' : 'FAIL', ...backupCheck, restoreControl: body.includes('שחזור גיבוי זה') };
 
   // F04 UI workflow failure injection leaves no partial check-in/measurement.
-  await nav(`/check-in/${seeded}`);
+  const atomicDate = new Date(new Date(`${seeded}T00:00:00Z`).getTime() + 86400000).toISOString().slice(0, 10);
+  await nav(`/check-in/${atomicDate}`);
   await page.evaluate(() => {
     const originalAdd = IDBObjectStore.prototype.add;
     IDBObjectStore.prototype.add = function(...args) {
@@ -122,7 +125,7 @@ try {
     const checkin = await window.formTest.repo.checkinForDate(date);
     const rows = await window.formTest.repo.listMeasurements();
     return { checkin: Boolean(checkin), measurementCount: rows.filter((row) => row.localDate === date).length };
-  }, seeded);
+  }, atomicDate);
   report.checks.f04BrowserAtomicFailure = { status: !partial.checkin && partial.measurementCount === 0 ? 'PASS' : 'FAIL', ...partial };
   await browser.close();
 } finally {

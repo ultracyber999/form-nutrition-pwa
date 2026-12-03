@@ -16,6 +16,7 @@ const prov = { source: 'live' as const, sourceId: null, raw: null, confidence: '
 function message(role: LiveMessage['role'], text: string, proposalId: string | null = null, receipt: string | null = null): LiveMessage {
   return { id: uid(), role, text, createdAt: nowIso(), proposalId, receipt };
 }
+function clockText(totalSeconds:number){return `${Math.floor(totalSeconds/60)}:${String(totalSeconds%60).padStart(2,'0')}`;}
 function emptyLiveState(): LiveState {
   return { format:'nivne-live-state', schemaVersion:1, activeSessionId:null, activeExerciseId:null, messages:[], pendingProposal:null, undoSnapshot:null, updatedAt:nowIso() };
 }
@@ -37,11 +38,11 @@ function makeSegment(parsed: Extract<LiveParseResult,{kind:'set'}>, raw: string)
   };
 }
 function describeParsed(parsed: LiveParseResult): string {
-  if (parsed.kind === 'set') return `${parsed.loadValue ?? '—'} ${parsed.loadUnit} × ${parsed.fullReps}${parsed.inheritedLoad ? ' · משקל מוקשר מהסט הקודם' : ''}${parsed.failure ? ' · כשל' : ''}`;
+  if (parsed.kind === 'set') return `\u2066${parsed.loadValue ?? '—'} ${parsed.loadUnit} × ${parsed.fullReps}\u2069${parsed.inheritedLoad ? ' · משקל מוקשר מהסט הקודם' : ''}${parsed.failure ? ' · כשל' : ''}`;
   if (parsed.kind === 'drop') return parsed.segments.map((s,i)=>`${i+1}. ${s.loadValue ?? '—'} × ${s.fullReps ?? 'לא ידוע'}`).join(' · ');
   if (parsed.kind === 'correction') return `תיקון ${parsed.targetSetOrdinal ? `סט ${parsed.targetSetOrdinal}` : 'הסט האחרון'} ל-${parsed.reps} חזרות`;
   if (parsed.kind === 'select_exercise') return `בחירת תרגיל: ${parsed.exerciseName}${parsed.equipment ? ` · ${parsed.equipment}` : ''}`;
-  if (parsed.kind === 'finish') return 'סיום האימון ושמירת סטטוס Completed';
+  if (parsed.kind === 'finish') return 'סיום האימון ושמירתו כהושלם';
   if (parsed.kind === 'undo') return 'שחזור מצב האימון לפני הפעולה האחרונה';
   return 'שאלת נתונים';
 }
@@ -66,7 +67,8 @@ export function LiveScreen(){
    await repo.migrateLegacyWorkoutsToCanonical();
    const live=(await repo.getLiveState())??emptyLiveState();
    const session=live.activeSessionId?await repo.getCanonicalWorkout(live.activeSessionId):null;
-   return {live,session};
+   const allSessions=await repo.listCanonicalWorkouts();
+   return {live,session,allSessions};
  },[]);
  const [input,setInput]=useState('');const [exerciseName,setExerciseName]=useState('');const [equipment,setEquipment]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [visionEnabled,setVisionEnabled]=useState(false);
  const [visionCandidate,setVisionCandidate]=useState<{name:string;equipment:string}|null>(null);
@@ -79,6 +81,15 @@ export function LiveScreen(){
  const metrics=session?canonicalWorkoutMetrics(session):null;
  const latestSetAt=session?.exercises.flatMap(e=>e.sets).map(s=>s.performedAt).filter((v):v is string=>Boolean(v)).sort().at(-1)??null;
  const restSeconds=latestSetAt&&session?.status==='active'?Math.max(0,Math.floor((clockMs-new Date(latestSetAt).getTime())/1000)):null;
+ const elapsedSeconds=session?.startedAt?Math.max(0,Math.floor((clockMs-new Date(session.startedAt).getTime())/1000)):0;
+ const completedSetCount=session?.exercises.reduce((count,exercise)=>count+exercise.sets.filter(set=>set.kind!=='warmup').length,0)??0;
+ const previousComparable=useMemo(()=>{
+  if(!activeExercise||!session)return null;
+  return (state.data?.allSessions??[])
+   .filter(row=>row.id!==session.id)
+   .flatMap(row=>row.exercises.filter(exercise=>exercise.displayNameHe===activeExercise.displayNameHe&&exercise.equipment===activeExercise.equipment).map(exercise=>({date:row.localDate,exercise})))
+   .sort((a,b)=>b.date.localeCompare(a.date))[0]??null;
+ },[activeExercise,session,state.data?.allSessions]);
  useEffect(()=>{const node=chatRef.current;if(node)node.scrollTop=node.scrollHeight;},[live.messages.length,live.pendingProposal?.proposalId]);
  useEffect(()=>{void authConfig().then((config)=>setVisionEnabled(config.visionEnabled===true));},[]);
  async function persistLive(next:LiveState){ await repo.saveLiveState({...next,updatedAt:nowIso()}); refresh(); }
@@ -164,6 +175,12 @@ export function LiveScreen(){
  async function cancelProposal(){
   if(!live.pendingProposal||busy)return;
   await persistLive(pushMessages({...live,pendingProposal:null},message('assistant','ההצעה בוטלה; לא נשמר שום סט.')));
+ }
+ async function requestUndo(){
+  if(!session||!live.undoSnapshot||busy)return;
+  const proposal=proposalFor(session,{kind:'undo'},activeExercise?.id??null);
+  if(!proposal)return;
+  await persistLive(pushMessages({...live,pendingProposal:proposal},message('assistant',`הצעה לאישור: ${proposal.summaryHe}`,proposal.proposalId)));
  }
  function applyProposal(current:CanonicalWorkoutSession, proposal:LiveProposal):{session:CanonicalWorkoutSession;receipt:string}{
   const parsed=(proposal.payload as {parsed?:LiveParseResult}).parsed;
@@ -258,13 +275,14 @@ export function LiveScreen(){
  <div className="button-row"><Link className="secondary-button" to="/training">אימונים</Link><Link className="secondary-button" to="/history">היסטוריה</Link></div>
  {state.error?<p className="notice danger" role="alert">{state.error}</p>:null}{error?<p className="notice danger" role="alert">{error}</p>:null}
  {!session?<Card className="training-hero"><p className="route-kicker">LOCAL-FIRST / OFFLINE</p><h2>אין אימון פעיל</h2><p>התחילו אימון מקומי. תמונות ונתונים לא יישלחו לספק; ניתוח תמונה מוצג ככבוי עד לאישור ואימות ספק.</p><button className="primary-button" type="button" disabled={busy} onClick={()=>void startWorkout()}>התחל אימון</button></Card>:<>
- <Card className="live-context"><div className="split"><div><p className="route-kicker">ACTIVE SESSION</p><h2>{session.title}</h2><p className="card-muted">{session.localDate} · רוויזיה {session.revision} · {session.status}</p></div><div className="live-metrics"><strong><bdi>{fmt(metrics?.countedVolumeKg,1)}</bdi></strong><small>ק״ג×חזרות נרשמו{metrics?.complete?'':' · חלקי'}</small></div></div>
- {restSeconds!==null?<p className="pill" aria-live="off">מנוחה מאז הסט האחרון: <bdi>{Math.floor(restSeconds/60)}:{String(restSeconds%60).padStart(2,'0')}</bdi></p>:null}
- {activeExercise?<p className="pill">תרגיל פעיל: {activeExercise.displayNameHe}{activeExercise.equipment?` · ${activeExercise.equipment}`:''}</p>:<p className="notice warn">לא נבחר תרגיל.</p>}</Card>
+ <Card className="live-context"><div className="live-session-top"><div><p className="route-kicker">ACTIVE SESSION</p><h2>{session.title}</h2><p className="card-muted">{session.localDate} · {completedSetCount} סטים נרשמו</p></div><div className="live-metrics"><strong><bdi>{fmt(metrics?.countedVolumeKg,1)}</bdi></strong><small>ק״ג×חזרות{metrics?.complete?'':' · חלקי'}</small></div></div>
+ <div className="live-status-grid"><div><span>זמן אימון</span><strong className="num">{clockText(elapsedSeconds)}</strong></div><div><span>מנוחה</span><strong className="num">{restSeconds===null?'—':clockText(restSeconds)}</strong></div><div><span>תרגילים</span><strong className="num">{session.exercises.length}</strong></div></div>
+ {activeExercise?<div className="active-exercise-panel"><div className="split"><strong>{activeExercise.displayNameHe}</strong><small>{activeExercise.equipment||'ציוד לא צוין'}</small></div>{activeExercise.sets.length?<div className="set-strip">{activeExercise.sets.slice(-6).map(set=><span key={set.id} className={set.kind==='drop'?'drop':''}>סט {set.ordinal} · {set.segments.map(segment=>`${fmt(segment.loadValue,1)}×${segment.fullReps??'?'}`).join(' → ')}</span>)}</div>:<small className="card-muted">עדיין אין סטים בתרגיל זה.</small>}{previousComparable?<details className="previous-sets"><summary>השוואה לאימון קודם · {previousComparable.date}</summary>{previousComparable.exercise.sets.slice(-4).map(set=><span key={set.id}>סט {set.ordinal}: {set.segments.map(segment=>`${fmt(segment.loadValue,1)}×${segment.fullReps??'?'}`).join(' → ')}</span>)}</details>:null}</div>:<p className="notice warn">בחרו תרגיל כדי להתחיל — בלי ניחוש ציוד או בסיס משקל.</p>}
+ <div className="button-row live-context-actions">{live.undoSnapshot?<button className="secondary-button" type="button" disabled={busy||live.pendingProposal!==null} onClick={()=>void requestUndo()}>בטל פעולה אחרונה</button>:null}</div></Card>
  <Card className="live-chat"><h2>שיחה</h2><div className="chat-log" aria-live="polite" ref={chatRef}>{live.messages.length?live.messages.map(m=><div className={`chat-row ${m.role}`} key={m.id}><div className="chat-bubble"><small>{m.role==='user'?'אתם':m.role==='assistant'?'NIVNE':'מערכת'}{m.receipt?' · קבלת שמירה':''}</small><p>{m.text}</p></div></div>):<p className="card-muted">אין הודעות עדיין.</p>}</div>
   {visionCandidate?<Card><h2>מועמד מתמונה — דורש אימות</h2><p>{visionCandidate.name}{visionCandidate.equipment?` · ${visionCandidate.equipment}`:''}</p><p className="notice warn">זהו זיהוי ספק בלבד. הוא אינו מוכיח ציוד, משקל, ביצוע או חזרות.</p><div className="button-row"><button className="primary-button" type="button" disabled={busy} onClick={()=>{setExerciseName(visionCandidate.name);setEquipment(visionCandidate.equipment);setVisionCandidate(null);}}>אמת ובחר כמועמד</button><button className="secondary-button" type="button" onClick={()=>setVisionCandidate(null)}>דחה</button></div></Card>:null}
-  <Card><h2>תרגיל חדש</h2><div className="form-grid compact-form"><label className="field"><span>שם תרגיל</span><input className="input" value={exerciseName} onChange={e=>setExerciseName(e.target.value)} placeholder="למשל פולי עליון"/></label><label className="field"><span>ציוד/תצורה</span><input className="input" value={equipment} onChange={e=>setEquipment(e.target.value)} placeholder="מכונה / דאמבלים / כבל"/></label><button className="secondary-button" type="button" disabled={busy||!exerciseName.trim()} onClick={()=>void addExercise()}>בחר תרגיל</button></div></Card>
- {live.pendingProposal?<div className="proposal-card"><small>ממתין לאישור · רוויזיה צפויה {live.pendingProposal.expectedRevision}</small><h3>{live.pendingProposal.summaryHe}</h3>{live.pendingProposal.intent==='log_set'?<div className="inline-fields"><label className="field"><span>משקל</span><input className="input" type="number" step="any" value={live.pendingProposal.payload.parsed.loadValue??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_set')p.payload.parsed.loadValue=numberOrNull(e.target.value);});}}/></label><label className="field"><span>חזרות</span><input className="input" type="number" min="0" step="1" value={live.pendingProposal.payload.parsed.fullReps??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_set'){p.payload.parsed.fullReps=numberOrNull(e.target.value);p.payload.parsed.repStatus=p.payload.parsed.fullReps===null?'unknown':'exact';}});}}/></label></div>:null}{live.pendingProposal.intent==='log_drop_group'?<div className="stack">{live.pendingProposal.payload.parsed.segments.map((segment,index)=><div className="inline-fields" key={index}><label className="field"><span>מקטע {index+1} משקל</span><input className="input" type="number" step="any" value={segment.loadValue??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_drop_group'){const target=p.payload.parsed.segments[index];if(target)target.loadValue=numberOrNull(e.target.value);}});}}/></label><label className="field"><span>חזרות</span><input className="input" type="number" min="0" step="1" value={segment.fullReps??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_drop_group'){const target=p.payload.parsed.segments[index];if(target){target.fullReps=numberOrNull(e.target.value);target.repStatus=target.fullReps===null?'unknown':'exact';}}});}}/></label></div>)}</div>:null}<div className="button-row"><button className="primary-button" type="button" disabled={busy} onClick={()=>void confirmProposal()}>אשר ושמור</button><button className="secondary-button" type="button" disabled={busy} onClick={()=>void cancelProposal()}>ביטול</button></div></div>:null}
+  <details className="exercise-drawer"><summary><span>בחירת תרגיל</span><small>שם, ציוד ותצורה לפני סט ראשון</small></summary><div className="form-grid compact-form"><label className="field"><span>שם תרגיל</span><input className="input" value={exerciseName} onChange={e=>setExerciseName(e.target.value)} placeholder="למשל פולי עליון"/></label><label className="field"><span>ציוד/תצורה</span><input className="input" value={equipment} onChange={e=>setEquipment(e.target.value)} placeholder="מכונה / דאמבלים / כבל"/></label><button className="secondary-button" type="button" disabled={busy||!exerciseName.trim()} onClick={()=>void addExercise()}>בחר תרגיל</button></div></details>
+ {live.pendingProposal?<div className="proposal-card"><small>בדיקה לפני שמירה · אפשר לערוך או לבטל</small><h3>{live.pendingProposal.summaryHe}</h3>{live.pendingProposal.intent==='log_set'?<div className="inline-fields"><label className="field"><span>משקל</span><input className="input" type="number" step="any" value={live.pendingProposal.payload.parsed.loadValue??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_set')p.payload.parsed.loadValue=numberOrNull(e.target.value);});}}/></label><label className="field"><span>חזרות</span><input className="input" type="number" min="0" step="1" value={live.pendingProposal.payload.parsed.fullReps??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_set'){p.payload.parsed.fullReps=numberOrNull(e.target.value);p.payload.parsed.repStatus=p.payload.parsed.fullReps===null?'unknown':'exact';}});}}/></label></div>:null}{live.pendingProposal.intent==='log_drop_group'?<div className="stack">{live.pendingProposal.payload.parsed.segments.map((segment,index)=><div className="inline-fields" key={index}><label className="field"><span>מקטע {index+1} משקל</span><input className="input" type="number" step="any" value={segment.loadValue??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_drop_group'){const target=p.payload.parsed.segments[index];if(target)target.loadValue=numberOrNull(e.target.value);}});}}/></label><label className="field"><span>חזרות</span><input className="input" type="number" min="0" step="1" value={segment.fullReps??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_drop_group'){const target=p.payload.parsed.segments[index];if(target){target.fullReps=numberOrNull(e.target.value);target.repStatus=target.fullReps===null?'unknown':'exact';}}});}}/></label></div>)}</div>:null}<div className="button-row"><button className="primary-button" type="button" disabled={busy} onClick={()=>void confirmProposal()}>אשר ושמור</button><button className="secondary-button" type="button" disabled={busy} onClick={()=>void cancelProposal()}>ביטול</button></div></div>:null}
  <form className="live-composer" onSubmit={e=>{e.preventDefault();void send();}}><label className="sr-only" htmlFor="live-input">דיווח אימון</label><input id="live-input" className="input" value={input} disabled={busy} onChange={e=>setInput(e.target.value)} placeholder="20 קילו בכל יד 8 חזרות / עוד 7 / סיימתי"/><label className="icon-button" aria-label="צירוף תמונה מקומית"><input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" disabled={!visionEnabled} title={visionEnabled?undefined:'זיהוי תמונה מושבת מדיניות השרת'} onChange={e=>{void attachImage(e.target.files?.[0]);e.target.value='';}}/><span aria-hidden="true">▣</span></label><button className="primary-button" type="submit" disabled={busy||!input.trim()||live.pendingProposal!==null}>שלח</button></form>
  <p className="card-muted">ניתוח תמונה וספק AI: נשלח רק אחרי הסכמה מפורשת בכל פעם. הפרסר המקומי עובד ללא אינטרנט; דיווחים מלווים בסיס משקל ומקור, ונשמרים רק אחרי אישור.</p></Card>
  </>}

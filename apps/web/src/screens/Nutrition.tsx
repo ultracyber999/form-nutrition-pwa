@@ -79,7 +79,11 @@ export function NutritionScreen() {
       <div className="desktop-two">
         <Card>
           <h2>ארוחות</h2>
-          {activeEntries.length ? activeEntries.map((entry) => <EntryRow key={entry.id} entry={entry} onSave={(patch) => void run(() => repo.updateFoodEntry(entry.id, patch), 'הרשומה עודכנה')} onDelete={() => void run(async () => { await repo.deleteFoodEntry(entry.id); setDeletedUndo(entry); }, 'הרשומה נמחקה')} />) : <EmptyState title="עדיין אין רישום תזונה ליום זה" />}
+          {activeEntries.length ? <div className="meal-groups">{(['breakfast','lunch','snack','dinner','other'] as FoodEntry['mealType'][]).map((type) => {
+            const rows = activeEntries.filter((entry) => entry.mealType === type);
+            if (!rows.length) return null;
+            return <section className="meal-group" key={type}><h3>{mealLabels[type]}</h3>{rows.map((entry) => <EntryRow key={entry.id} entry={entry} onSave={(patch) => void run(() => repo.updateFoodEntry(entry.id, patch), 'הרשומה עודכנה')} onDelete={() => void run(async () => { await repo.deleteFoodEntry(entry.id); setDeletedUndo(entry); }, 'הרשומה נמחקה')} />)}</section>;
+          })}</div> : <EmptyState title="עדיין אין רישום תזונה ליום זה" />}
         </Card>
         <div className="stack">
           <Card>
@@ -172,7 +176,7 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
   const { repo } = useForm();
   const [mode, setMode] = useState<Mode>('search');
   const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(initialFoodId);
+  const [selectedId, setSelectedId] = useState<string | null>(initialFoodId ?? priorityFoods[0]?.id ?? null);
   const [quantity, setQuantity] = useState('100');
   const [mealType, setMealType] = useState<FoodEntry['mealType']>('lunch');
   const [manualName, setManualName] = useState('');
@@ -314,8 +318,8 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section ref={dialogRef} className="dialog" role="dialog" aria-modal="true" aria-labelledby="quick-add-title">
-        <header><h2 id="quick-add-title">הוספת מזון</h2><button className="icon-button" type="button" aria-label="סגירה" onClick={onClose}>×</button></header>
-        <div className="segmented" role="group" aria-label="אופן הוספה">
+        <header><h2 id="quick-add-title">Fuel Capture</h2><button className="icon-button" type="button" aria-label="סגירה" onClick={onClose}>×</button></header>
+        <div className="segmented capture-modes" role="group" aria-label="אופן הוספה">
           <button type="button" aria-pressed={mode === 'search'} onClick={() => setMode('search')}>חיפוש</button>
           <button type="button" aria-pressed={mode === 'chat'} onClick={() => setMode('chat')}>שיחה</button>
           <button type="button" aria-pressed={mode === 'manual'} onClick={() => setMode('manual')}>ידני</button>
@@ -330,13 +334,14 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
         </div>
         {mode === 'search' ? (
           <div className="form-grid">
-            <label className="field"><span>חיפוש מהיר · שם או כמות בגרמים</span><input autoFocus className="input" value={query} onChange={(event) => { const next = event.target.value; setQuery(next); setSelectedId(null); const parsed = parseFoodQuery(next); if (parsed.grams !== null) setQuantity(String(parsed.grams)); }} placeholder="180 גרם חזה עוף" /></label><p className="card-muted quick-phrase-hint">אפשר לכתוב למשל 180 גרם חזה עוף. בחרו תוצאה ואשרו את הכמות לפני שמירה. החיפוש מקומי ואינו מנחש ערכים.</p>
+            <label className="field"><span>חיפוש מהיר · שם או כמות בגרמים</span><input autoFocus className="input" value={query} onChange={(event) => { const next = event.target.value; setQuery(next); setSelectedId(null); const parsed = parseFoodQuery(next); if (parsed.grams !== null) setQuantity(String(parsed.grams)); }} placeholder="180 גרם חזה עוף" /></label><p className="card-muted quick-phrase-hint">חיפוש מקומי; אשרו תוצאה וכמות לפני שמירה.</p>
             <div className="result-list">{results.map((food) => <button key={food.id} className="result-option" type="button" aria-pressed={selectedId === food.id} onClick={() => setSelectedId(food.id)}><span>{food.name}<small className="card-muted" style={{ display: 'block' }}>{food.preparationState} · לפי 100 ג׳</small></span><bdi className="num">{fmt(food.nutrients.kcal)} קל׳</bdi></button>)}</div>
             {!results.length ? <div className="empty-state">לא נמצא מזון. ניתן להזין ערכים ידנית או לשמור מזון מותאם.</div> : null}
             <div className="inline-fields">
               <label className="field"><span>כמות (גרם)</span><input className="input" inputMode="decimal" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
               <label className="field"><span>ארוחה</span><select className="input" value={mealType} onChange={(event) => setMealType(event.target.value as FoodEntry['mealType'])}>{Object.entries(mealLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
             </div>
+            <div className="quantity-chips" role="group" aria-label="כמויות מהירות">{[50,100,150,200].map((grams)=><button key={grams} type="button" aria-pressed={nullableNumber(quantity)===grams} onClick={()=>setQuantity(String(grams))}><bdi className="num">{grams}</bdi> ג׳</button>)}</div>
             <div className="preview-box">{preview ? <><strong className="num">{fmt(preview.kcal, 1)} קל׳</strong><span>חלבון <bdi className="num">{fmt(preview.proteinG, 1)} ג׳</bdi> · פחמימות <bdi className="num">{fmt(preview.carbG, 1)} ג׳</bdi> · שומן <bdi className="num">{fmt(preview.fatG, 1)} ג׳</bdi></span><small>ערכים מחושבים לפי 100 ג׳ במצב ההכנה המוצג.</small></> : <span>בחר מזון והזן כמות להצגת ערכים.</span>}</div>
             <button className="primary-button" type="button" disabled={!selected || !preview || saving} onClick={() => void execute(() => repo.addFoodEntry({ localDate: date, mealType, foodVersionId: selected?.id ?? '', quantity: qty ?? 0, unit: 'g' }), 'המזון נוסף ליומן')}>הוספה ליומן</button>
           </div>
@@ -436,7 +441,7 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
             <label className="field"><span>ברקוד GTIN/EAN/UPC</span><input autoFocus className="input" inputMode="numeric" value={barcode} onChange={(event)=>{setBarcode(event.target.value.replace(/\D/g,''));setRemoteCandidate(null);}} placeholder="7290000000000" /></label>
             <div className="button-row"><button className="secondary-button" type="button" onClick={()=>void startBarcodeCamera()} disabled={scanning}>סריקת מצלמה</button>{scanning?<button className="secondary-button" type="button" onClick={stopBarcodeCamera}>עצירת סריקה</button>:null}</div>
             <video ref={videoRef} className="barcode-video" muted playsInline hidden={!scanning} aria-label="תצוגת מצלמה לסריקת ברקוד" />
-            <label className="check-row"><input type="checkbox" checked={lookupConsent} onChange={(event)=>setLookupConsent(event.target.checked)} />אני מאשר/ת שליחת הברקוד בלבד לשרת היישום לצורך חיפוש Open Food Facts</label>
+            <label className="check-row"><input type="checkbox" checked={lookupConsent} onChange={(event)=>setLookupConsent(event.target.checked)} />אני מאשר/ת שליחת הברקוד בלבד לשרת היישום; חיפוש חיצוני מושבת בבטא המקומית</label>
             <button className="secondary-button" type="button" disabled={!lookupConsent||barcode.length<8||saving} onClick={()=>void execute(async()=>{
               const response=await fetch(`/api/food-lookup?gtin=${encodeURIComponent(barcode)}&consent=true`);
               const body=await response.json() as {status?:string;candidate?:typeof remoteCandidate;error?:string};

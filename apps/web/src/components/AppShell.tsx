@@ -44,7 +44,7 @@ export function AppShell({ children, headingRef }: { children: ReactNode; headin
     { to: '/live', label: 'לייב', icon: 'training' as const },
     { to: '/progress', label: 'התקדמות', icon: 'progress' as const },
     { to: '/coach', label: 'המלצות', icon: 'coach' as const },
-    { to: '/settings', label: 'הגדרות', icon: 'settings' as const }
+    { to: '/settings', label: 'עוד', icon: 'settings' as const }
   ];
   return (
     <div className="app-shell">
@@ -55,6 +55,8 @@ export function AppShell({ children, headingRef }: { children: ReactNode; headin
         <div className="side-links">
           {navItems.map((item) => <NavLink key={item.to} to={item.to} aria-label={item.label}><NavIcon name={item.icon}/>{item.label}</NavLink>)}
           <NavLink to={`/check-in/${today}`}><NavIcon name="checkin"/>צ׳ק-אין</NavLink>
+          <NavLink to="/history"><NavIcon name="progress"/>היסטוריה</NavLink>
+          <NavLink to="/profile"><NavIcon name="today"/>פרופיל</NavLink>
         </div>
         <button className="secondary-button" type="button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? 'ערכת צבעים בהירה' : 'ערכת צבעים כהה'}</button>
         <div className="side-footer">נשמר מקומית במכשיר · אין סנכרון ענן</div>
@@ -74,7 +76,6 @@ export function AppShell({ children, headingRef }: { children: ReactNode; headin
         <NavLink to={`/nutrition/${today}`}><NavIcon name="nutrition"/>תזונה</NavLink>
         <NavLink to="/training"><NavIcon name="training"/>אימונים</NavLink>
         <NavLink to="/live"><NavIcon name="coach"/>לייב</NavLink>
-        <NavLink to="/progress"><NavIcon name="progress"/>התקדמות</NavLink>
         <NavLink to="/settings"><NavIcon name="settings"/>עוד</NavLink>
       </nav>
       <span className="sr-only" ref={headingRef as RefObject<HTMLSpanElement>} tabIndex={-1} />

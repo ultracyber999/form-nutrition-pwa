@@ -118,8 +118,8 @@ export function SettingsScreen() {
 
   return (
     <div className="stack-lg">
-      <PageHeader kicker="07 / CONTROL" title="הגדרות ונתונים" subtitle="תכנית, פרטיות, גיבוי ושחזור — בשליטת המשתמש." />
-      <Card><h2>הפרופיל האישי</h2><p className="card-muted">שם ודוא״ל מקומיים, ללא חשבון ענן או אימות דוא״ל.</p><Link className="secondary-button" to="/profile">עריכת פרופיל</Link></Card>
+      <PageHeader kicker="07 / CONTROL" title="עוד ושליטה" subtitle="ניווט משני, תכנית, פרטיות, גיבוי ושחזור — בלי לדחוף את הפעולות היומיות." />
+      <Card className="more-hub"><h2>מקומות נוספים</h2><div className="more-grid"><Link to="/progress"><strong>התקדמות</strong><span>מגמות ומדדים</span></Link><Link to="/coach"><strong>סקירה</strong><span>ראיות והמלצות</span></Link><Link to="/history"><strong>היסטוריה</strong><span>ביצועי כוח</span></Link><Link to={`/check-in/${todayInTimeZone(timezone)}`}><strong>צ׳ק-אין</strong><span>משקל ותחושה</span></Link><Link to="/profile"><strong>פרופיל</strong><span>זהות מקומית</span></Link></div></Card>
       {error ? <div className="notice danger" role="alert">{error}</div> : null}
       {notice ? <div className="notice">{notice}</div> : null}
       <div className="desktop-two">

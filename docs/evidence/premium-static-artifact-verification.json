@@ -1,0 +1,55 @@
+{
+  "status": "PASS",
+  "artifact": "/home/ubuntu/nivne-premium-static.tar.gz",
+  "sha256": "6f5728e3ee09b7eb6e26743d11039ad44279b779400bfabfff59a15b0c749197",
+  "buildFingerprint": "form-shell-build-d5a5cf1d320f",
+  "files": [
+    [
+      "assets/index-BMM_tYy0.css",
+      51741
+    ],
+    [
+      "assets/index-CgyOtpms.js",
+      767804
+    ],
+    [
+      "assets/legacyMigration-CXprLB2I.js",
+      4725
+    ],
+    [
+      "icons/icon-192.png",
+      4886
+    ],
+    [
+      "icons/icon-512.png",
+      33366
+    ],
+    [
+      "icons/icon.svg",
+      196
+    ],
+    [
+      "index.html",
+      1236
+    ],
+    [
+      "manifest.webmanifest",
+      740
+    ],
+    [
+      "sw.js",
+      1574
+    ]
+  ],
+  "forbidden": {
+    "testUtilsPresent": false,
+    "sourceMaps": [],
+    "apiDirectory": false
+  },
+  "localPreviewVerification": {
+    "indexHttpStatus": 200,
+    "foodLookupHttpStatus": 404,
+    "testUtilsHttpStatus": 404,
+    "securityHeadersPreserved": true
+  }
+}

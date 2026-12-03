@@ -24,7 +24,7 @@ describe('semantic design tokens', () => {
   });
 
   it('preserves mandated touch target and breakpoints', () => {
-    expect(tokens.touchMin).toBe(44);
+    expect(tokens.touchMin).toBe(48);
     expect(tokens.breakpoints).toEqual({ tablet: 768, desktop: 1200 });
   });
 });

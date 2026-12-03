@@ -103,19 +103,19 @@ export function CheckInScreen() {
       }} />
       <Card>
         <h2>מדידות והרגלים</h2>
-        <div className="inline-fields">
+        <div className="checkin-grid">
           <div className="field"><label htmlFor="weight">משקל (ק״ג)</label><input className="input" id="weight" inputMode="decimal" value={weight} onChange={(e) => mark(setWeight)(e.target.value)} /></div>
           <div className="field"><label htmlFor="waist">היקף מותניים (ס״מ)</label><input className="input" id="waist" inputMode="decimal" value={waist} onChange={(e) => mark(setWaist)(e.target.value)} /></div>
         </div>
-        <div className="inline-fields">
+        <div className="checkin-grid">
           <div className="field"><label htmlFor="steps">צעדים</label><input className="input" id="steps" inputMode="numeric" value={steps} onChange={(e) => mark(setSteps)(e.target.value)} /></div>
           <div className="field"><label htmlFor="water">מים (מ״ל)</label><div className="button-row"><input className="input" id="water" inputMode="numeric" value={water} onChange={(e) => mark(setWater)(e.target.value)} /><button className="secondary-button" type="button" onClick={() => mark(setWater)(String((nullableNumber(water) ?? 0) + 250))}>+250</button></div></div>
         </div>
-        <div className="inline-fields">
+        <div className="checkin-grid">
           <div className="field"><label htmlFor="sleep">שינה (שעות)</label><input className="input" id="sleep" inputMode="decimal" value={sleep} onChange={(e) => mark(setSleep)(e.target.value)} /></div>
           <div className="field"><label htmlFor="training">אימון</label><select className="input" id="training" value={training} onChange={(e) => { setTraining(e.target.value); setDirty(true); }}><option value="unknown">לא ידוע</option><option value="strength">כוח</option><option value="rest">מנוחה</option><option value="other">אחר</option></select></div>
         </div>
-        <div className="inline-fields">
+        <div className="checkin-grid">
           <div className="field"><label htmlFor="hunger">רעב (1–5)</label><input className="input" id="hunger" inputMode="numeric" min="1" max="5" value={hunger} onChange={(e) => mark(setHunger)(e.target.value)} /></div>
           <div className="field"><label htmlFor="energy">אנרגיה (1–5)</label><input className="input" id="energy" inputMode="numeric" min="1" max="5" value={energy} onChange={(e) => mark(setEnergy)(e.target.value)} /></div>
         </div>
@@ -123,7 +123,7 @@ export function CheckInScreen() {
         <label className="check-row" htmlFor="concerning-symptoms"><input id="concerning-symptoms" type="checkbox" checked={concerningSymptoms} onChange={(e) => { setConcerningSymptoms(e.target.checked); setDirty(true); }} /><span>נרשמו היום תסמינים מדאיגים</span></label>
         {concerningSymptoms ? <div className="notice danger">אם מדובר בהתעלפות, כאב בחזה או חולשה חמורה — פנו לבדיקה רפואית דחופה. NIVNE לא יציע הפחתת קלוריות במצב זה.</div> : null}
         {error ? <div className="notice danger" role="alert">{error}</div> : null}
-        <div className="button-row"><button className="primary-button" type="button" disabled={saving} onClick={() => void save()}>{saving ? 'שומר במכשיר…' : 'שמירת צ׳ק-אין'}</button>{dirty ? <span className="pill warn">יש שינויים שלא נשמרו</span> : <span className="pill good">הכול שמור</span>}</div>
+        <div className="button-row checkin-actions"><button className="primary-button" type="button" disabled={saving} onClick={() => void save()}>{saving ? 'שומר במכשיר…' : 'שמירת צ׳ק-אין'}</button>{dirty ? <span className="pill warn">יש שינויים שלא נשמרו</span> : <span className="pill good">הכול שמור</span>}</div>
       </Card>
       <Card>
         <h2>היסטוריית מדידות לתאריך</h2>

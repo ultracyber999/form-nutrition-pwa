@@ -113,7 +113,7 @@ export function CoachScreen() {
       </Card>
       <Card>
         <h2>חלונות ראיות</h2>
-        <div className="table-wrap evidence-table"><table><thead><tr><th>שבוע</th><th>שקילות</th><th>יומן מלא</th><th>ממוצע משקל</th><th>ממוצע קל׳</th><th>צעדים</th></tr></thead><tbody>{result.evidence.windows.map((window) => <tr key={window.index}><td>{window.index === 0 ? 'נוכחי' : window.index === 1 ? 'קודם' : 'לפני כן'}<br /><small>{window.startDate}–{window.endDate}</small></td><td>{window.weightDays}/7</td><td>{window.completeFoodDays}/7</td><td><bdi className="num">{fmt(window.weightMeanKg, 2)}</bdi></td><td><bdi className="num">{fmt(window.intakeMeanKcal)}</bdi></td><td>{window.stepDays}/7</td></tr>)}</tbody></table></div>
+        <div className="table-wrap evidence-table" tabIndex={0} aria-label="ראיות שבועיות של הסקירה"><table><thead><tr><th>שבוע</th><th>שקילות</th><th>יומן מלא</th><th>ממוצע משקל</th><th>ממוצע קל׳</th><th>צעדים</th></tr></thead><tbody>{result.evidence.windows.map((window) => <tr key={window.index}><td>{window.index === 0 ? 'נוכחי' : window.index === 1 ? 'קודם' : 'לפני כן'}<br /><small>{window.startDate}–{window.endDate}</small></td><td>{window.weightDays}/7</td><td>{window.completeFoodDays}/7</td><td><bdi className="num">{fmt(window.weightMeanKg, 2)}</bdi></td><td><bdi className="num">{fmt(window.intakeMeanKcal)}</bdi></td><td>{window.stepDays}/7</td></tr>)}</tbody></table></div>
         <p className="card-muted">שינוי אחרון: <bdi className="num">{fmt(result.evidence.deltas.recentKg, 2)} ק״ג</bdi> · שינוי קודם: <bdi className="num">{fmt(result.evidence.deltas.priorKg, 2)} ק״ג</bdi></p>
       </Card>
       {confirming && activePlan ? (

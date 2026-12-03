@@ -1,0 +1,50 @@
+{
+  "f01ActiveAdjustmentBranch": {
+    "status": "PASS",
+    "observed": "דלג לתוכן\nNIVNE.\nBUILT FROM WITHIN.\nPERSONAL PERFORMANCE\nהיום\nתזונה\nאימונים\nלייב\nהתקדמות\nהמלצות\nעוד\nצ׳ק-אין\nהיסטוריה\nפרופיל\nערכת צבעים בהירה\nנשמר מקומית במכשיר · אין סנכרון ענן\n\n05 / INSIGHT\n\nסקירה והמלצות\n\nסקירה דטרמיניסטית ושקופה. אין שינוי אוטומטי ביעדים.\n\nניתן לשקול התאמה קטנה לאחר בדיקת הנתונים\nלבדיקה\n\nגרסת מדיניות form-coach-v1.0 · נכון ל־2026-12-03\n\nנמצאה תקיעות עם כיסוי נתונים מספק\nשמירת ס"
+  },
+  "f01PausedGoalSafetyOverride": {
+    "status": "PASS"
+  },
+  "f05UnknownCalorieUpperBound": {
+    "status": "PASS",
+    "ringLabel": "נותרו לכל היותר 2,000 קלוריות מתוך יעד 2,000; הערכה חלקית",
+    "timezoneObserved": "Asia/Jerusalem"
+  },
+  "f06MissingDateGapSegments": {
+    "status": "PASS",
+    "lines": 1,
+    "points": 3
+  },
+  "f02BrowserHistoricalPlanGuard": {
+    "status": "PASS",
+    "errors": [
+      "historical-plan-revision",
+      "invalid-checkin"
+    ]
+  },
+  "f03BrowserRuntimeValidation": {
+    "status": "PASS",
+    "errors": [
+      "historical-plan-revision",
+      "invalid-checkin"
+    ]
+  },
+  "f07ConfiguredTimezoneUiDate": {
+    "status": "PASS",
+    "expected": "2026-12-03",
+    "displayedDate": "2026-12-03"
+  },
+  "f08BrowserPreImportBackup": {
+    "status": "PASS",
+    "backupEntries": 22,
+    "currentEntries": 0,
+    "restoreControl": true
+  },
+  "f04BrowserAtomicFailure": {
+    "status": "PASS",
+    "checkin": false,
+    "measurementCount": 0
+  }
+}
+browser-exit:0
