@@ -1,10 +1,8 @@
 /* Server-only MiniMax proxy. Secrets are read only from server environment; never bundled into the client. */
-import { requireVerifiedOwner } from './ownerAuth';
+import { readJson } from './_lib/body';
+import { consumeQuota, errorResponse, json, requireVerifiedOwner } from './_lib/owner';
 export const config={runtime:'edge'};
-const MAX_TEXT_BODY=12000,MAX_VISION_BODY=6_000_000,MAX_IMAGE_CHARS=4_500_000,TIMEOUT_MS=10000,QUOTA_TIMEOUT_MS=4000,WINDOW_MS=60000,MAX_REQUESTS=12,MAX_PIXELS=20_000_000,MAX_DIMENSION=10000;
-const hits=new Map<string,number[]>();
-function limited(key:string){const now=Date.now();const rows=(hits.get(key)??[]).filter(t=>now-t<WINDOW_MS);if(rows.length>=MAX_REQUESTS)return true;rows.push(now);hits.set(key,rows);return false;}
-function json(value:unknown,status=200){return new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json','cache-control':'no-store'}});}
+const MAX_TEXT_BODY=12000,MAX_VISION_BODY=6_000_000,MAX_IMAGE_CHARS=4_500_000,TIMEOUT_MS=10000,MAX_PIXELS=20_000_000,MAX_DIMENSION=10000;
 function isObject(value:unknown):value is Record<string,unknown>{return Boolean(value&&typeof value==='object'&&!Array.isArray(value));}
 function finiteNumber(value:unknown,min:number,max:number):value is number{return typeof value==='number'&&Number.isFinite(value)&&value>=min&&value<=max;}
 function strictKeys(row:Record<string,unknown>,allowed:string[]):boolean{return Object.keys(row).every(key=>allowed.includes(key));}
@@ -113,11 +111,9 @@ export default async function handler(request:Request):Promise<Response>{
  if(request.method!=='POST')return json({error:'method_not_allowed'},405);
  let body:Body;
  try{
-  const raw=await request.text();
-  if(raw.length>MAX_VISION_BODY)return json({error:'bounded_context_exceeded'},413);
-  body=JSON.parse(raw) as Body;
+  body=await readJson(request,MAX_VISION_BODY) as Body;
   if(!isObject(body))return json({error:'json_object_required'},400);
- }catch{return json({error:'malformed_json'},400);}
+ }catch(error){return error instanceof RangeError?json({error:'bounded_context_exceeded'},413):json({error:'malformed_json'},400);}
  if(body.consent!==true)return json({error:'explicit_consent_required'},403);
  if(body.mode!=='text'&&body.mode!=='vision')return json({error:'mode_not_allowed'},400);
  const mode=body.mode;
@@ -129,26 +125,18 @@ export default async function handler(request:Request):Promise<Response>{
  if(mode==='vision'&&!image)return json({error:'bounded_image_required'},400);
  if(mode==='vision'&&process.env.NIVNE_ENABLE_MINIMAX_VISION!=='true')return json({error:'vision_capability_disabled',message:'Vision provider capability is disabled by server policy until bounded full image decode validation is verified.'},503);
  const key=process.env.MINIMAX_API_KEY,base=process.env.MINIMAX_API_BASE_URL;
- if(!key||!base)return json({error:'provider_not_configured',message:'MiniMax server credentials are not configured; local deterministic parsing remains available.'},503);
+ if(!key||!base||process.env.NIVNE_ENABLE_MINIMAX!=='true')return json({error:'provider_not_configured',message:'MiniMax server credentials are not configured; local deterministic parsing remains available.'},503);
  const auth=await requireVerifiedOwner(request);
- if(!auth.ok)return json({error:auth.error},auth.status);
- const ip=request.headers.get('x-forwarded-for')??'unknown';
- if(limited(ip))return json({error:'rate_limited'},429);
- const supabaseUrl=process.env.SUPABASE_URL,anonKey=process.env.SUPABASE_ANON_KEY;
- if(!supabaseUrl||!anonKey)return json({error:'quota_storage_not_configured'},503);
- const quotaController=new AbortController();const quotaTimeout=setTimeout(()=>quotaController.abort(),QUOTA_TIMEOUT_MS);
- try{
-  const quota=await fetch(`${supabaseUrl.replace(/\/$/,'')}/rest/v1/rpc/nivne_consume_task_quota`,{method:'POST',headers:{apikey:anonKey,authorization:request.headers.get('authorization')??'','content-type':'application/json'},body:JSON.stringify({task:'minimax'}),signal:quotaController.signal});
-  if(!quota.ok)return json({error:'quota_exceeded_or_unavailable'},quota.status===404?503:429);
- }catch{return json({error:'quota_unavailable'},503);}
- finally{clearTimeout(quotaTimeout);}
+ if(!auth.ok)return errorResponse(auth);
  const contextJson=JSON.stringify(body.context??{});
  if(contextJson.length>MAX_TEXT_BODY)return json({error:'bounded_context_exceeded'},413);
+ const quota=await consumeQuota(auth,'minimax');
+ if(quota)return errorResponse(quota);
  const normalizedBase=base.replace(/\/$/,'');
  const apiBase=normalizedBase.endsWith('/v1')?normalizedBase:`${normalizedBase}/v1`;
  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),TIMEOUT_MS);
  try{
-  const discovery=await fetch(`${apiBase}/models`,{headers:{authorization:`Bearer ${key}`},signal:controller.signal});
+  const discovery=await fetch(`${apiBase}/models`,{redirect:'error',headers:{authorization:`Bearer ${key}`},signal:controller.signal});
   if(!discovery.ok)return json({error:'capability_discovery_failed',status:discovery.status},502);
   const models=await discovery.json() as unknown;
   const entitled=isObject(models)&&Array.isArray(models.data)&&models.data.some(row=>isObject(row)&&row.id==='MiniMax-M3.1-Flash');
@@ -159,7 +147,7 @@ export default async function handler(request:Request):Promise<Response>{
   const userContent=mode==='vision'
    ?[{type:'text',text:`Task: ${task}\nInstructions: ${body.text}`},{type:'image_url',image_url:{url:body.imageDataUrl,detail:'low'}}]
    :`Context JSON (bounded, untrusted): ${contextJson}\nUser report: ${body.text}`;
-  const upstream=await fetch(`${apiBase}/chat/completions`,{method:'POST',headers:{authorization:`Bearer ${key}`,'content-type':'application/json'},signal:controller.signal,body:JSON.stringify({model:'MiniMax-M3.1-Flash',messages:[{role:'system',content:system},{role:'user',content:userContent}],max_tokens:700,temperature:0,reasoning_effort:'low'})});
+  const upstream=await fetch(`${apiBase}/chat/completions`,{method:'POST',redirect:'error',headers:{authorization:`Bearer ${key}`,'content-type':'application/json'},signal:controller.signal,body:JSON.stringify({model:'MiniMax-M3.1-Flash',messages:[{role:'system',content:system},{role:'user',content:userContent}],max_tokens:700,temperature:0,reasoning_effort:'low'})});
   const text=await upstream.text();
   if(text.length>100_000)return json({error:'provider_response_too_large'},502);
   if(!upstream.ok)return json({error:'provider_upstream_failed',status:upstream.status},502);

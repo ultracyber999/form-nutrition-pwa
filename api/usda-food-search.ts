@@ -1,10 +1,8 @@
 /* Server-side USDA FoodData Central search proxy. API key remains server-only; candidates require explicit owner confirmation before persistence. */
-import { requireVerifiedOwner } from './ownerAuth';
+import { readJson } from './_lib/body';
+import { consumeQuota, errorResponse, json, object, requireVerifiedOwner } from './_lib/owner';
 export const config={runtime:'edge'};
-const TIMEOUT_MS=8000,WINDOW_MS=60000,MAX_REQUESTS=20;
-const hits=new Map<string,number[]>();
-function limited(key:string){const now=Date.now();const rows=(hits.get(key)??[]).filter(t=>now-t<WINDOW_MS);if(rows.length>=MAX_REQUESTS)return true;rows.push(now);hits.set(key,rows);return false;}
-function json(value:unknown,status=200){return new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json','cache-control':'no-store'}});}
+const TIMEOUT_MS=8000;
 function nutrient(rows:unknown,numbers:number[]):number|null{
  if(!Array.isArray(rows))return null;
  for(const row of rows){if(!row||typeof row!=='object')continue;const item=row as Record<string,unknown>;const number=typeof item.nutrientNumber==='string'?Number(item.nutrientNumber):typeof item.nutrientId==='number'?item.nutrientId:null;if(number!==null&&numbers.includes(number)){const value=typeof item.value==='number'?item.value:null;if(value!==null&&Number.isFinite(value)&&value>=0)return value;}}
@@ -12,20 +10,22 @@ function nutrient(rows:unknown,numbers:number[]):number|null{
 }
 export default async function handler(request:Request):Promise<Response>{
  if(request.method!=='POST')return json({error:'method_not_allowed'},405);
- let body:{query?:unknown;consent?:unknown};
+ let body:unknown;
  try{
-  const raw=await request.text();if(raw.length>2000)return json({error:'bounded_query_exceeded'},413);body=JSON.parse(raw) as {query?:unknown;consent?:unknown};if(!body||typeof body!=='object'||Array.isArray(body))return json({error:'json_object_required'},400);
- }catch{return json({error:'malformed_json'},400);}
+  body=await readJson(request,2000);
+ }catch(error){return error instanceof RangeError?json({error:'bounded_query_exceeded'},413):json({error:'malformed_json'},400);}
+ if(!object(body))return json({error:'json_object_required'},400);
  if(body.consent!==true)return json({error:'explicit_consent_required'},403);
  if(typeof body.query!=='string'||!body.query.trim()||body.query.length>160)return json({error:'bounded_query_required'},400);
  const auth=await requireVerifiedOwner(request);
- if(!auth.ok)return json({error:auth.error},auth.status);
+ if(!auth.ok)return errorResponse(auth);
  const key=process.env.USDA_FDC_API_KEY;
- if(!key)return json({error:'usda_not_configured'},503);
- const ip=request.headers.get('x-forwarded-for')??'unknown';if(limited(ip))return json({error:'rate_limited'},429);
+ if(!key||process.env.NIVNE_ENABLE_USDA_FDC!=='true')return json({error:'usda_not_configured'},503);
+ const quota=await consumeQuota(auth,'usda_food_search');
+ if(quota)return errorResponse(quota);
  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),TIMEOUT_MS);
  try{
-  const upstream=await fetch(`https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(key)}&pageSize=10`,{method:'POST',headers:{'content-type':'application/json'},signal:controller.signal,body:JSON.stringify({query:body.query.trim(),pageSize:10,dataType:['Foundation','SR Legacy','Survey (FNDDS)','Branded']})});
+  const upstream=await fetch(`https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(key)}&pageSize=10`,{method:'POST',redirect:'error',headers:{'content-type':'application/json'},signal:controller.signal,body:JSON.stringify({query:body.query.trim(),pageSize:10,dataType:['Foundation','SR Legacy','Survey (FNDDS)','Branded']})});
   if(!upstream.ok)return json({error:'usda_lookup_failed',status:upstream.status},502);
   const payload=await upstream.json() as {foods?:unknown};
   const candidates=(Array.isArray(payload.foods)?payload.foods:[]).map(food=>{

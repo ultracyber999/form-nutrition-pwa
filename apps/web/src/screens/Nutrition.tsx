@@ -471,7 +471,7 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
             <video ref={videoRef} className="barcode-video" muted playsInline hidden={!scanning} aria-label="תצוגת מצלמה לסריקת ברקוד" />
             <label className="check-row"><input type="checkbox" checked={lookupConsent} onChange={(event)=>setLookupConsent(event.target.checked)} />אני מאשר/ת שליחת הברקוד בלבד לשרת היישום; חיפוש חיצוני מושבת בבטא המקומית</label>
             <button className="secondary-button" type="button" disabled={!lookupConsent||barcode.length<8||saving} onClick={()=>void execute(async()=>{
-              const response=await fetch(`/api/food-lookup?gtin=${encodeURIComponent(barcode)}&consent=true`);
+              const response=await authFetch(`/api/food-lookup?gtin=${encodeURIComponent(barcode)}&consent=true`);
               const body=await response.json() as {status?:string;candidate?:typeof remoteCandidate;error?:string};
               if(!response.ok||!body.candidate)throw new Error(body.error==='invalid_gtin'?'ברקוד לא תקין — כולל ספרת ביקורת':'לא נמצא מוצא מאומת לברקוד');
               setRemoteCandidate(body.candidate);
