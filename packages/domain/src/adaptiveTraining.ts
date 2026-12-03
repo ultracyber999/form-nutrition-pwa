@@ -349,7 +349,19 @@ export function unifiedAdaptiveDecision(input: AdaptiveDecisionInput): {
       evidenceDates: dates
     });
   }
-  const broadDeterioration = deteriorated.length >= minGroups;
+  // AT-04: breadth requires genuinely distinct exercise identities. Multiple configuration
+  // keys (segment semantics) for one exercise collapse to a single independent unit;
+  // they can never establish independent whole-body fatigue.
+  const independentDeteriorated = new Map<string, { groupKey: string; dates: string[] }>();
+  for (const row of deteriorated) {
+    // exerciseKey is the first 6 pipe-joined parts (he|en|variant|equipment|loadBasis|loadUnit);
+    // independence unit = names+variant+equipment (parts 0-3): segment semantics and load
+    // basis configuration never inflate breadth, while genuinely distinct exercises do.
+    const parts = row.groupKey.split('|');
+    const exerciseIdentity = parts.length >= 4 ? parts.slice(0, 4).join('|') : row.groupKey;
+    if (!independentDeteriorated.has(exerciseIdentity)) independentDeteriorated.set(exerciseIdentity, row);
+  }
+  const broadDeterioration = independentDeteriorated.size >= minGroups;
   const recoverySufficient = input.recoveryEvidenceSufficient === true;
   // AT-01: coverage is not fatigue. A deload proposal additionally requires positive
   // evidence of impaired recovery; unknown (null) or evidence-of-normal (false) never qualifies.
@@ -371,7 +383,7 @@ export function unifiedAdaptiveDecision(input: AdaptiveDecisionInput): {
       proposed: proposeDeload,
       reasons,
       evidenceDates: [...new Set(deteriorated.flatMap((row) => row.dates))].sort(),
-      affectedGroups: deteriorated.map((row) => row.groupKey)
+      affectedGroups: [...independentDeteriorated.values()].map((row) => row.groupKey)
     },
     policyNote: 'adaptive-baseline-v1: research-informed engineering heuristics, not scientifically validated thresholds'
   };

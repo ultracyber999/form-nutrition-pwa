@@ -89,16 +89,17 @@ describe('AT-01 recovery context resolution through coordinator', () => {
 
   it('impaired recovery evidence plus broad deterioration across independent patterns proposes deload', () => {
     // three independent movement patterns — implement via distinct semantic keys
-    const build = (suffix: string, loadBasis: 'external_load' | 'machine_stack' | 'cable_stack') => {
+    const build = (suffix: string, name: string) => {
       const sessions = [...B.map((d) => session(d, 100, 8)), ...R.map((d) => session(d, 100, 5))];
       return sessions.map((s, i) => {
         const copy = structuredClone(s);
         copy.id = stableUuid(`${suffix}-${i}`);
-        copy.exercises[0]!.sets[0]!.segments[0]!.loadBasis = loadBasis;
+        copy.exercises[0]!.displayNameEn = name;
+        copy.exercises[0]!.aliases = [name.toLowerCase()];
         return copy;
       });
     };
-    const sessions = [...build('a', 'external_load'), ...build('b', 'machine_stack'), ...build('c', 'cable_stack')];
+    const sessions = [...build('a', 'Bench'), ...build('b', 'Row'), ...build('c', 'Curl')];
     const impairedRecovery = ['2026-02-16','2026-02-17','2026-02-18','2026-02-19','2026-02-20','2026-02-24','2026-02-25','2026-02-26'].map((d) => checkin(d, 5, 2));
     const result = coordinatedAdaptiveRecommendations(sessions, { referenceDate: REFERENCE, checkins: impairedRecovery });
     expect(result.recovery.impairedRecovery).toBe(true);
@@ -111,5 +112,24 @@ describe('AT-01 recovery context resolution through coordinator', () => {
     const result = coordinatedAdaptiveRecommendations(deteriorating, { referenceDate: REFERENCE, checkins: [] });
     expect(result.recovery.evidenceSufficient).toBeNull();
     expect(result.decision.deloadProposal.proposed).toBe(false);
+  });
+});
+describe('AT-04 breadth independence — QA regression 7', () => {
+  it('same-exercise segment/configuration variants never inflate whole-body fatigue breadth', () => {
+    // one exercise (same names/equipment) across three segment configurations — must count as ONE independent unit.
+    const build = (suffix: string, loadBasis: 'external_load' | 'machine_stack' | 'cable_stack') => {
+      const sessions = [...B.map((d) => session(d, 100, 8)), ...R.map((d) => session(d, 100, 5))];
+      return sessions.map((s, i) => {
+        const copy = structuredClone(s);
+        copy.id = stableUuid(`indep-${suffix}-${i}`);
+        copy.exercises[0]!.sets[0]!.segments[0]!.loadBasis = loadBasis;
+        return copy;
+      });
+    };
+    const sessions = [...build('a', 'external_load'), ...build('b', 'machine_stack'), ...build('c', 'cable_stack')];
+    const impairedRecovery = ['2026-02-16','2026-02-17','2026-02-18','2026-02-19','2026-02-20','2026-02-24'].map((d) => checkin(d, 5, 2));
+    const result = coordinatedAdaptiveRecommendations(sessions, { referenceDate: REFERENCE, checkins: impairedRecovery });
+    expect(result.decision.deloadProposal.proposed).toBe(false);
+    expect(result.decision.deloadProposal.reasons).toContain('deterioration_localized_insufficient_breadth_for_whole_body_fatigue');
   });
 });
