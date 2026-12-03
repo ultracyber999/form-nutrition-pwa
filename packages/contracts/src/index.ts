@@ -664,9 +664,21 @@ export const liveStateSchema = z.object({
 });
 export type LiveState = z.infer<typeof liveStateSchema>;
 
+export const catalogPackageReferenceSchema = z.object({
+  provider: z.string().min(1).max(80),
+  packageId: z.string().min(1).max(80),
+  packageHash: z.string().regex(/^[0-9a-f]{64}$/),
+  normalizedSha256: z.string().regex(/^[0-9a-f]{64}$/).nullable().optional(),
+  gzipSha256: z.string().regex(/^[0-9a-f]{64}$/).nullable().optional(),
+  manifestSha256: z.string().regex(/^[0-9a-f]{64}$/).nullable().optional(),
+  sourceVersions: z.array(z.string().max(80)).default([]),
+  restoration: z.enum(['reinstall-verified-package', 'referenced-rows-included']).default('referenced-rows-included')
+});
+export type CatalogPackageReference = z.infer<typeof catalogPackageReferenceSchema>;
+
 export const exportBundleSchema = z.object({
   format: z.literal('form-export'),
-  schemaVersion: z.literal(1),
+  schemaVersion: z.union([z.literal(1), z.literal(2)]),
   exportedAt: isoDateTimeSchema,
   profile: profileSchema.nullable(),
   goal: goalSchema.nullable(),
@@ -684,6 +696,7 @@ export const exportBundleSchema = z.object({
   historyArchive: historyArchiveSchema.nullable().optional(),
   localIdentity: localIdentitySchema.nullable().optional(),
   canonicalWorkouts: canonicalWorkoutStoreSchema.optional(),
-  liveState: liveStateSchema.nullable().optional()
+  liveState: liveStateSchema.nullable().optional(),
+  catalogPackages: z.array(catalogPackageReferenceSchema).optional()
 });
 export type ExportBundle = z.infer<typeof exportBundleSchema>;

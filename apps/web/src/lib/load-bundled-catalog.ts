@@ -41,6 +41,18 @@ export async function loadBundledCatalog(repo: FormRepository) {
   if (manifest.compressedBytes !== undefined && compressed.byteLength !== manifest.compressedBytes) throw new Error('גודל חבילת USDA אינו תואם למניפסט המאומת');
   if (await sha256(compressed) !== manifest.gzipSha256) throw new Error('חתימת חבילת USDA אינה תואמת למניפסט המאומת');
 
+  // Early verified reactivation: when the exact verified package is already active,
+  // skip decompression, parsing and rewriting entirely. Integrity is proven by the
+  // stored active-version fingerprint, not by row counts.
+  const alreadyActive = await repo.verifiedActiveCatalogPackage(manifest.provider ?? 'usda-fdc');
+  if (alreadyActive?.packageId === PACKAGE_ID && alreadyActive.gzipSha256 === manifest.gzipSha256) {
+    return {
+      activated: typeof alreadyActive.rowCount === 'number' ? alreadyActive.rowCount : manifest.rowCount,
+      quarantined: typeof alreadyActive.quarantined === 'number' ? alreadyActive.quarantined : 0,
+      rollbackKey: `catalog-rollback-${manifest.provider ?? 'usda-fdc'}-v1`
+    };
+  }
+
   const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip')).pipeThrough(new TextDecoderStream());
   const reader = stream.getReader();
   const chunks: string[] = [];
@@ -63,6 +75,8 @@ export async function loadBundledCatalog(repo: FormRepository) {
   return repo.activateCatalogPackage(chunks.join(''), PACKAGE_ID, {
     rowCount: manifest.rowCount,
     normalizedSha256: manifest.normalizedSha256,
+    gzipSha256: manifest.gzipSha256,
+    manifestSha256: OFFICIAL_USDA_MANIFEST_SHA256,
     provider: manifest.provider ?? 'usda-fdc',
     license: manifest.license ?? 'CC0-1.0',
     sourceVersions: manifest.sourceVersions ?? [],

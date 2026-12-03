@@ -74,7 +74,25 @@ describe('conversational nutrition parsing',()=>{
   ]);
  });
 
- it('RC3 multi-item scenarios split Hebrew conjunctions and preserve fail-closed ambiguity',()=>{
+ it('RC4 context-aware segmentation does not split vav-prefixed food names or composition phrases',()=>{
+  const vanilla=parseConversationalMeal('אכלתי 150 גרם יוגורט וניל',runtimeFoods);
+  expect(vanilla.items).toHaveLength(1);
+  expect(vanilla.items[0]?.name).toContain('וניל');
+  const waffle=parseConversationalMeal('אכלתי 30 גרם וופל',runtimeFoods);
+  expect(waffle.items).toHaveLength(1);
+  expect(waffle.items[0]?.name).toBe('וופל');
+  const skin=parseConversationalMeal('100g chicken breast with skin',runtimeFoods);
+  expect(skin.items).toHaveLength(1);
+  expect(skin.items[0]?.name).toContain('skin');
+});
+
+it('RC4 generic שמן stays ambiguous instead of resolving to almond oil',()=>{
+  const draft=parseConversationalMeal('אכלתי 10 גרם שמן',runtimeFoods);
+  expect(draft.items).toHaveLength(1);
+  expect(draft.items[0]?.identityStatus).not.toBe('resolved');
+});
+
+it('RC3 multi-item scenarios split Hebrew conjunctions and preserve fail-closed ambiguity',()=>{
   const draft=parseConversationalMeal('אכלתי 150 גרם אורז מבושל עם 180 גרם חזה עוף מבושל ו-2 ביצים קשות',runtimeFoods);
   expect(draft.items).toHaveLength(3);
   expect(draft.items[0]).toMatchObject({quantityG:150,identityStatus:'resolved'});

@@ -114,6 +114,43 @@ describe('real USDA Foundation catalog release gate',()=>{
    expect((await repo.searchFoods('חומוס'))[0]?.name).toBe('Hummus, commercial');
   }finally{await repo.db.delete();}
  },20000);
+
+ it('exports a portable owner backup without unreferenced official catalog rows and restores exact references',async()=>{
+  const repo=new FormRepository(new FormDatabase('portable-backup-source'),()=>new Date('2026-01-02T10:00:00Z'));
+  const restore=new FormRepository(new FormDatabase('portable-backup-restore'),()=>new Date('2026-01-02T10:00:00Z'));
+  try{
+   const compressed=fs.readFileSync(path.resolve(__dirname,'../../../apps/web/public/catalog/usda-fdc-core-2026-01.jsonl.gz'));
+   const jsonl=gunzipSync(compressed).toString('utf8');
+   await repo.activateCatalogPackage(jsonl,'usda-fdc-core-2026-01');
+   const hummus=(await repo.searchFoods('חומוס'))[0];
+   expect(hummus?.name).toBe('Hummus, commercial');
+   const entry=await repo.addFoodEntry({localDate:'2026-01-02',mealType:'lunch',foodVersionId:hummus!.id,quantity:100,unit:'g'});
+   await repo.saveTemplateFromEntries('hummus lunch',[entry.id]);
+   await repo.saveMeasurement({type:'weight',value:80,unit:'kg',measuredAt:'2026-01-02T08:00:00+02:00',localDate:'2026-01-02',source:'manual',externalSampleId:null});
+   await repo.saveCheckin({localDate:'2026-01-02',steps:8000,waterMl:2000,sleepMinutes:430,trainingStatus:'rest',hunger1to5:2,energy1to5:4,notes:null});
+   const exported=await repo.exportBundle();
+   expect(exported.schemaVersion).toBe(2);
+   expect(exported.catalogPackages?.[0]).toMatchObject({provider:'usda-fdc',packageId:'usda-fdc-core-2026-01',restoration:'reinstall-verified-package'});
+   expect(exported.foodVersions.filter(food=>food.source.provider==='usda-fdc')).toHaveLength(1);
+   expect(exported.foodVersions.some(food=>food.id===hummus!.id&&food.micronutrients)).toBe(true);
+   const serialized=JSON.stringify(exported);
+   expect(new TextEncoder().encode(serialized).byteLength).toBeLessThan(20*1024*1024);
+   await restore.importBundle(serialized,'replace-all');
+   const restoredEntries=await restore.entriesForDate('2026-01-02');
+   expect(restoredEntries).toHaveLength(1);
+   expect(restoredEntries[0]?.nutrientSnapshot).toEqual(entry.nutrientSnapshot);
+   expect(restoredEntries[0]?.micronutrientSnapshot).toEqual(entry.micronutrientSnapshot);
+   expect((await restore.listTemplates())[0]?.name).toBe('hummus lunch');
+   expect((await restore.listMeasurements())[0]?.value).toBe(80);
+   expect(await restore.getFoodVersion(hummus!.id)).toMatchObject({id:hummus!.id,name:hummus!.name});
+   // Duplicate replace restores are idempotent and corrupted input does not replace valid owner state.
+   await restore.importBundle(serialized,'replace-all');
+   expect(await restore.entriesForDate('2026-01-02')).toHaveLength(1);
+   await expect(restore.importBundle('{bad json','replace-all')).rejects.toThrow('invalid JSON');
+   expect(await restore.entriesForDate('2026-01-02')).toHaveLength(1);
+  }finally{await repo.db.delete();await restore.db.delete();}
+ },30000);
+
  it('imports, activates, searches and rolls back the real package in IndexedDB without losing references',async()=>{
   const repo=new FormRepository(new FormDatabase('real-usda-catalog-a'),()=>new Date('2026-01-02T10:00:00Z'));
   try{

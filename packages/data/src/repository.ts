@@ -120,6 +120,34 @@ function parseRow<T>(schema: { safeParse: (value: unknown) => { success: boolean
   return row;
 }
 
+function compactFoodForSearch(food: FoodVersion): FoodVersion {
+  const compact: FoodVersion = {
+    id: food.id,
+    foodId: food.foodId,
+    source: food.source,
+    name: food.name,
+    brand: food.brand,
+    aliases: food.source.provider === 'usda-fdc' ? [] : food.aliases,
+    preparationState: food.preparationState,
+    basis: food.basis,
+    nutrients: food.nutrients,
+    servingGrams: food.servingGrams,
+    version: food.version,
+    createdAt: food.createdAt,
+    updatedAt: food.updatedAt,
+    ...(food.gtin !== undefined ? { gtin: food.gtin } : {}),
+    ...(food.localizedNames !== undefined ? { localizedNames: food.localizedNames } : {}),
+    ...(food.qualityIssues !== undefined ? { qualityIssues: food.qualityIssues } : {}),
+    ...(food.sourcePublicationDate !== undefined ? { sourcePublicationDate: food.sourcePublicationDate } : {}),
+    ...(food.sourceRelease !== undefined ? { sourceRelease: food.sourceRelease } : {}),
+    ...(food.category !== undefined ? { category: food.category } : {}),
+    ...(food.energySelection !== undefined ? { energySelection: food.energySelection } : {}),
+    ...(food.projection !== undefined ? { projection: food.projection } : {}),
+    ...(food.sourceVersion !== undefined ? { sourceVersion: food.sourceVersion } : {})
+  };
+  return compact;
+}
+
 export class FormRepository {
   private timezone = 'Asia/Jerusalem';
   private foodSearchIndex:FoodSearchIndex|null=null;
@@ -266,17 +294,21 @@ export class FormRepository {
   async listFoods(): Promise<FoodVersion[]> {
     if(this.allFoodsCache)return this.allFoodsCache;
     const epoch = this.catalogCacheEpoch;
-    const [rows, activeMaps] = await this.db.transaction('r', [this.db.foodVersions, this.db.meta], () => Promise.all([
-      this.db.foodVersions.orderBy('name').toArray(),
-      this.db.meta.where('key').startsWith('catalog-active-version-').toArray()
-    ]));
-    if (epoch !== this.catalogCacheEpoch) return this.listFoods();
-    this.allFoodsCache=rows.filter((food)=>{
+    const activeMaps = await this.db.meta.where('key').startsWith('catalog-active-version-').toArray();
+    const rows: FoodVersion[] = [];
+    await this.db.foodVersions.orderBy('name').each((food) => {
       const mapping=activeMaps.find((row)=>row.key===`catalog-active-version-${food.source.provider}`)?.value as Record<string,unknown>|undefined;
-      if(!mapping)return true;
-      return mapping[food.foodId]===food.id;
+      if(mapping && mapping[food.foodId]!==food.id)return;
+      rows.push(compactFoodForSearch(food));
     });
-    return this.allFoodsCache;
+    if (epoch !== this.catalogCacheEpoch) return this.listFoods();
+    this.allFoodsCache=rows;
+    return rows;
+  }
+
+  async getFoodVersion(id: string): Promise<FoodVersion | null> {
+    const row = await this.db.foodVersions.get(id);
+    return row ? foodVersionSchema.parse(row) : null;
   }
 
   async searchFoods(query: string): Promise<FoodVersion[]> {
@@ -294,31 +326,33 @@ export class FormRepository {
     return this.foodSearchIndex.discover(query, limit);
   }
 
-  async activateCatalogPackage(jsonl:string,packageId:string,verification?:{normalizedSha256?:string;rowCount?:number;provider?:string;license?:string;sourceVersions?:string[];minMacroKnown?:Partial<Record<keyof NutrientProfile,number>>;maxQuarantined?:number}):Promise<{activated:number;quarantined:number;rollbackKey:string}> {
+  async verifiedActiveCatalogPackage(provider: string): Promise<Record<string,unknown>|null> {
+    const active = (await this.db.meta.get(`catalog-active-${provider}`))?.value as Record<string,unknown>|undefined;
+    if (!active || active.status !== 'active' || typeof active.activeVersionFingerprint !== 'string') return null;
+    const mapping = ((await this.db.meta.get(`catalog-active-version-${provider}`))?.value ?? {}) as Record<string,string>;
+    if (await sha256Text(stableStringify(mapping)) !== active.activeVersionFingerprint) return null;
+    return active;
+  }
+
+  async activateCatalogPackage(jsonl:string,packageId:string,verification?:{normalizedSha256?:string;gzipSha256?:string;manifestSha256?:string;rowCount?:number;provider?:string;license?:string;sourceVersions?:string[];minMacroKnown?:Partial<Record<keyof NutrientProfile,number>>;maxQuarantined?:number}):Promise<{activated:number;quarantined:number;rollbackKey:string}> {
     if(!/^[\w.-]{1,80}$/.test(packageId))throw new RepositoryError('invalid-catalog-package','Catalog package id is invalid');
     if(jsonl.length>100_000_000)throw new RepositoryError('catalog-package-too-large','Catalog package exceeds the bounded import size');
     const packageHash=await sha256Text(jsonl);
-    if (verification?.provider) {
-      const active = (await this.db.meta.get(`catalog-active-${verification.provider}`))?.value as Record<string,unknown>|undefined;
-      if (active?.status === 'active' && active.packageId === packageId && active.packageHash === packageHash
-        && (verification.rowCount === undefined || active.rowCount === verification.rowCount)) {
-        const expectedRows = verification.rowCount ?? (typeof active.rowCount === 'number' ? active.rowCount : -1);
-        const storedRows = await this.db.foodVersions.where('source.provider').equals(verification.provider).count();
-        if (storedRows === expectedRows) {
-          return { activated: storedRows, quarantined: typeof active.quarantined === 'number' ? active.quarantined : 0, rollbackKey: `catalog-rollback-${verification.provider}-v1` };
-        }
-      }
-    }
-    if (!verification?.provider) {
-      const probe = JSON.parse(jsonl.split(/\n/,1)[0] ?? '') as {source?:{provider?:string}};
-      const provider=probe.source?.provider;
-      if (typeof provider === 'string') {
-        const active = (await this.db.meta.get(`catalog-active-${provider}`))?.value as Record<string,unknown>|undefined;
-        const expectedRows = typeof active?.rowCount === 'number' ? active.rowCount : -1;
-        if (active?.status === 'active' && active.packageId === packageId && active.packageHash === packageHash
-          && await this.db.foodVersions.where('source.provider').equals(provider).count() === expectedRows) {
-          return { activated: expectedRows, quarantined: typeof active.quarantined === 'number' ? active.quarantined : 0, rollbackKey: `catalog-rollback-${provider}-v1` };
-        }
+    const activeRows = await this.db.meta.where('key').startsWith('catalog-active-').toArray();
+    for (const row of activeRows) {
+      if (row.key.includes('catalog-active-version-')) continue;
+      const active = row.value as Record<string,unknown>|undefined;
+      const provider = typeof active?.provider === 'string' ? active.provider : row.key.slice('catalog-active-'.length);
+      if (active?.status !== 'active' || active.packageId !== packageId || active.packageHash !== packageHash
+        || typeof active.activeVersionFingerprint !== 'string') continue;
+      if (verification?.provider && provider !== verification.provider) continue;
+      const mapping = ((await this.db.meta.get(`catalog-active-version-${provider}`))?.value ?? {}) as Record<string,string>;
+      if (await sha256Text(stableStringify(mapping)) === active.activeVersionFingerprint) {
+        return {
+          activated: typeof active.rowCount === 'number' ? active.rowCount : Object.keys(mapping).length,
+          quarantined: typeof active.quarantined === 'number' ? active.quarantined : 0,
+          rollbackKey: `catalog-rollback-${provider}-v1`
+        };
       }
     }
     const rows=jsonl.split(/\n/).filter(Boolean).map((line,index)=>{
@@ -360,8 +394,13 @@ export class FormRepository {
     }
     if(!['synthetic','usda-fdc','builtin-generic'].includes(provider))throw new RepositoryError('provider-not-catalog-managed','User-created, vision-derived or immutable legacy provider rows cannot be replaced by catalog activation');
     if(verification?.maxQuarantined!==undefined&&quarantine.length>verification.maxQuarantined)throw new RepositoryError('catalog-quarantine-threshold-exceeded','Catalog package exceeds the trusted quarantine threshold');
+    const nextActive={} as Record<string,string>;
+    for(const row of valid)nextActive[row.foodId]=row.id;
+    const nextActiveStable=stableStringify(nextActive);
+    const activeVersionFingerprint=await sha256Text(nextActiveStable);
     const rollbackKey=`catalog-rollback-${provider}-v1`;
     const semantic=(row:FoodVersion)=>stableStringify({name:row.name,brand:row.brand,aliases:row.aliases,preparationState:row.preparationState,basis:row.basis,nutrients:row.nutrients,servingGrams:row.servingGrams,micronutrients:row.micronutrients,gtin:row.gtin,qualityIssues:row.qualityIssues,householdServings:row.householdServings,sourcePublicationDate:row.sourcePublicationDate,sourceRelease:row.sourceRelease,category:row.category,localizedNames:row.localizedNames,energySelection:row.energySelection,projection:row.projection,source:row.source,sourceVersion:row.sourceVersion});
+    let activationResult:{activated:number;quarantined:number;rollbackKey:string}|null=null;
     await inTransaction(this.db,[this.db.foodVersions,this.db.foodEntries,this.db.mealTemplates,this.db.recipes,this.db.meta],async()=>{
       const existing = await this.db.foodVersions.where('source.provider').equals(provider).toArray();
       const existingParsed=existing.map((row)=>foodVersionSchema.parse(row));
@@ -371,7 +410,14 @@ export class FormRepository {
         if(prior&&semantic(prior)!==semantic(row))throw new RepositoryError('immutable-food-version-collision','Catalog row attempted to overwrite immutable food version content');
       }
       const activeKey=`catalog-active-version-${provider}`;
-      const previousActive=((await this.db.meta.get(activeKey))?.value??{}) as Record<string,unknown>;
+      const previousActive=((await this.db.meta.get(activeKey))?.value??{}) as Record<string,string>;
+      const previousActiveStable=stableStringify(previousActive);
+      const activeMeta=(await this.db.meta.get(`catalog-active-${provider}`))?.value as Record<string,unknown>|undefined;
+      if(activeMeta?.status==='active'&&activeMeta.packageId===packageId&&activeMeta.packageHash===packageHash
+        &&activeMeta.activeVersionFingerprint===activeVersionFingerprint&&previousActiveStable===nextActiveStable){
+        activationResult={activated:valid.length,quarantined:quarantine.length,rollbackKey};
+        return;
+      }
       await this.db.meta.put({key:rollbackKey,value:{packageId,packageHash,createdAt:this.now(),rows:existingParsed,activeVersions:previousActive}});
       // WebKit can fail to open a nextunique cursor on an empty index. Preserve every immutable
       // version pinned by diary rows, meal templates or recipes; listFoods keeps those rows historical-only.
@@ -382,15 +428,15 @@ export class FormRepository {
       const writeBatchSize = 512;
       for (let i = 0; i < toRemove.length; i += writeBatchSize) await this.db.foodVersions.bulkDelete(toRemove.slice(i, i + writeBatchSize));
       for (let i = 0; i < valid.length; i += writeBatchSize) await this.db.foodVersions.bulkPut(valid.slice(i, i + writeBatchSize));
-      const nextActive={} as Record<string,string>;
-      for(const row of valid)nextActive[row.foodId]=row.id;
       await this.db.meta.put({key:activeKey,value:nextActive});
       const nullNutrientCount=valid.reduce((sum,row)=>sum+Object.values(row.nutrients).filter((value)=>value===null).length,0);
-      await this.db.meta.put({key:`catalog-active-${provider}`,value:{packageId,packageHash,activatedAt:this.now(),rowCount:valid.length,quarantined:quarantine.length,nullNutrientCount,sourceVersions:[...new Set(valid.map((row)=>row.sourceVersion??null))].slice(0,20),status:'active'}});
+      await this.db.meta.put({key:`catalog-active-${provider}`,value:{packageId,packageHash,provider,activeVersionFingerprint,normalizedSha256:verification?.normalizedSha256??null,gzipSha256:verification?.gzipSha256??null,manifestSha256:verification?.manifestSha256??null,activatedAt:this.now(),rowCount:valid.length,quarantined:quarantine.length,nullNutrientCount,sourceVersions:[...new Set(valid.map((row)=>row.sourceVersion??null))].slice(0,20),status:'active'}});
       await this.db.meta.put({key:`catalog-quarantine-${provider}-${packageId}`,value:{packageId,createdAt:this.now(),rows:quarantine.slice(0,1000),total:quarantine.length}});
+      activationResult={activated:valid.length,quarantined:quarantine.length,rollbackKey};
     });
     this.invalidateCatalogCache();
-    return {activated:valid.length,quarantined:quarantine.length,rollbackKey};
+    if(!activationResult)throw new RepositoryError('catalog-activation-incomplete','Catalog activation transaction did not produce a result');
+    return activationResult;
   }
 
   async rollbackCatalogPackage(provider:string):Promise<{restored:number}> {
@@ -1274,14 +1320,36 @@ export class FormRepository {
       this.readCanonicalStore(),
       this.getLiveState()
     ]);
+    const referencedFoodIds = new Set<string>();
+    for (const entry of foodEntries) if (entry.foodVersionId) referencedFoodIds.add(entry.foodVersionId);
+    for (const template of mealTemplates) for (const item of template.items) if (item.foodVersionId) referencedFoodIds.add(item.foodVersionId);
+    for (const recipe of recipes) for (const item of recipe.ingredients) if (item.foodVersionId) referencedFoodIds.add(item.foodVersionId);
+    const reproducibleProviders = new Set(['usda-fdc']);
+    const portableFoodVersions = foodVersions.filter((food) => !reproducibleProviders.has(food.source.provider) || referencedFoodIds.has(food.id));
+    const catalogPackages = [];
+    for (const provider of reproducibleProviders) {
+      const active = (await this.db.meta.get(`catalog-active-${provider}`))?.value as Record<string,unknown>|undefined;
+      if (active?.status === 'active' && typeof active.packageId === 'string' && typeof active.packageHash === 'string') {
+        catalogPackages.push({
+          provider,
+          packageId: active.packageId,
+          packageHash: active.packageHash,
+          ...(typeof active.normalizedSha256 === 'string' ? { normalizedSha256: active.normalizedSha256 } : {}),
+          ...(typeof active.gzipSha256 === 'string' ? { gzipSha256: active.gzipSha256 } : {}),
+          ...(typeof active.manifestSha256 === 'string' ? { manifestSha256: active.manifestSha256 } : {}),
+          sourceVersions: Array.isArray(active.sourceVersions) ? active.sourceVersions.filter((value): value is string => typeof value === 'string') : [],
+          restoration: 'reinstall-verified-package' as const
+        });
+      }
+    }
     const bundle: ExportBundle = {
       format: 'form-export',
-      schemaVersion: 1,
+      schemaVersion: 2,
       exportedAt: this.now(),
       profile,
       goal,
       nutritionPlans,
-      foodVersions,
+      foodVersions: portableFoodVersions,
       foodEntries,
       diaryDays,
       measurements,
@@ -1294,7 +1362,8 @@ export class FormRepository {
       historyArchive,
       localIdentity,
       canonicalWorkouts,
-      liveState
+      liveState,
+      catalogPackages
     };
     return exportBundleSchema.parse(bundle);
   }

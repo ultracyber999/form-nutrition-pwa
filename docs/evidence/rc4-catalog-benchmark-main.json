@@ -1,0 +1,2076 @@
+{
+  "generatedAt": "2026-12-03T19:43:53.007Z",
+  "sourceCommit": "5676c6cefb5d8766a6508c482bc29cc17461b4c9",
+  "repositoryBundleSha256": "225fee5c5ed24e2576edb85e480000f3b82e7496ea67d5fd6b3905c8638e1991",
+  "workerSha256": null,
+  "environment": {
+    "platform": "linux",
+    "release": "6.8.0-1060-aws",
+    "distro": "Ubuntu 22.04.5 LTS",
+    "arch": "x64",
+    "cpu": "Intel(R) Xeon(R) Processor",
+    "logicalCpus": 8,
+    "availableParallelism": 8,
+    "ramBytes": 33655369728,
+    "node": "v24.22.2",
+    "playwright": "1.57.0",
+    "headless": true
+  },
+  "configuration": {
+    "engines": [
+      "chromium"
+    ],
+    "sizes": [
+      13649
+    ],
+    "trials": 3,
+    "rounds": 3,
+    "useWorker": false,
+    "repeatActivation": true,
+    "bundledGzipSha256": "4799440f50996c07e0e95f243bd25a80f4ce39953ce1fe9300eea7caf2a54d7e"
+  },
+  "results": {
+    "chromium": {
+      "13649": {
+        "records": [
+          {
+            "trial": 1,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+            "capabilities": {
+              "longTasks": true,
+              "heap": true
+            },
+            "packageBytes": 59324580,
+            "phases": {
+              "load": {
+                "elapsedMs": 21.700000047683716,
+                "maxTimerDelayMs": 5.700000047683716,
+                "heapBeforeBytes": 6078974,
+                "heapAfterBytes": 9645383,
+                "longTasksMs": [],
+                "value": {
+                  "bytes": 3431054
+                }
+              },
+              "decode": {
+                "elapsedMs": 310.39999997615814,
+                "maxTimerDelayMs": 276,
+                "heapBeforeBytes": 9647683,
+                "heapAfterBytes": 131784984,
+                "longTasksMs": [
+                  212,
+                  72
+                ],
+                "value": 59253771
+              },
+              "activation": {
+                "elapsedMs": 2304.7999999523163,
+                "maxTimerDelayMs": 563.8000000715256,
+                "heapBeforeBytes": 130128580,
+                "heapAfterBytes": 161806620,
+                "longTasksMs": [
+                  553,
+                  574
+                ],
+                "value": {
+                  "activated": 13649,
+                  "quarantined": 0,
+                  "rollbackKey": "catalog-rollback-usda-fdc-v1"
+                }
+              },
+              "reactivation": {
+                "elapsedMs": 453.7000000476837,
+                "maxTimerDelayMs": 409.3000000715256,
+                "heapBeforeBytes": 161816812,
+                "heapAfterBytes": 230066855,
+                "longTasksMs": [
+                  425
+                ],
+                "value": {
+                  "activated": 13649,
+                  "quarantined": 0,
+                  "rollbackKey": "catalog-rollback-usda-fdc-v1"
+                }
+              },
+              "coldSearch": {
+                "elapsedMs": 1010.8999999761581,
+                "maxTimerDelayMs": 114.29999995231628,
+                "heapBeforeBytes": 230081879,
+                "heapAfterBytes": 264777649,
+                "longTasksMs": [
+                  128
+                ],
+                "value": {
+                  "query": "חומוס",
+                  "matches": 4,
+                  "orderedIdsSha256": "8a51ac5e04524d6c216dff924c57da143cfb99747da92213a0508b17e3bc1105"
+                }
+              },
+              "seedHistory": {
+                "elapsedMs": 1005.2000000476837,
+                "maxTimerDelayMs": 12.299999952316284,
+                "heapBeforeBytes": 244940021,
+                "heapAfterBytes": 264699936,
+                "longTasksMs": [],
+                "value": {
+                  "days": 1095,
+                  "meals": 7665,
+                  "workouts": 470
+                }
+              },
+              "export": {
+                "elapsedMs": 1401.8999999761581,
+                "maxTimerDelayMs": 224.29999995231628,
+                "heapBeforeBytes": 264701452,
+                "heapAfterBytes": 228037520,
+                "longTasksMs": [
+                  138,
+                  231,
+                  132,
+                  143,
+                  93,
+                  104,
+                  84
+                ],
+                "value": {
+                  "foods": 24,
+                  "meals": 7665,
+                  "workouts": 470,
+                  "canonicalWorkouts": 470
+                }
+              },
+              "serialize": {
+                "elapsedMs": 42.59999990463257,
+                "maxTimerDelayMs": 26.59999990463257,
+                "heapBeforeBytes": 228039924,
+                "heapAfterBytes": 254037168,
+                "longTasksMs": [],
+                "value": 12998385
+              },
+              "preview": {
+                "elapsedMs": 682.5,
+                "maxTimerDelayMs": 161.60000002384186,
+                "heapBeforeBytes": 254038284,
+                "heapAfterBytes": 323656777,
+                "longTasksMs": [
+                  177,
+                  91,
+                  111,
+                  93
+                ],
+                "value": {
+                  "valid": true,
+                  "bytes": 12998531,
+                  "errors": []
+                }
+              },
+              "compactSerialize": {
+                "elapsedMs": 121.79999995231628,
+                "maxTimerDelayMs": 105.79999995231628,
+                "heapBeforeBytes": 323658921,
+                "heapAfterBytes": 350172097,
+                "longTasksMs": [
+                  121
+                ],
+                "value": {
+                  "foodVersions": 24,
+                  "bytes": 12998531
+                }
+              },
+              "compactRestore": {
+                "elapsedMs": 1634.8999999761581,
+                "maxTimerDelayMs": 205.5,
+                "heapBeforeBytes": 350355701,
+                "heapAfterBytes": 443009924,
+                "longTasksMs": [
+                  171,
+                  135,
+                  89,
+                  94,
+                  218,
+                  80
+                ],
+                "value": {
+                  "nutritionPlans": 0,
+                  "foodVersions": 24,
+                  "foodEntries": 7665,
+                  "diaryDays": 1095,
+                  "measurements": 548,
+                  "dailyCheckins": 1095,
+                  "mealTemplates": 0,
+                  "recipes": 0,
+                  "coachReviews": 0,
+                  "workouts": 470,
+                  "historyArchive": 0,
+                  "localIdentity": 0,
+                  "canonicalWorkouts": 470,
+                  "liveState": 0
+                }
+              },
+              "parse": {
+                "elapsedMs": 166.20000004768372,
+                "maxTimerDelayMs": 150.20000004768372,
+                "heapBeforeBytes": 443011892,
+                "heapAfterBytes": 492282556,
+                "longTasksMs": [
+                  427
+                ],
+                "value": 13649
+              },
+              "validate": {
+                "elapsedMs": 348.2999999523163,
+                "maxTimerDelayMs": 332.2999999523163,
+                "heapBeforeBytes": 492031344,
+                "heapAfterBytes": 503695232,
+                "longTasksMs": [
+                  348
+                ],
+                "value": 13649
+              },
+              "buildIndex": {
+                "elapsedMs": 95.5,
+                "maxTimerDelayMs": 79.5,
+                "heapBeforeBytes": 503696664,
+                "heapAfterBytes": 526973340,
+                "longTasksMs": [
+                  95
+                ],
+                "value": 0
+              }
+            },
+            "warm": [
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 244465805,
+                "heapAfterBytes": 244469997,
+                "longTasksMs": [],
+                "value": {
+                  "query": "חומוס",
+                  "matches": 4,
+                  "orderedIdsSha256": "8a51ac5e04524d6c216dff924c57da143cfb99747da92213a0508b17e3bc1105"
+                }
+              },
+              {
+                "elapsedMs": 0.7000000476837158,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 244471661,
+                "heapAfterBytes": 244543825,
+                "longTasksMs": [],
+                "value": {
+                  "query": "chicken breast",
+                  "matches": 26,
+                  "orderedIdsSha256": "827390c6329177919d24c0c4477e6b0f82323ede54b81f275e53f1459f271ebb"
+                }
+              },
+              {
+                "elapsedMs": 0.19999992847442627,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 244560389,
+                "heapAfterBytes": 244586113,
+                "longTasksMs": [],
+                "value": {
+                  "query": "rice",
+                  "matches": 30,
+                  "orderedIdsSha256": "33f90a3df3ae375da90f334bc707b2e12039ee38b98be2818243b4f6f760c623"
+                }
+              },
+              {
+                "elapsedMs": 0.20000004768371582,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 244586925,
+                "heapAfterBytes": 244591617,
+                "longTasksMs": [],
+                "value": {
+                  "query": "שמן זית",
+                  "matches": 4,
+                  "orderedIdsSha256": "25fd14f63372b16c1c581603d98528e86b53b94d29c93de6cf4f6417d3b8cd70"
+                }
+              },
+              {
+                "elapsedMs": 0,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 244592473,
+                "heapAfterBytes": 244596713,
+                "longTasksMs": [],
+                "value": {
+                  "query": "hummus",
+                  "matches": 4,
+                  "orderedIdsSha256": "8a51ac5e04524d6c216dff924c57da143cfb99747da92213a0508b17e3bc1105"
+                }
+              },
+              {
+                "elapsedMs": 0.3999999761581421,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 244603233,
+                "heapAfterBytes": 244622797,
+                "longTasksMs": [],
+                "value": {
+                  "query": "chikcen",
+                  "matches": 0,
+                  "orderedIdsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 244623609,
+                "heapAfterBytes": 244628757,
+                "longTasksMs": [],
+                "value": {
+                  "query": "xqzvnohit",
+                  "matches": 0,
+                  "orderedIdsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+                }
+              },
+              {
+                "elapsedMs": 0,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 244629645,
+                "heapAfterBytes": 244635045,
+                "longTasksMs": [],
+                "value": {
+                  "query": "חומוס",
+                  "matches": 4,
+                  "orderedIdsSha256": "8a51ac5e04524d6c216dff924c57da143cfb99747da92213a0508b17e3bc1105"
+                }
+              },
+              {
+                "elapsedMs": 0.20000004768371582,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 244640765,
+                "heapAfterBytes": 244657793,
+                "longTasksMs": [],
+                "value": {
+                  "query": "chicken breast",
+                  "matches": 26,
+                  "orderedIdsSha256": "827390c6329177919d24c0c4477e6b0f82323ede54b81f275e53f1459f271ebb"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 244659145,
+                "heapAfterBytes": 244684609,
+                "longTasksMs": [],
+                "value": {
+                  "query": "rice",
+                  "matches": 30,
+                  "orderedIdsSha256": "33f90a3df3ae375da90f334bc707b2e12039ee38b98be2818243b4f6f760c623"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 244685421,
+                "heapAfterBytes": 244689901,
+                "longTasksMs": [],
+                "value": {
+                  "query": "שמן זית",
+                  "matches": 4,
+                  "orderedIdsSha256": "25fd14f63372b16c1c581603d98528e86b53b94d29c93de6cf4f6417d3b8cd70"
+                }
+              },
+              {
+                "elapsedMs": 0,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 244690713,
+                "heapAfterBytes": 244694809,
+                "longTasksMs": [],
+                "value": {
+                  "query": "hummus",
+                  "matches": 4,
+                  "orderedIdsSha256": "8a51ac5e04524d6c216dff924c57da143cfb99747da92213a0508b17e3bc1105"
+                }
+              },
+              {
+                "elapsedMs": 0.09999990463256836,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 244695621,
+                "heapAfterBytes": 244699821,
+                "longTasksMs": [],
+                "value": {
+                  "query": "chikcen",
+                  "matches": 0,
+                  "orderedIdsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 244700633,
+                "heapAfterBytes": 244704745,
+                "longTasksMs": [],
+                "value": {
+                  "query": "xqzvnohit",
+                  "matches": 0,
+                  "orderedIdsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 244705601,
+                "heapAfterBytes": 244709713,
+                "longTasksMs": [],
+                "value": {
+                  "query": "חומוס",
+                  "matches": 4,
+                  "orderedIdsSha256": "8a51ac5e04524d6c216dff924c57da143cfb99747da92213a0508b17e3bc1105"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 244710525,
+                "heapAfterBytes": 244727349,
+                "longTasksMs": [],
+                "value": {
+                  "query": "chicken breast",
+                  "matches": 26,
+                  "orderedIdsSha256": "827390c6329177919d24c0c4477e6b0f82323ede54b81f275e53f1459f271ebb"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 244728161,
+                "heapAfterBytes": 244753529,
+                "longTasksMs": [],
+                "value": {
+                  "query": "rice",
+                  "matches": 30,
+                  "orderedIdsSha256": "33f90a3df3ae375da90f334bc707b2e12039ee38b98be2818243b4f6f760c623"
+                }
+              },
+              {
+                "elapsedMs": 0.20000004768371582,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 244754341,
+                "heapAfterBytes": 244758705,
+                "longTasksMs": [],
+                "value": {
+                  "query": "שמן זית",
+                  "matches": 4,
+                  "orderedIdsSha256": "25fd14f63372b16c1c581603d98528e86b53b94d29c93de6cf4f6417d3b8cd70"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 244759697,
+                "heapAfterBytes": 244763781,
+                "longTasksMs": [],
+                "value": {
+                  "query": "hummus",
+                  "matches": 4,
+                  "orderedIdsSha256": "8a51ac5e04524d6c216dff924c57da143cfb99747da92213a0508b17e3bc1105"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 244764593,
+                "heapAfterBytes": 244768641,
+                "longTasksMs": [],
+                "value": {
+                  "query": "chikcen",
+                  "matches": 0,
+                  "orderedIdsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+                }
+              },
+              {
+                "elapsedMs": 0.2999999523162842,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 244769453,
+                "heapAfterBytes": 244773605,
+                "longTasksMs": [],
+                "value": {
+                  "query": "xqzvnohit",
+                  "matches": 0,
+                  "orderedIdsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+                }
+              }
+            ],
+            "storage": {
+              "before": {
+                "originBytes": 0,
+                "indexedDbBytes": null
+              },
+              "afterActivation": {
+                "originBytes": 42900800,
+                "indexedDbBytes": 42900800
+              },
+              "afterRepeat": {
+                "originBytes": 42900800,
+                "indexedDbBytes": 42900800
+              },
+              "afterHistory": {
+                "originBytes": 34576970,
+                "indexedDbBytes": 34576970
+              }
+            }
+          },
+          {
+            "trial": 2,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+            "capabilities": {
+              "longTasks": true,
+              "heap": true
+            },
+            "packageBytes": 59324580,
+            "phases": {
+              "load": {
+                "elapsedMs": 21,
+                "maxTimerDelayMs": 5,
+                "heapBeforeBytes": 6094758,
+                "heapAfterBytes": 9661167,
+                "longTasksMs": [],
+                "value": {
+                  "bytes": 3431054
+                }
+              },
+              "decode": {
+                "elapsedMs": 296.39999997615814,
+                "maxTimerDelayMs": 261.10000002384186,
+                "heapBeforeBytes": 9663135,
+                "heapAfterBytes": 131800484,
+                "longTasksMs": [
+                  199,
+                  70
+                ],
+                "value": 59253771
+              },
+              "activation": {
+                "elapsedMs": 2091.5,
+                "maxTimerDelayMs": 487.7999999523163,
+                "heapBeforeBytes": 130129124,
+                "heapAfterBytes": 157651580,
+                "longTasksMs": [
+                  436,
+                  490
+                ],
+                "value": {
+                  "activated": 13649,
+                  "quarantined": 0,
+                  "rollbackKey": "catalog-rollback-usda-fdc-v1"
+                }
+              },
+              "reactivation": {
+                "elapsedMs": 457.60000002384186,
+                "maxTimerDelayMs": 412.2000000476837,
+                "heapBeforeBytes": 157661736,
+                "heapAfterBytes": 226017407,
+                "longTasksMs": [
+                  428
+                ],
+                "value": {
+                  "activated": 13649,
+                  "quarantined": 0,
+                  "rollbackKey": "catalog-rollback-usda-fdc-v1"
+                }
+              },
+              "coldSearch": {
+                "elapsedMs": 948.1999999284744,
+                "maxTimerDelayMs": 132.09999990463257,
+                "heapBeforeBytes": 226032431,
+                "heapAfterBytes": 256412929,
+                "longTasksMs": [
+                  133
+                ],
+                "value": {
+                  "query": "חומוס",
+                  "matches": 4,
+                  "orderedIdsSha256": "8a51ac5e04524d6c216dff924c57da143cfb99747da92213a0508b17e3bc1105"
+                }
+              },
+              "seedHistory": {
+                "elapsedMs": 849.6000000238419,
+                "maxTimerDelayMs": 3.8000000715255737,
+                "heapBeforeBytes": 256813193,
+                "heapAfterBytes": 259915960,
+                "longTasksMs": [],
+                "value": {
+                  "days": 1095,
+                  "meals": 7665,
+                  "workouts": 470
+                }
+              },
+              "export": {
+                "elapsedMs": 1275.6999999284744,
+                "maxTimerDelayMs": 172.29999995231628,
+                "heapBeforeBytes": 259917476,
+                "heapAfterBytes": 395362255,
+                "longTasksMs": [
+                  132,
+                  171,
+                  104,
+                  122,
+                  114,
+                  116,
+                  82
+                ],
+                "value": {
+                  "foods": 24,
+                  "meals": 7665,
+                  "workouts": 470,
+                  "canonicalWorkouts": 470
+                }
+              },
+              "serialize": {
+                "elapsedMs": 40.799999952316284,
+                "maxTimerDelayMs": 24.799999952316284,
+                "heapBeforeBytes": 395364635,
+                "heapAfterBytes": 421361879,
+                "longTasksMs": [],
+                "value": 12998385
+              },
+              "preview": {
+                "elapsedMs": 771.6999999284744,
+                "maxTimerDelayMs": 212.39999997615814,
+                "heapBeforeBytes": 421362995,
+                "heapAfterBytes": 231658329,
+                "longTasksMs": [
+                  228,
+                  106,
+                  119,
+                  97
+                ],
+                "value": {
+                  "valid": true,
+                  "bytes": 12998531,
+                  "errors": []
+                }
+              },
+              "compactSerialize": {
+                "elapsedMs": 114,
+                "maxTimerDelayMs": 98,
+                "heapBeforeBytes": 205716889,
+                "heapAfterBytes": 232233473,
+                "longTasksMs": [
+                  114
+                ],
+                "value": {
+                  "foodVersions": 24,
+                  "bytes": 12998531
+                }
+              },
+              "compactRestore": {
+                "elapsedMs": 1693.3000000715256,
+                "maxTimerDelayMs": 230.79999995231628,
+                "heapBeforeBytes": 232440913,
+                "heapAfterBytes": 325207820,
+                "longTasksMs": [
+                  178,
+                  52,
+                  154,
+                  118,
+                  96,
+                  244,
+                  96
+                ],
+                "value": {
+                  "nutritionPlans": 0,
+                  "foodVersions": 24,
+                  "foodEntries": 7665,
+                  "diaryDays": 1095,
+                  "measurements": 548,
+                  "dailyCheckins": 1095,
+                  "mealTemplates": 0,
+                  "recipes": 0,
+                  "coachReviews": 0,
+                  "workouts": 470,
+                  "historyArchive": 0,
+                  "localIdentity": 0,
+                  "canonicalWorkouts": 470,
+                  "liveState": 0
+                }
+              },
+              "parse": {
+                "elapsedMs": 202.29999995231628,
+                "maxTimerDelayMs": 186.29999995231628,
+                "heapBeforeBytes": 325209756,
+                "heapAfterBytes": 375026404,
+                "longTasksMs": [
+                  469
+                ],
+                "value": 13649
+              },
+              "validate": {
+                "elapsedMs": 407.7000000476837,
+                "maxTimerDelayMs": 391.7000000476837,
+                "heapBeforeBytes": 374853812,
+                "heapAfterBytes": 395792484,
+                "longTasksMs": [
+                  407
+                ],
+                "value": 13649
+              },
+              "buildIndex": {
+                "elapsedMs": 112.79999995231628,
+                "maxTimerDelayMs": 96.79999995231628,
+                "heapBeforeBytes": 395793880,
+                "heapAfterBytes": 391877540,
+                "longTasksMs": [
+                  113
+                ],
+                "value": 0
+              }
+            },
+            "warm": [
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 256414721,
+                "heapAfterBytes": 256418913,
+                "longTasksMs": [],
+                "value": {
+                  "query": "חומוס",
+                  "matches": 4,
+                  "orderedIdsSha256": "8a51ac5e04524d6c216dff924c57da143cfb99747da92213a0508b17e3bc1105"
+                }
+              },
+              {
+                "elapsedMs": 0.8000000715255737,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 256420577,
+                "heapAfterBytes": 256508477,
+                "longTasksMs": [],
+                "value": {
+                  "query": "chicken breast",
+                  "matches": 26,
+                  "orderedIdsSha256": "827390c6329177919d24c0c4477e6b0f82323ede54b81f275e53f1459f271ebb"
+                }
+              },
+              {
+                "elapsedMs": 0.30000007152557373,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 256509305,
+                "heapAfterBytes": 256535017,
+                "longTasksMs": [],
+                "value": {
+                  "query": "rice",
+                  "matches": 30,
+                  "orderedIdsSha256": "33f90a3df3ae375da90f334bc707b2e12039ee38b98be2818243b4f6f760c623"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 256535829,
+                "heapAfterBytes": 256540521,
+                "longTasksMs": [],
+                "value": {
+                  "query": "שמן זית",
+                  "matches": 4,
+                  "orderedIdsSha256": "25fd14f63372b16c1c581603d98528e86b53b94d29c93de6cf4f6417d3b8cd70"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 256541377,
+                "heapAfterBytes": 256545617,
+                "longTasksMs": [],
+                "value": {
+                  "query": "hummus",
+                  "matches": 4,
+                  "orderedIdsSha256": "8a51ac5e04524d6c216dff924c57da143cfb99747da92213a0508b17e3bc1105"
+                }
+              },
+              {
+                "elapsedMs": 0.3999999761581421,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 256552137,
+                "heapAfterBytes": 256571701,
+                "longTasksMs": [],
+                "value": {
+                  "query": "chikcen",
+                  "matches": 0,
+                  "orderedIdsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 256572513,
+                "heapAfterBytes": 256577661,
+                "longTasksMs": [],
+                "value": {
+                  "query": "xqzvnohit",
+                  "matches": 0,
+                  "orderedIdsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 256578549,
+                "heapAfterBytes": 256672249,
+                "longTasksMs": [],
+                "value": {
+                  "query": "חומוס",
+                  "matches": 4,
+                  "orderedIdsSha256": "8a51ac5e04524d6c216dff924c57da143cfb99747da92213a0508b17e3bc1105"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 256589669,
+                "heapAfterBytes": 256606697,
+                "longTasksMs": [],
+                "value": {
+                  "query": "chicken breast",
+                  "matches": 26,
+                  "orderedIdsSha256": "827390c6329177919d24c0c4477e6b0f82323ede54b81f275e53f1459f271ebb"
+                }
+              },
+              {
+                "elapsedMs": 0,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 256608421,
+                "heapAfterBytes": 256633869,
+                "longTasksMs": [],
+                "value": {
+                  "query": "rice",
+                  "matches": 30,
+                  "orderedIdsSha256": "33f90a3df3ae375da90f334bc707b2e12039ee38b98be2818243b4f6f760c623"
+                }
+              },
+              {
+                "elapsedMs": 0,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 256634645,
+                "heapAfterBytes": 256639137,
+                "longTasksMs": [],
+                "value": {
+                  "query": "שמן זית",
+                  "matches": 4,
+                  "orderedIdsSha256": "25fd14f63372b16c1c581603d98528e86b53b94d29c93de6cf4f6417d3b8cd70"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 256639949,
+                "heapAfterBytes": 256644045,
+                "longTasksMs": [],
+                "value": {
+                  "query": "hummus",
+                  "matches": 4,
+                  "orderedIdsSha256": "8a51ac5e04524d6c216dff924c57da143cfb99747da92213a0508b17e3bc1105"
+                }
+              },
+              {
+                "elapsedMs": 0.20000004768371582,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 256644857,
+                "heapAfterBytes": 256649057,
+                "longTasksMs": [],
+                "value": {
+                  "query": "chikcen",
+                  "matches": 0,
+                  "orderedIdsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 256649869,
+                "heapAfterBytes": 256653981,
+                "longTasksMs": [],
+                "value": {
+                  "query": "xqzvnohit",
+                  "matches": 0,
+                  "orderedIdsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+                }
+              },
+              {
+                "elapsedMs": 0.09999990463256836,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 256654825,
+                "heapAfterBytes": 256658949,
+                "longTasksMs": [],
+                "value": {
+                  "query": "חומוס",
+                  "matches": 4,
+                  "orderedIdsSha256": "8a51ac5e04524d6c216dff924c57da143cfb99747da92213a0508b17e3bc1105"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 256659761,
+                "heapAfterBytes": 256676585,
+                "longTasksMs": [],
+                "value": {
+                  "query": "chicken breast",
+                  "matches": 26,
+                  "orderedIdsSha256": "827390c6329177919d24c0c4477e6b0f82323ede54b81f275e53f1459f271ebb"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 256677397,
+                "heapAfterBytes": 256702765,
+                "longTasksMs": [],
+                "value": {
+                  "query": "rice",
+                  "matches": 30,
+                  "orderedIdsSha256": "33f90a3df3ae375da90f334bc707b2e12039ee38b98be2818243b4f6f760c623"
+                }
+              },
+              {
+                "elapsedMs": 0,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 256703565,
+                "heapAfterBytes": 256707917,
+                "longTasksMs": [],
+                "value": {
+                  "query": "שמן זית",
+                  "matches": 4,
+                  "orderedIdsSha256": "25fd14f63372b16c1c581603d98528e86b53b94d29c93de6cf4f6417d3b8cd70"
+                }
+              },
+              {
+                "elapsedMs": 0,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 256708873,
+                "heapAfterBytes": 256712969,
+                "longTasksMs": [],
+                "value": {
+                  "query": "hummus",
+                  "matches": 4,
+                  "orderedIdsSha256": "8a51ac5e04524d6c216dff924c57da143cfb99747da92213a0508b17e3bc1105"
+                }
+              },
+              {
+                "elapsedMs": 0,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 256713781,
+                "heapAfterBytes": 256717829,
+                "longTasksMs": [],
+                "value": {
+                  "query": "chikcen",
+                  "matches": 0,
+                  "orderedIdsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+                }
+              },
+              {
+                "elapsedMs": 0.09999990463256836,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 256718641,
+                "heapAfterBytes": 256722793,
+                "longTasksMs": [],
+                "value": {
+                  "query": "xqzvnohit",
+                  "matches": 0,
+                  "orderedIdsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+                }
+              }
+            ],
+            "storage": {
+              "before": {
+                "originBytes": 0,
+                "indexedDbBytes": null
+              },
+              "afterActivation": {
+                "originBytes": 41809047,
+                "indexedDbBytes": 41809047
+              },
+              "afterRepeat": {
+                "originBytes": 41809047,
+                "indexedDbBytes": 41809047
+              },
+              "afterHistory": {
+                "originBytes": 34569154,
+                "indexedDbBytes": 34569154
+              }
+            }
+          },
+          {
+            "trial": 3,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+            "capabilities": {
+              "longTasks": true,
+              "heap": true
+            },
+            "packageBytes": 59324580,
+            "phases": {
+              "load": {
+                "elapsedMs": 56.40000009536743,
+                "maxTimerDelayMs": 24,
+                "heapBeforeBytes": 6070082,
+                "heapAfterBytes": 9636727,
+                "longTasksMs": [],
+                "value": {
+                  "bytes": 3431054
+                }
+              },
+              "decode": {
+                "elapsedMs": 411.2000000476837,
+                "maxTimerDelayMs": 376.5,
+                "heapBeforeBytes": 9638695,
+                "heapAfterBytes": 131775868,
+                "longTasksMs": [
+                  311,
+                  74
+                ],
+                "value": 59253771
+              },
+              "activation": {
+                "elapsedMs": 2224.5,
+                "maxTimerDelayMs": 542.8999999761581,
+                "heapBeforeBytes": 130128912,
+                "heapAfterBytes": 159176296,
+                "longTasksMs": [
+                  448,
+                  555
+                ],
+                "value": {
+                  "activated": 13649,
+                  "quarantined": 0,
+                  "rollbackKey": "catalog-rollback-usda-fdc-v1"
+                }
+              },
+              "reactivation": {
+                "elapsedMs": 470.7999999523163,
+                "maxTimerDelayMs": 424.5,
+                "heapBeforeBytes": 159186488,
+                "heapAfterBytes": 227542123,
+                "longTasksMs": [
+                  440
+                ],
+                "value": {
+                  "activated": 13649,
+                  "quarantined": 0,
+                  "rollbackKey": "catalog-rollback-usda-fdc-v1"
+                }
+              },
+              "coldSearch": {
+                "elapsedMs": 944.1000000238419,
+                "maxTimerDelayMs": 112,
+                "heapBeforeBytes": 227557147,
+                "heapAfterBytes": 257411041,
+                "longTasksMs": [
+                  123
+                ],
+                "value": {
+                  "query": "חומוס",
+                  "matches": 4,
+                  "orderedIdsSha256": "8a51ac5e04524d6c216dff924c57da143cfb99747da92213a0508b17e3bc1105"
+                }
+              },
+              "seedHistory": {
+                "elapsedMs": 794.7999999523163,
+                "maxTimerDelayMs": 2.899999976158142,
+                "heapBeforeBytes": 257849457,
+                "heapAfterBytes": 260674500,
+                "longTasksMs": [],
+                "value": {
+                  "days": 1095,
+                  "meals": 7665,
+                  "workouts": 470
+                }
+              },
+              "export": {
+                "elapsedMs": 1277.2999999523163,
+                "maxTimerDelayMs": 155.30000007152557,
+                "heapBeforeBytes": 260676016,
+                "heapAfterBytes": 207597345,
+                "longTasksMs": [
+                  146,
+                  161,
+                  96,
+                  121,
+                  88,
+                  129,
+                  82
+                ],
+                "value": {
+                  "foods": 24,
+                  "meals": 7665,
+                  "workouts": 470,
+                  "canonicalWorkouts": 470
+                }
+              },
+              "serialize": {
+                "elapsedMs": 41.39999997615814,
+                "maxTimerDelayMs": 25.399999976158142,
+                "heapBeforeBytes": 181043969,
+                "heapAfterBytes": 207041213,
+                "longTasksMs": [],
+                "value": 12998385
+              },
+              "preview": {
+                "elapsedMs": 694.3999999761581,
+                "maxTimerDelayMs": 164.60000002384186,
+                "heapBeforeBytes": 207042329,
+                "heapAfterBytes": 305123845,
+                "longTasksMs": [
+                  180,
+                  92,
+                  111,
+                  93
+                ],
+                "value": {
+                  "valid": true,
+                  "bytes": 12998531,
+                  "errors": []
+                }
+              },
+              "compactSerialize": {
+                "elapsedMs": 122.79999995231628,
+                "maxTimerDelayMs": 106.79999995231628,
+                "heapBeforeBytes": 279271329,
+                "heapAfterBytes": 305722161,
+                "longTasksMs": [
+                  122
+                ],
+                "value": {
+                  "foodVersions": 24,
+                  "bytes": 12998531
+                }
+              },
+              "compactRestore": {
+                "elapsedMs": 2094.5,
+                "maxTimerDelayMs": 497.2000000476837,
+                "heapBeforeBytes": 305942209,
+                "heapAfterBytes": 398718516,
+                "longTasksMs": [
+                  189,
+                  148,
+                  89,
+                  155,
+                  511,
+                  155
+                ],
+                "value": {
+                  "nutritionPlans": 0,
+                  "foodVersions": 24,
+                  "foodEntries": 7665,
+                  "diaryDays": 1095,
+                  "measurements": 548,
+                  "dailyCheckins": 1095,
+                  "mealTemplates": 0,
+                  "recipes": 0,
+                  "coachReviews": 0,
+                  "workouts": 470,
+                  "historyArchive": 0,
+                  "localIdentity": 0,
+                  "canonicalWorkouts": 470,
+                  "liveState": 0
+                }
+              },
+              "parse": {
+                "elapsedMs": 350.2000000476837,
+                "maxTimerDelayMs": 334.2000000476837,
+                "heapBeforeBytes": 398720484,
+                "heapAfterBytes": 448573312,
+                "longTasksMs": [
+                  746
+                ],
+                "value": 13649
+              },
+              "validate": {
+                "elapsedMs": 731.3000000715256,
+                "maxTimerDelayMs": 715.3000000715256,
+                "heapBeforeBytes": 448346020,
+                "heapAfterBytes": 459793668,
+                "longTasksMs": [
+                  731
+                ],
+                "value": 13649
+              },
+              "buildIndex": {
+                "elapsedMs": 206.10000002384186,
+                "maxTimerDelayMs": 190.10000002384186,
+                "heapBeforeBytes": 459795112,
+                "heapAfterBytes": 481863140,
+                "longTasksMs": [
+                  206
+                ],
+                "value": 0
+              }
+            },
+            "warm": [
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 257412821,
+                "heapAfterBytes": 257417013,
+                "longTasksMs": [],
+                "value": {
+                  "query": "חומוס",
+                  "matches": 4,
+                  "orderedIdsSha256": "8a51ac5e04524d6c216dff924c57da143cfb99747da92213a0508b17e3bc1105"
+                }
+              },
+              {
+                "elapsedMs": 0.7000000476837158,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 257418677,
+                "heapAfterBytes": 257490841,
+                "longTasksMs": [],
+                "value": {
+                  "query": "chicken breast",
+                  "matches": 26,
+                  "orderedIdsSha256": "827390c6329177919d24c0c4477e6b0f82323ede54b81f275e53f1459f271ebb"
+                }
+              },
+              {
+                "elapsedMs": 0.19999992847442627,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 257507405,
+                "heapAfterBytes": 257533129,
+                "longTasksMs": [],
+                "value": {
+                  "query": "rice",
+                  "matches": 30,
+                  "orderedIdsSha256": "33f90a3df3ae375da90f334bc707b2e12039ee38b98be2818243b4f6f760c623"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 257533941,
+                "heapAfterBytes": 257538633,
+                "longTasksMs": [],
+                "value": {
+                  "query": "שמן זית",
+                  "matches": 4,
+                  "orderedIdsSha256": "25fd14f63372b16c1c581603d98528e86b53b94d29c93de6cf4f6417d3b8cd70"
+                }
+              },
+              {
+                "elapsedMs": 0.09999990463256836,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 257539489,
+                "heapAfterBytes": 257543729,
+                "longTasksMs": [],
+                "value": {
+                  "query": "hummus",
+                  "matches": 4,
+                  "orderedIdsSha256": "8a51ac5e04524d6c216dff924c57da143cfb99747da92213a0508b17e3bc1105"
+                }
+              },
+              {
+                "elapsedMs": 0.2999999523162842,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 257550249,
+                "heapAfterBytes": 257863201,
+                "longTasksMs": [],
+                "value": {
+                  "query": "chikcen",
+                  "matches": 0,
+                  "orderedIdsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 257570625,
+                "heapAfterBytes": 257575761,
+                "longTasksMs": [],
+                "value": {
+                  "query": "xqzvnohit",
+                  "matches": 0,
+                  "orderedIdsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 257576649,
+                "heapAfterBytes": 257582049,
+                "longTasksMs": [],
+                "value": {
+                  "query": "חומוס",
+                  "matches": 4,
+                  "orderedIdsSha256": "8a51ac5e04524d6c216dff924c57da143cfb99747da92213a0508b17e3bc1105"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 257587769,
+                "heapAfterBytes": 257604797,
+                "longTasksMs": [],
+                "value": {
+                  "query": "chicken breast",
+                  "matches": 26,
+                  "orderedIdsSha256": "827390c6329177919d24c0c4477e6b0f82323ede54b81f275e53f1459f271ebb"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 257606149,
+                "heapAfterBytes": 257631609,
+                "longTasksMs": [],
+                "value": {
+                  "query": "rice",
+                  "matches": 30,
+                  "orderedIdsSha256": "33f90a3df3ae375da90f334bc707b2e12039ee38b98be2818243b4f6f760c623"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 257632409,
+                "heapAfterBytes": 257636901,
+                "longTasksMs": [],
+                "value": {
+                  "query": "שמן זית",
+                  "matches": 4,
+                  "orderedIdsSha256": "25fd14f63372b16c1c581603d98528e86b53b94d29c93de6cf4f6417d3b8cd70"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 257637713,
+                "heapAfterBytes": 257641809,
+                "longTasksMs": [],
+                "value": {
+                  "query": "hummus",
+                  "matches": 4,
+                  "orderedIdsSha256": "8a51ac5e04524d6c216dff924c57da143cfb99747da92213a0508b17e3bc1105"
+                }
+              },
+              {
+                "elapsedMs": 0.20000004768371582,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 257642621,
+                "heapAfterBytes": 257646821,
+                "longTasksMs": [],
+                "value": {
+                  "query": "chikcen",
+                  "matches": 0,
+                  "orderedIdsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+                }
+              },
+              {
+                "elapsedMs": 0,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 257647633,
+                "heapAfterBytes": 257651745,
+                "longTasksMs": [],
+                "value": {
+                  "query": "xqzvnohit",
+                  "matches": 0,
+                  "orderedIdsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+                }
+              },
+              {
+                "elapsedMs": 0,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 257652601,
+                "heapAfterBytes": 257656725,
+                "longTasksMs": [],
+                "value": {
+                  "query": "חומוס",
+                  "matches": 4,
+                  "orderedIdsSha256": "8a51ac5e04524d6c216dff924c57da143cfb99747da92213a0508b17e3bc1105"
+                }
+              },
+              {
+                "elapsedMs": 0,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 257657537,
+                "heapAfterBytes": 257674697,
+                "longTasksMs": [],
+                "value": {
+                  "query": "chicken breast",
+                  "matches": 26,
+                  "orderedIdsSha256": "827390c6329177919d24c0c4477e6b0f82323ede54b81f275e53f1459f271ebb"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 257675509,
+                "heapAfterBytes": 257700877,
+                "longTasksMs": [],
+                "value": {
+                  "query": "rice",
+                  "matches": 30,
+                  "orderedIdsSha256": "33f90a3df3ae375da90f334bc707b2e12039ee38b98be2818243b4f6f760c623"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 257701689,
+                "heapAfterBytes": 257706053,
+                "longTasksMs": [],
+                "value": {
+                  "query": "שמן זית",
+                  "matches": 4,
+                  "orderedIdsSha256": "25fd14f63372b16c1c581603d98528e86b53b94d29c93de6cf4f6417d3b8cd70"
+                }
+              },
+              {
+                "elapsedMs": 0,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 257707045,
+                "heapAfterBytes": 257711141,
+                "longTasksMs": [],
+                "value": {
+                  "query": "hummus",
+                  "matches": 4,
+                  "orderedIdsSha256": "8a51ac5e04524d6c216dff924c57da143cfb99747da92213a0508b17e3bc1105"
+                }
+              },
+              {
+                "elapsedMs": 0.10000002384185791,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 257711953,
+                "heapAfterBytes": 257716001,
+                "longTasksMs": [],
+                "value": {
+                  "query": "chikcen",
+                  "matches": 0,
+                  "orderedIdsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+                }
+              },
+              {
+                "elapsedMs": 0.19999992847442627,
+                "maxTimerDelayMs": 0,
+                "heapBeforeBytes": 257716813,
+                "heapAfterBytes": 257720965,
+                "longTasksMs": [],
+                "value": {
+                  "query": "xqzvnohit",
+                  "matches": 0,
+                  "orderedIdsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+                }
+              }
+            ],
+            "storage": {
+              "before": {
+                "originBytes": 0,
+                "indexedDbBytes": null
+              },
+              "afterActivation": {
+                "originBytes": 40783972,
+                "indexedDbBytes": 40783972
+              },
+              "afterRepeat": {
+                "originBytes": 40783972,
+                "indexedDbBytes": 40783972
+              },
+              "afterHistory": {
+                "originBytes": 34572280,
+                "indexedDbBytes": 34572280
+              }
+            }
+          }
+        ],
+        "summary": {
+          "phases": {
+            "load": {
+              "elapsedMs": {
+                "n": 3,
+                "p50": 21.7,
+                "p95": 56.4,
+                "p99": 56.4
+              },
+              "maxTimerDelayMs": {
+                "n": 3,
+                "p50": 5.7,
+                "p95": 24,
+                "p99": 24
+              },
+              "longTaskCount": {
+                "n": 3,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longestLongTaskMs": 0,
+              "heapAfterBytes": {
+                "n": 3,
+                "p50": 9645383,
+                "p95": 9661167,
+                "p99": 9661167
+              }
+            },
+            "decode": {
+              "elapsedMs": {
+                "n": 3,
+                "p50": 310.4,
+                "p95": 411.2,
+                "p99": 411.2
+              },
+              "maxTimerDelayMs": {
+                "n": 3,
+                "p50": 276,
+                "p95": 376.5,
+                "p99": 376.5
+              },
+              "longTaskCount": {
+                "n": 3,
+                "p50": 2,
+                "p95": 2,
+                "p99": 2
+              },
+              "longestLongTaskMs": 311,
+              "heapAfterBytes": {
+                "n": 3,
+                "p50": 131784984,
+                "p95": 131800484,
+                "p99": 131800484
+              }
+            },
+            "activation": {
+              "elapsedMs": {
+                "n": 3,
+                "p50": 2224.5,
+                "p95": 2304.8,
+                "p99": 2304.8
+              },
+              "maxTimerDelayMs": {
+                "n": 3,
+                "p50": 542.9,
+                "p95": 563.8,
+                "p99": 563.8
+              },
+              "longTaskCount": {
+                "n": 3,
+                "p50": 2,
+                "p95": 2,
+                "p99": 2
+              },
+              "longestLongTaskMs": 574,
+              "heapAfterBytes": {
+                "n": 3,
+                "p50": 159176296,
+                "p95": 161806620,
+                "p99": 161806620
+              }
+            },
+            "reactivation": {
+              "elapsedMs": {
+                "n": 3,
+                "p50": 457.6,
+                "p95": 470.8,
+                "p99": 470.8
+              },
+              "maxTimerDelayMs": {
+                "n": 3,
+                "p50": 412.2,
+                "p95": 424.5,
+                "p99": 424.5
+              },
+              "longTaskCount": {
+                "n": 3,
+                "p50": 1,
+                "p95": 1,
+                "p99": 1
+              },
+              "longestLongTaskMs": 440,
+              "heapAfterBytes": {
+                "n": 3,
+                "p50": 227542123,
+                "p95": 230066855,
+                "p99": 230066855
+              }
+            },
+            "coldSearch": {
+              "elapsedMs": {
+                "n": 3,
+                "p50": 948.2,
+                "p95": 1010.9,
+                "p99": 1010.9
+              },
+              "maxTimerDelayMs": {
+                "n": 3,
+                "p50": 114.3,
+                "p95": 132.1,
+                "p99": 132.1
+              },
+              "longTaskCount": {
+                "n": 3,
+                "p50": 1,
+                "p95": 1,
+                "p99": 1
+              },
+              "longestLongTaskMs": 133,
+              "heapAfterBytes": {
+                "n": 3,
+                "p50": 257411041,
+                "p95": 264777649,
+                "p99": 264777649
+              }
+            },
+            "seedHistory": {
+              "elapsedMs": {
+                "n": 3,
+                "p50": 849.6,
+                "p95": 1005.2,
+                "p99": 1005.2
+              },
+              "maxTimerDelayMs": {
+                "n": 3,
+                "p50": 3.8,
+                "p95": 12.3,
+                "p99": 12.3
+              },
+              "longTaskCount": {
+                "n": 3,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longestLongTaskMs": 0,
+              "heapAfterBytes": {
+                "n": 3,
+                "p50": 260674500,
+                "p95": 264699936,
+                "p99": 264699936
+              }
+            },
+            "export": {
+              "elapsedMs": {
+                "n": 3,
+                "p50": 1277.3,
+                "p95": 1401.9,
+                "p99": 1401.9
+              },
+              "maxTimerDelayMs": {
+                "n": 3,
+                "p50": 172.3,
+                "p95": 224.3,
+                "p99": 224.3
+              },
+              "longTaskCount": {
+                "n": 3,
+                "p50": 7,
+                "p95": 7,
+                "p99": 7
+              },
+              "longestLongTaskMs": 231,
+              "heapAfterBytes": {
+                "n": 3,
+                "p50": 228037520,
+                "p95": 395362255,
+                "p99": 395362255
+              }
+            },
+            "serialize": {
+              "elapsedMs": {
+                "n": 3,
+                "p50": 41.4,
+                "p95": 42.6,
+                "p99": 42.6
+              },
+              "maxTimerDelayMs": {
+                "n": 3,
+                "p50": 25.4,
+                "p95": 26.6,
+                "p99": 26.6
+              },
+              "longTaskCount": {
+                "n": 3,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longestLongTaskMs": 0,
+              "heapAfterBytes": {
+                "n": 3,
+                "p50": 254037168,
+                "p95": 421361879,
+                "p99": 421361879
+              }
+            },
+            "preview": {
+              "elapsedMs": {
+                "n": 3,
+                "p50": 694.4,
+                "p95": 771.7,
+                "p99": 771.7
+              },
+              "maxTimerDelayMs": {
+                "n": 3,
+                "p50": 164.6,
+                "p95": 212.4,
+                "p99": 212.4
+              },
+              "longTaskCount": {
+                "n": 3,
+                "p50": 4,
+                "p95": 4,
+                "p99": 4
+              },
+              "longestLongTaskMs": 228,
+              "heapAfterBytes": {
+                "n": 3,
+                "p50": 305123845,
+                "p95": 323656777,
+                "p99": 323656777
+              }
+            },
+            "compactSerialize": {
+              "elapsedMs": {
+                "n": 3,
+                "p50": 121.8,
+                "p95": 122.8,
+                "p99": 122.8
+              },
+              "maxTimerDelayMs": {
+                "n": 3,
+                "p50": 105.8,
+                "p95": 106.8,
+                "p99": 106.8
+              },
+              "longTaskCount": {
+                "n": 3,
+                "p50": 1,
+                "p95": 1,
+                "p99": 1
+              },
+              "longestLongTaskMs": 122,
+              "heapAfterBytes": {
+                "n": 3,
+                "p50": 305722161,
+                "p95": 350172097,
+                "p99": 350172097
+              }
+            },
+            "compactRestore": {
+              "elapsedMs": {
+                "n": 3,
+                "p50": 1693.3,
+                "p95": 2094.5,
+                "p99": 2094.5
+              },
+              "maxTimerDelayMs": {
+                "n": 3,
+                "p50": 230.8,
+                "p95": 497.2,
+                "p99": 497.2
+              },
+              "longTaskCount": {
+                "n": 3,
+                "p50": 6,
+                "p95": 7,
+                "p99": 7
+              },
+              "longestLongTaskMs": 511,
+              "heapAfterBytes": {
+                "n": 3,
+                "p50": 398718516,
+                "p95": 443009924,
+                "p99": 443009924
+              }
+            },
+            "parse": {
+              "elapsedMs": {
+                "n": 3,
+                "p50": 202.3,
+                "p95": 350.2,
+                "p99": 350.2
+              },
+              "maxTimerDelayMs": {
+                "n": 3,
+                "p50": 186.3,
+                "p95": 334.2,
+                "p99": 334.2
+              },
+              "longTaskCount": {
+                "n": 3,
+                "p50": 1,
+                "p95": 1,
+                "p99": 1
+              },
+              "longestLongTaskMs": 746,
+              "heapAfterBytes": {
+                "n": 3,
+                "p50": 448573312,
+                "p95": 492282556,
+                "p99": 492282556
+              }
+            },
+            "validate": {
+              "elapsedMs": {
+                "n": 3,
+                "p50": 407.7,
+                "p95": 731.3,
+                "p99": 731.3
+              },
+              "maxTimerDelayMs": {
+                "n": 3,
+                "p50": 391.7,
+                "p95": 715.3,
+                "p99": 715.3
+              },
+              "longTaskCount": {
+                "n": 3,
+                "p50": 1,
+                "p95": 1,
+                "p99": 1
+              },
+              "longestLongTaskMs": 731,
+              "heapAfterBytes": {
+                "n": 3,
+                "p50": 459793668,
+                "p95": 503695232,
+                "p99": 503695232
+              }
+            },
+            "buildIndex": {
+              "elapsedMs": {
+                "n": 3,
+                "p50": 112.8,
+                "p95": 206.1,
+                "p99": 206.1
+              },
+              "maxTimerDelayMs": {
+                "n": 3,
+                "p50": 96.8,
+                "p95": 190.1,
+                "p99": 190.1
+              },
+              "longTaskCount": {
+                "n": 3,
+                "p50": 1,
+                "p95": 1,
+                "p99": 1
+              },
+              "longestLongTaskMs": 206,
+              "heapAfterBytes": {
+                "n": 3,
+                "p50": 481863140,
+                "p95": 526973340,
+                "p99": 526973340
+              }
+            }
+          },
+          "warmSearch": {
+            "elapsedMs": {
+              "n": 63,
+              "p50": 0.1,
+              "p95": 0.4,
+              "p99": 0.8
+            },
+            "maxTimerDelayMs": {
+              "n": 63,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0
+            },
+            "longTaskCount": {
+              "n": 63,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0
+            },
+            "longestLongTaskMs": 0,
+            "heapAfterBytes": {
+              "n": 63,
+              "p50": 256644045,
+              "p95": 257711141,
+              "p99": 257863201
+            }
+          },
+          "warmByQuery": {
+            "חומוס": {
+              "elapsedMs": {
+                "n": 9,
+                "p50": 0.1,
+                "p95": 0.1,
+                "p99": 0.1
+              },
+              "maxTimerDelayMs": {
+                "n": 9,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longTaskCount": {
+                "n": 9,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longestLongTaskMs": 0,
+              "heapAfterBytes": {
+                "n": 9,
+                "p50": 256658949,
+                "p95": 257656725,
+                "p99": 257656725
+              }
+            },
+            "chicken breast": {
+              "elapsedMs": {
+                "n": 9,
+                "p50": 0.1,
+                "p95": 0.8,
+                "p99": 0.8
+              },
+              "maxTimerDelayMs": {
+                "n": 9,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longTaskCount": {
+                "n": 9,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longestLongTaskMs": 0,
+              "heapAfterBytes": {
+                "n": 9,
+                "p50": 256606697,
+                "p95": 257674697,
+                "p99": 257674697
+              }
+            },
+            "rice": {
+              "elapsedMs": {
+                "n": 9,
+                "p50": 0.1,
+                "p95": 0.3,
+                "p99": 0.3
+              },
+              "maxTimerDelayMs": {
+                "n": 9,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longTaskCount": {
+                "n": 9,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longestLongTaskMs": 0,
+              "heapAfterBytes": {
+                "n": 9,
+                "p50": 256633869,
+                "p95": 257700877,
+                "p99": 257700877
+              }
+            },
+            "שמן זית": {
+              "elapsedMs": {
+                "n": 9,
+                "p50": 0.1,
+                "p95": 0.2,
+                "p99": 0.2
+              },
+              "maxTimerDelayMs": {
+                "n": 9,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longTaskCount": {
+                "n": 9,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longestLongTaskMs": 0,
+              "heapAfterBytes": {
+                "n": 9,
+                "p50": 256639137,
+                "p95": 257706053,
+                "p99": 257706053
+              }
+            },
+            "hummus": {
+              "elapsedMs": {
+                "n": 9,
+                "p50": 0.1,
+                "p95": 0.1,
+                "p99": 0.1
+              },
+              "maxTimerDelayMs": {
+                "n": 9,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longTaskCount": {
+                "n": 9,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longestLongTaskMs": 0,
+              "heapAfterBytes": {
+                "n": 9,
+                "p50": 256644045,
+                "p95": 257711141,
+                "p99": 257711141
+              }
+            },
+            "chikcen": {
+              "elapsedMs": {
+                "n": 9,
+                "p50": 0.2,
+                "p95": 0.4,
+                "p99": 0.4
+              },
+              "maxTimerDelayMs": {
+                "n": 9,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longTaskCount": {
+                "n": 9,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longestLongTaskMs": 0,
+              "heapAfterBytes": {
+                "n": 9,
+                "p50": 256649057,
+                "p95": 257863201,
+                "p99": 257863201
+              }
+            },
+            "xqzvnohit": {
+              "elapsedMs": {
+                "n": 9,
+                "p50": 0.1,
+                "p95": 0.3,
+                "p99": 0.3
+              },
+              "maxTimerDelayMs": {
+                "n": 9,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longTaskCount": {
+                "n": 9,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0
+              },
+              "longestLongTaskMs": 0,
+              "heapAfterBytes": {
+                "n": 9,
+                "p50": 256653981,
+                "p95": 257720965,
+                "p99": 257720965
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "failures": []
+}

@@ -236,6 +236,11 @@ const identities: IdentityRule[] = [
     exclude: /\b(salad|sauce|cheese|meat|vegetables|soup|filled|stuffed|chicken)\b/,
   },
   {
+    key: 'waffle', aliases: 'waffle|waffles|וופל|וופלים',
+    starts: /^waffles?\b|^וופל(?:ים)?(?: |$)/,
+    exclude: /\b(cookies?|cereal|ice cream|sandwich|cone|bowl)\b/,
+  },
+  {
     key: 'tahini', aliases: 'tahini|sesame butter|sesame paste|טחינה|טחינה גולמית',
     starts: /^tahini\b|^seeds sesame butter tahini\b|^sesame butter\b|^טחינה(?: |$)/,
     exclude: /\b(dressing|sauce|dip|cookie|cookies|candy|halva)\b/,
@@ -296,7 +301,7 @@ const modifierAliases = new Map<string, string>(Object.entries({
   מלא: 'whole', מלאה: 'whole', מלאים: 'whole', מלאות: 'whole', מדגנים: 'grain', מדגן: 'grain', מחיטה: 'wheat', שלמה: 'whole', שלמות: 'whole', חיטה: 'wheat', גרעינים: 'grain',
   קלוי: 'toasted', קלויה: 'toasted', טוסט: 'toasted', טרי: 'fresh', טרייה: 'fresh', טריה: 'fresh',
   טבעי: 'plain', טבעית: 'plain', חופשי: 'free', יווני: 'greek', יוונית: 'greek',
-  זית: 'olive', כתית: 'virgin', מעולה: 'extra', מגהול: 'medjool',
+  זית: 'olive', כתית: 'virgin', מעולה: 'extra', מגהול: 'medjool', וניל: 'vanilla',
   קפוא: 'frozen', קפואה: 'frozen', קפואים: 'frozen', מיובש: 'dried', מיובשים: 'dried', מיובשות: 'dried',
   צהוב: 'yellow', צהובה: 'yellow', אדום: 'red', אדומה: 'red',
   רזה: 'skim', nonfat: 'skim', lowfat: 'lowfat', ללא: 'without',
@@ -668,7 +673,7 @@ export class FoodDiscoveryService {
     const ambiguous = weak || truncated || !percentExact
       || (intent.identity === 'chicken' && !intent.terms.some(term => chickenCuts.includes(term)))
       || (!intent.preparation.length && !!ruleByKey.get(intent.identity ?? '')?.preparationSensitive && matchedPreparations.size > 1)
-      || ((intent.identity === 'white-cheese' || intent.identity === 'yellow-cheese') && intent.terms.length === 0)
+      || ((intent.identity === 'white-cheese' || intent.identity === 'yellow-cheese' || intent.identity === 'oil') && intent.terms.length === 0)
       || (!intent.identity && (!best.row.names.has(intent.text)
         || rows.slice(1).some(({ row }) => row.names.has(intent.text))));
     return {

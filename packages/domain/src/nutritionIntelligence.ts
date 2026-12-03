@@ -1,23 +1,18 @@
 import type {
   DiaryDay, FoodEntry, FoodVersion, MicronutrientKey, MicronutrientSnapshot, Recipe
 } from '@form/contracts';
+import { nutrientRegistry } from '@form/contracts';
 import { dateRange } from './dates';
 import { nutrientKeys, recipePortionFactor, recipeTotalNutrients, scaleNutrients, sumEntryNutrients } from './nutrition';
 import { resolveRecipeIngredient } from './recipeIngredientResolution';
 
 // Match the pinned USDA nutrient IDs exactly. Distinct vitamers and nutrient definitions
 // cannot be added together by name or by sharing a unit.
-export const trackedMicronutrients = {
-  calcium: { id: 1087, unit: 'mg' },
-  iron: { id: 1089, unit: 'mg' },
-  magnesium: { id: 1090, unit: 'mg' },
-  potassium: { id: 1092, unit: 'mg' },
-  sodium: { id: 1093, unit: 'mg' },
-  zinc: { id: 1095, unit: 'mg' },
-  vitaminD: { id: 1114, unit: 'µg' },
-  vitaminC: { id: 1162, unit: 'mg' },
-  vitaminB12: { id: 1178, unit: 'µg' }
-} as const satisfies Record<MicronutrientKey, { id: number; unit: string }>;
+// Single authoritative source: the contracts nutrient registry. Adapters, ETL,
+// projection and UI all consume the same registry instead of duplicating literals.
+export const trackedMicronutrients = Object.fromEntries(
+  Object.entries(nutrientRegistry).map(([key, entry]) => [key, { id: entry.usdaFdc.id, unit: entry.canonicalUnit }])
+) as Record<MicronutrientKey, { id: number; unit: string }>;
 
 const microKeys = Object.keys(trackedMicronutrients) as MicronutrientKey[];
 const massUnitInMg = new Map([['g', 1000], ['mg', 1], ['µg', .001], ['μg', .001], ['mcg', .001], ['ug', .001]]);
