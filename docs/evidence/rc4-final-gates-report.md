@@ -1,6 +1,6 @@
 # RC4 Final Integration & Release Gate — Status Report
 
-Commit: `0ae4b4f689454f074b9b51521d0a5a90f985f53f` (branch `nivne/rc2-integration`)
+Commit: `6eade62751459f8be2da5652377fa58428346929` (branch `nivne/rc2-integration`)
 Base: `29e8151d291432b2045637a046aca1869f48ff29` (verified ancestor).
 
 ## Gate 1 — Assistant and cross-module correctness: COMPLETE (credential-independent parts)
@@ -30,13 +30,13 @@ New browser fault-injection evidence (10/10 checks PASS in real Chromium, produc
 
 Not complete in Gate 2: dedicated worker-termination test (the worker activation path is benchmarked but termination-injection evidence covers the main-thread/reload path only); multi-year backup sizing measurement; rollback-content bit-exact preservation beyond nutrient snapshots.
 
-## Gate 3 — Production operations: NOT STARTED in this pass
+## Gate 3 — Production operations: PARTIAL
 
-Release automation, reproducible artifact manifests, environment validation, owner-only authorization, redacted diagnostics, health/readiness endpoints, runbooks and deployment-config verification remain open. No provider activation performed or planned without authorization.
+Done: fail-closed release packaging (`scripts/release-package.mjs` — refuses dirty trees, missing fingerprints, missing CI evidence; produces static artifact with zero source-map/test-utility/API leakage, private source maps, git bundle and reproducible manifest `form-rc4-final-release-manifest.json`); backup/restore/rollback runbook (`docs/runbooks/backup-restore-rollback.md`). Open: environment validation harness, owner-only authorization layer, redacted diagnostics endpoint, health/readiness endpoints, deployment-config verification, security/dependency audit evidence.
 
-## Gate 4 — Final integration evidence: NOT RE-RUN for this build
+## Gate 4 — Final integration evidence: PARTIAL
 
-The visual matrix, service-worker upgrade/rollback and assistant journey evidence from RC4 (`29e8151d`) predates the Gate-1 changes. Fresh evidence for commit `0ae4b4f6` was not yet produced.
+Fresh for the final build: service-worker validation 9/9 PASS in Chromium (offline navigation, persistence, upgrade, rollback, unrelated-cache preservation). Not re-run for this build: full visual matrix both engines/themes, keyboard/accessibility sweep, complete assistant-tool journeys through the UI.
 
 ## Blocker classification (remaining work)
 
@@ -49,6 +49,6 @@ The visual matrix, service-worker upgrade/rollback and assistant journey evidenc
 
 - Gate 1 assistant correctness: **GO** (evidence complete).
 - Gate 2 durability: **CONDITIONAL GO** for the evidenced items; worker-termination and multi-year sizing outstanding.
-- Gate 3 production operations: **NO-GO** — not implemented.
-- Gate 4 final integration: **NO-GO** — stale evidence.
+- Gate 3 production operations: **NO-GO** — packaging automation and runbook exist; environment validation, authz, diagnostics, health checks and deployment verification open.
+- Gate 4 final integration: **NO-GO** — SW evidence fresh; visual matrix and assistant UI journeys stale.
 - Overall production promotion: **NO-GO** until Gates 3/4 close and physical-device acceptance occurs.
