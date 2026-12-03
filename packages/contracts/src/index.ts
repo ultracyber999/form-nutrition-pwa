@@ -676,6 +676,63 @@ export const catalogPackageReferenceSchema = z.object({
 });
 export type CatalogPackageReference = z.infer<typeof catalogPackageReferenceSchema>;
 
+// Adaptive training intelligence — versioned persistence contracts.
+export const deloadPlanSchema = z.object({
+  id: uuidSchema,
+  policyVersion: z.literal('deload-v1'),
+  exercises: z.array(z.object({
+    groupKey: z.string().max(300),
+    referenceLoadKg: z.number().nonnegative(),
+    referenceSetsPerSession: z.number().int().positive(),
+    proposedLoadKg: z.number().nonnegative(),
+    proposedSetsPerSession: z.number().int().positive(),
+    roundingAppliedKg: z.number()
+  }).strict()).max(100),
+  durationDays: z.number().int().min(1).max(21),
+  state: z.enum(['draft', 'confirmed', 'active', 'completed', 'cancelled']),
+  evidenceDates: z.array(isoDateSchema).max(500),
+  scheduledStartDate: isoDateSchema.nullable(),
+  originalProgramSnapshot: z.unknown().nullable(),
+  lifecycleEvents: z.array(z.object({
+    transition: z.enum(['confirm', 'activate', 'complete', 'cancel', 'modify']),
+    from: z.enum(['draft', 'confirmed', 'active', 'completed', 'cancelled']),
+    to: z.enum(['draft', 'confirmed', 'active', 'completed', 'cancelled']),
+    at: isoDateTimeSchema,
+    actor: z.literal('owner')
+  }).strict()).max(200),
+  createdAt: isoDateTimeSchema,
+  updatedAt: isoDateTimeSchema
+}).strict();
+export type DeloadPlan = z.infer<typeof deloadPlanSchema>;
+
+export const adaptiveNotificationSchema = z.object({
+  id: uuidSchema,
+  kind: z.enum(['weekly-review', 'fatigue-detected', 'deload-proposed', 'deload-completed', 'progression-available']),
+  dedupeKey: z.string().max(200),
+  state: z.enum(['active', 'dismissed', 'snoozed', 'resolved', 'superseded']),
+  evidenceDates: z.array(isoDateSchema).max(500),
+  sourceFingerprint: z.string().max(128),
+  createdAt: isoDateTimeSchema,
+  snoozedUntil: isoDateTimeSchema.nullable(),
+  resolvedAt: isoDateTimeSchema.nullable(),
+  supersededBy: uuidSchema.nullable()
+}).strict();
+export type AdaptiveNotificationRecord = z.infer<typeof adaptiveNotificationSchema>;
+
+export const adaptiveStoreSchema = z.object({
+  format: z.literal('nivne-adaptive-store'),
+  schemaVersion: z.literal(1),
+  deloadPlans: z.array(deloadPlanSchema).max(200),
+  notifications: z.array(adaptiveNotificationSchema).max(1000),
+  preferences: z.object({
+    weekStartDay: z.union([z.literal(0), z.literal(1)]).default(0),
+    notificationsEnabled: z.boolean().default(true),
+    baselinePolicyVersion: z.string().max(60).default('adaptive-baseline-v1')
+  }).strict(),
+  updatedAt: isoDateTimeSchema
+});
+export type AdaptiveStore = z.infer<typeof adaptiveStoreSchema>;
+
 export const exportBundleSchema = z.object({
   format: z.literal('form-export'),
   schemaVersion: z.union([z.literal(1), z.literal(2)]),
@@ -697,6 +754,7 @@ export const exportBundleSchema = z.object({
   localIdentity: localIdentitySchema.nullable().optional(),
   canonicalWorkouts: canonicalWorkoutStoreSchema.optional(),
   liveState: liveStateSchema.nullable().optional(),
-  catalogPackages: z.array(catalogPackageReferenceSchema).optional()
+  catalogPackages: z.array(catalogPackageReferenceSchema).optional(),
+  adaptiveStore: adaptiveStoreSchema.optional()
 });
 export type ExportBundle = z.infer<typeof exportBundleSchema>;

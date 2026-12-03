@@ -24,7 +24,7 @@ import type {
   WorkoutTemplate,
   WorkoutTemplateExercise
 } from '@form/contracts';
-import { historyArchiveSchema, localIdentitySchema, workoutsSchema, workoutSessionSchema, workoutTemplateSchema, exportBundleSchema, foodEntrySchema, measurementSchema, dailyCheckinSchema, diaryDaySchema, nutritionPlanSchema, profileSchema, goalSchema, foodVersionSchema, mealTemplateSchema, recipeSchema, coachReviewSchema, canonicalWorkoutStoreSchema, canonicalWorkoutSessionSchema, liveStateSchema } from '@form/contracts';
+import { adaptiveStoreSchema, type AdaptiveStore, type DeloadPlan, type AdaptiveNotificationRecord, historyArchiveSchema, localIdentitySchema, workoutsSchema, workoutSessionSchema, workoutTemplateSchema, exportBundleSchema, foodEntrySchema, measurementSchema, dailyCheckinSchema, diaryDaySchema, nutritionPlanSchema, profileSchema, goalSchema, foodVersionSchema, mealTemplateSchema, recipeSchema, coachReviewSchema, canonicalWorkoutStoreSchema, canonicalWorkoutSessionSchema, liveStateSchema } from '@form/contracts';
 import { calculateConsumed, compareDates, deriveCarbTargetG, todayInTimeZone, validatePlanTargets, canonicalFromLegacyWorkout, canonicalFromArchiveSession, legacyFromCanonicalWorkout, repairCanonicalWorkoutInvariants, repairCanonicalBarMassInvariantDeep } from '@form/domain';
 import { canCorrectEntryPortion, dateRange, foodMicronutrientsPerBasis, foodPortionMicronutrients, latestRecipeVersions, nutritionInsights, recipePortionSnapshot } from '@form/domain';
 import { builtinFoods } from '@form/test-data';
@@ -1214,6 +1214,36 @@ export class FormRepository {
     return {...store,sessions:store.sessions.map((session)=>repairCanonicalWorkoutInvariants(repairCanonicalBarMassInvariantDeep(session)))};
   }
 
+  async getAdaptiveStore(): Promise<AdaptiveStore> {
+    const row = await this.db.meta.get('nivne-adaptive-store-v1');
+    return adaptiveStoreSchema.parse(row?.value ?? { format: 'nivne-adaptive-store', schemaVersion: 1, deloadPlans: [], notifications: [], preferences: { weekStartDay: 0, notificationsEnabled: true, baselinePolicyVersion: 'adaptive-baseline-v1' }, updatedAt: this.now() });
+  }
+
+  async saveAdaptiveStore(store: AdaptiveStore): Promise<void> {
+    const validated = adaptiveStoreSchema.parse({ ...store, updatedAt: this.now() });
+    await this.db.meta.put({ key: 'nivne-adaptive-store-v1', value: validated });
+  }
+
+  async saveDeloadPlan(plan: DeloadPlan): Promise<void> {
+    await inTransaction(this.db, [this.db.meta], async () => {
+      const store = await this.getAdaptiveStore();
+      const index = store.deloadPlans.findIndex((row) => row.id === plan.id);
+      const plans = [...store.deloadPlans];
+      if (index >= 0) plans[index] = plan; else plans.push(plan);
+      await this.saveAdaptiveStore({ ...store, deloadPlans: plans });
+    });
+  }
+
+  async applyAdaptiveNotification(notification: AdaptiveNotificationRecord): Promise<void> {
+    await inTransaction(this.db, [this.db.meta], async () => {
+      const store = await this.getAdaptiveStore();
+      const index = store.notifications.findIndex((row) => row.id === notification.id);
+      const notifications = [...store.notifications];
+      if (index >= 0) notifications[index] = notification; else notifications.push(notification);
+      await this.saveAdaptiveStore({ ...store, notifications: notifications.slice(-1000) });
+    });
+  }
+
   async migrateLegacyWorkoutsToCanonical(): Promise<{ migrated: number; alreadyMigrated: boolean }> {
     return inTransaction(this.db,[this.db.meta],async()=>{
       const legacy = await this.readLegacyWorkouts();
@@ -1332,7 +1362,7 @@ export class FormRepository {
     // Transactionally consistent snapshot: every table is read inside one Dexie
     // read transaction so a concurrent write cannot produce a torn backup.
     const snapshotTables = [this.db.profiles, this.db.goals, this.db.nutritionPlans, this.db.foodVersions, this.db.foodEntries, this.db.diaryDays, this.db.measurements, this.db.dailyCheckins, this.db.mealTemplates, this.db.workoutTemplates, this.db.recipes, this.db.coachReviews, this.db.meta];
-    const [profile, goal, nutritionPlans, foodVersions, foodEntries, diaryDays, measurements, dailyCheckins, mealTemplates, workoutTemplates, recipes, coachReviews, workouts, historyArchive, localIdentity, canonicalWorkouts, liveState] = await inTransaction(this.db, snapshotTables, () => Promise.all([
+    const [profile, goal, nutritionPlans, foodVersions, foodEntries, diaryDays, measurements, dailyCheckins, mealTemplates, workoutTemplates, recipes, coachReviews, workouts, historyArchive, localIdentity, canonicalWorkouts, liveState, adaptiveStore] = await inTransaction(this.db, snapshotTables, () => Promise.all([
       this.getProfile(),
       this.getCurrentGoal(),
       this.db.nutritionPlans.toArray(),
@@ -1349,7 +1379,8 @@ export class FormRepository {
       this.getHistoryArchive(),
       this.getLocalIdentity(),
       this.readCanonicalStore(),
-      this.getLiveState()
+      this.getLiveState(),
+      this.getAdaptiveStore()
     ]));
     const referencedFoodIds = new Set<string>();
     for (const entry of foodEntries) if (entry.foodVersionId) referencedFoodIds.add(entry.foodVersionId);
@@ -1394,7 +1425,8 @@ export class FormRepository {
       localIdentity,
       canonicalWorkouts,
       liveState,
-      catalogPackages
+      catalogPackages,
+      adaptiveStore
     };
     return exportBundleSchema.parse(bundle);
   }
@@ -1519,6 +1551,7 @@ export class FormRepository {
         }
       }
       if(bundle.liveState&&(mode==='replace-all'||!(await this.getLiveState())))await this.db.meta.put({key:'nivne-live-state-v1',value:bundle.liveState});
+      if(bundle.adaptiveStore!==undefined&&(mode==='replace-all'||(await this.getAdaptiveStore()).deloadPlans.length===0))await this.db.meta.put({key:'nivne-adaptive-store-v1',value:adaptiveStoreSchema.parse(bundle.adaptiveStore)});
       if(bundle.historyArchive!==undefined&&mode==='replace-all')await this.db.meta.delete('nivne-history-undo-v1');
       // Older nutrition-only backups do not erase independently recorded workouts.
       if (bundle.workouts !== undefined) {
