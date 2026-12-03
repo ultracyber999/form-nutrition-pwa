@@ -8,7 +8,7 @@
         "quarantined": 0,
         "rollbackKey": "catalog-rollback-usda-fdc-v1"
       },
-      "activationMs": 2154,
+      "activationMs": 2199.5,
       "rowCount": 13649,
       "manifestRows": 13649,
       "hummus": {
@@ -21,7 +21,7 @@
           "fiberG": 5.4
         }
       },
-      "entryId": "7abb6289-68cd-4a92-b747-e3b9f30bffba"
+      "entryId": "33aa5b8c-69ed-4d2f-937b-82dcea2974ec"
     },
     "crossTabCatalogCacheInvalidation": {
       "status": "PASS",
@@ -36,13 +36,13 @@
     "hebrewAndEnglishSearchOperationalInBrowser": {
       "0": {
         "query": "חומוס",
-        "ms": 140.40000009536743,
+        "ms": 183.79999995231628,
         "count": 4,
         "first": "Hummus, commercial"
       },
       "1": {
         "query": "chicken breast",
-        "ms": 0.5,
+        "ms": 0.6000000238418579,
         "count": 26,
         "first": "Chicken breast, rotisserie, skin not eaten"
       },
@@ -60,7 +60,7 @@
       },
       "4": {
         "query": "hummus",
-        "ms": 0,
+        "ms": 0.10000002384185791,
         "count": 4,
         "first": "Hummus, commercial"
       },

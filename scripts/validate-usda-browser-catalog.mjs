@@ -165,7 +165,7 @@ const quota=await reloadTab.evaluate(async()=>{
  const original=table.bulkPut.bind(table);
  let injected=false;
  const quotaError=()=>{const error=new DOMException('The operation failed because it would cause the application to exceed its storage quota.','QuotaExceededError');injected=true;return error;};
- table.bulkPut=async(rows,...args)=>{throw quotaError();};
+ table.bulkPut=async()=>{throw quotaError();};
  const compressed=await fetch('/catalog/usda-fdc-core-2026-01.jsonl.gz').then(r=>r.arrayBuffer());
  const manifest=await fetch('/catalog/usda-fdc-core-2026-01-manifest.json').then(r=>r.json());
  const jsonl=await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
