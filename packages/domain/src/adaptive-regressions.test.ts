@@ -106,7 +106,7 @@ describe('Milestone 7 cache invalidation + additional regressions (directive §4
       };
     });
     const assessment = assessAdaptivePerformance(sessions, { referenceDate: '2026-03-01' });
-    const decision = unifiedAdaptiveDecision({ assessment, recoveryEvidenceSufficient: true, minDeterioratedGroupsForDeload: 3 });
+    const decision = unifiedAdaptiveDecision({ referenceDate: '2026-03-01', assessment, recoveryEvidenceSufficient: true, minDeterioratedGroupsForDeload: 3 });
     expect(decision.deloadProposal.proposed).toBe(true);
     expect(decision.exerciseDecisions.every((d) => d.decision !== 'overload')).toBe(true);
   });
