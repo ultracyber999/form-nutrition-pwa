@@ -43,7 +43,7 @@ it('derives verified canonical PRs only from exact quantified source facts',()=>
  if(first.kind!=='set'||second.kind!=='set')throw Error('parse failed');
  const make=(parsed:Extract<LiveParseResult,{kind:'set'}>,date:string):CanonicalWorkoutSession=>({
   schemaVersion:1,id:stableUuid(`session:${date}`),legacySourceId:null,localDate:date,timezone:'Asia/Jerusalem',title:'test',phase:'neutral',status:'completed',revision:1,startedAt:null,completedAt:null,createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:00Z',notes:'',
-  exercises:[{id:stableUuid(`exercise:${date}`),ordinal:1,displayNameHe:'תרגיל',displayNameEn:null,aliases:[],movementPattern:null,muscleTags:[],variant:null,equipment:'dumbbell',equipmentConfirmed:true,loadBasis:'per_hand',loadUnit:'kg',
+  exercises:[{id:stableUuid(`exercise:${date}`),ordinal:1,displayNameHe:'תרגיל',displayNameEn:null,aliases:[],movementPattern:null,muscleTags:[],variant:'standard',equipment:'dumbbell',equipmentConfirmed:true,loadBasis:'per_hand',loadUnit:'kg',
    sets:[{id:stableUuid(`set:${date}`),ordinal:1,kind:'working',performedAt:null,groupFailure:null,groupRir:null,restAfterSeconds:null,status:'complete',
     segments:[{id:stableUuid(`segment:${date}`),role:'primary',loadValue:parsed.loadValue,loadUnit:parsed.loadUnit,loadBasis:parsed.loadBasis,sidesPerformed:parsed.sidesPerformed,barMassKg:null,loadApproximate:parsed.loadApproximate,barMassUnknown:false,basisDisputed:false,fullReps:parsed.fullReps,countedFractionalReps:null,rawReportedReps:parsed.fullReps===null?null:String(parsed.fullReps),repStatus:parsed.repStatus,partialRepsCount:null,partialRepFraction:null,unquantifiedPartialReps:false,failure:null,rir:null,notes:'',provenance:{source:'test',sourceId:null,raw:parsed.raw,confidence:'explicit'}}],notes:'',provenance:{source:'test',sourceId:null,raw:'',confidence:'explicit'}}],provenance:{source:'test',sourceId:null,raw:'',confidence:'explicit'}}],provenance:{source:'test',sourceId:null,raw:'',confidence:'explicit'}});
  const prs=canonicalRecordedPRs([make(first,'2026-01-01'),make(second,'2026-01-02')]);
@@ -189,5 +189,16 @@ describe('canonical comparable exercise identity',()=>{
  it('treats unresolved equipment or load basis as not comparable rather than matching by name',()=>{
   expect(canonicalComparableExercise(base,{...base,equipmentConfirmed:false})).toBe(false);
   expect(canonicalComparableExercise({...base,loadBasis:'unknown' as const},{...base,loadBasis:'unknown' as const})).toBe(false);
+ });
+});
+
+
+describe('canonical comparability adversarial regressions',()=>{
+ const base={displayNameHe:'לחיצת חזה',displayNameEn:null,variant:'שיפוע 30 מעלות',equipment:'מכונה',equipmentConfirmed:true,loadBasis:'machine_stack' as const,loadUnit:'kg' as const};
+ it('rejects differing incline angles, units, unilateral execution basis and unknown configuration',()=>{
+  expect(canonicalComparableExercise(base,{...base,variant:'שיפוע 45 מעלות'})).toBe(false);
+  expect(canonicalComparableExercise(base,{...base,loadUnit:'lb' as const})).toBe(false);
+  expect(canonicalComparableExercise(base,{...base,loadBasis:'per_side' as const})).toBe(false);
+  expect(canonicalComparableExercise({...base,variant:null},{...base,variant:null})).toBe(false);
  });
 });

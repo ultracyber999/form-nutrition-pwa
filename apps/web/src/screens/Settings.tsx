@@ -18,12 +18,12 @@ export function SettingsScreen() {
   const [legacyText, setLegacyText] = useState('');
   const [preview, setPreview] = useState<string>('');
   const state = useAsync(async () => {
-    const [profile, goal, plans, counts, entries, preImportBackup] = await Promise.all([repo.getProfile(), repo.getCurrentGoal(), repo.listPlans(), repo.tableCounts(), repo.listFoodEntries(), repo.getLastPreImportBackup()]);
-    return { profile, goal, plans, counts, entries, preImportBackup };
+    const [profile, goal, plans, counts, preImportBackup] = await Promise.all([repo.getProfile(), repo.getCurrentGoal(), repo.listPlans(), repo.tableCounts(), repo.getLastPreImportBackup()]);
+    return { profile, goal, plans, counts, preImportBackup };
   }, []);
   if (state.loading) return <PageHeader kicker="07 / CONTROL" title="הגדרות ונתונים" subtitle="טוען נתונים…" />;
   if (state.error || !state.data) return <div className="notice danger" role="alert">{state.error ?? 'שגיאת טעינה'}</div>;
-  const { profile, goal, plans, counts, entries, preImportBackup } = state.data;
+  const { profile, goal, plans, counts, preImportBackup } = state.data;
 
   async function exportJson() {
     const bundle = await repo.exportBundle();
@@ -31,7 +31,8 @@ export function SettingsScreen() {
     setNotice('קובץ גיבוי מלא נוצר');
   }
 
-  function exportCsv() {
+  async function exportCsv() {
+    const entries = await repo.listFoodEntries();
     const stamp = new Date().toISOString().slice(0, 10);
     const rows: Array<Array<string | number>> = [['date','meal','label','quantity','unit','kcal','protein_g','carbs_g','fat_g','fiber_g','deleted']];
     for (const entry of entries) rows.push([entry.localDate, entry.mealType, entry.labelSnapshot, entry.quantity, entry.unit, entry.nutrientSnapshot.kcal ?? '', entry.nutrientSnapshot.proteinG ?? '', entry.nutrientSnapshot.carbG ?? '', entry.nutrientSnapshot.fatG ?? '', entry.nutrientSnapshot.fiberG ?? '', entry.deletedAt ? 1 : 0]);
@@ -140,7 +141,7 @@ export function SettingsScreen() {
           <Card>
             <h2>פרטיות ומראה</h2>
             <p className="card-muted">ברירת המחדל היא מקומית בלבד. חיבור ענן אופציונלי דורש אישור מפורש, אימות בעלים ותצורת שרת; ללא התחברות נשמרת פונקציונליות מקומית מלאה.</p>
-            <div className="button-row"><button className="secondary-button" type="button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>מעבר ל{theme === 'dark' ? 'בהיר' : 'כהה'}</button><button className="secondary-button" type="button" onClick={() => void exportJson()}>ייצוא JSON מלא</button><button className="secondary-button" type="button" onClick={() => exportCsv()}>CSV מפורט+מסכם</button></div>
+            <div className="button-row"><button className="secondary-button" type="button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>מעבר ל{theme === 'dark' ? 'בהיר' : 'כהה'}</button><button className="secondary-button" type="button" onClick={() => void exportJson()}>ייצוא JSON מלא</button><button className="secondary-button" type="button" onClick={() => void exportCsv()}>CSV מפורט+מסכם</button></div>
             <p className="card-muted">PWA: ההתקנה זמינה לאחר טעינה ראשונה ב־HTTPS/localhost דרך תפריט הדפדפן או “הוסף למסך הבית”. מצב לא מקוון נבדק בגרסת build בלבד.</p>
           </Card>
           <Card>

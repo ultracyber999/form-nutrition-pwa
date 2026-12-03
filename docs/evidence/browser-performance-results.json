@@ -10,97 +10,78 @@
         "checkins": 365,
         "reused": false
       },
-      "seedMs": 969.2,
-      "coldLoadMs": 851.6148110000001,
+      "seedMs": 959.5,
+      "coldLoadMs": 226.05716099999995,
       "warmLoadMs": {
         "samples": [
-          787,
-          785,
-          783
+          136,
+          449,
+          148
         ],
-        "median": 784.9,
-        "p95": 787
+        "median": 148.5,
+        "p95": 448.6
       },
-      "progressMs": 788.5974249999999,
-      "coachMs": 776.055284,
-      "settingsMs": 781.093597,
+      "progressMs": 938.5918150000002,
+      "progressRepeatMs": 927.456122,
+      "coachMs": 137.41172599999936,
+      "coachRepeatMs": 927.7025000000003,
+      "settingsMs": 139.08983799999987,
+      "settingsRepeatMs": 139.2413490000008,
       "repositoryMicrobenchmarks": {
-        "searchMs": 1.9,
-        "createMs": 7.1,
+        "searchMs": 3.3,
+        "createMs": 8.5,
         "editMs": 3.9,
-        "queryMs": 0.7,
-        "exportMs": 77.9,
-        "importMs": 1749.9,
+        "queryMs": 0.6,
+        "exportMs": 171.2,
+        "importMs": 2118.1,
         "rows": 28,
-        "exportBytes": 5150041
+        "exportBytes": 5150470
       },
-      "uiFoodSearchMs": 39.8,
-      "uiCreateInteractionMs": 541,
+      "uiFoodSearchMs": 36.2,
+      "uiCreateInteractionMs": 541.9,
       "runtime": {
         "longTasks": [],
         "longTaskCount": 0,
-        "memory": 68,
+        "memory": 35,
         "resources": [
           {
-            "name": "index-DBntr693.js",
+            "name": "index-DJVfdxyX.js",
             "duration": 0,
             "transferSize": 0
           },
           {
-            "name": "index-BbtNoy8K.css",
-            "duration": 0,
-            "transferSize": 0
-          }
-        ]
-      }
-    },
-    "webkit": {
-      "seed": {
-        "entries": 9855,
-        "days": 365,
-        "measurements": 365,
-        "checkins": 365,
-        "reused": false
-      },
-      "seedMs": 2631.2,
-      "coldLoadMs": 879.1656379999986,
-      "warmLoadMs": {
-        "samples": [
-          765,
-          762,
-          780
-        ],
-        "median": 764.8,
-        "p95": 779.5
-      },
-      "progressMs": 765.6467850000008,
-      "coachMs": 770.2677580000018,
-      "settingsMs": 762.1090230000009,
-      "repositoryMicrobenchmarks": {
-        "searchMs": 13,
-        "createMs": 15,
-        "editMs": 13,
-        "queryMs": 1,
-        "exportMs": 99,
-        "importMs": 3703,
-        "rows": 28,
-        "exportBytes": 5150041
-      },
-      "uiFoodSearchMs": 36.5,
-      "uiCreateInteractionMs": 550.7,
-      "runtime": {
-        "longTasks": [],
-        "longTaskCount": 0,
-        "memory": null,
-        "resources": [
-          {
-            "name": "index-DBntr693.js",
+            "name": "index-2fWZLu0N.css",
             "duration": 0,
             "transferSize": 0
           },
           {
-            "name": "index-BbtNoy8K.css",
+            "name": "Nutrition-DhN3hEbb.js",
             "duration": 1,
+            "transferSize": 0
+          },
+          {
+            "name": "dailyFocus--nhU1MNp.js",
+            "duration": 0,
+            "transferSize": 0
+          },
+          {
+            "name": "common-Vv3bHDw1.js",
+            "duration": 0,
+            "transferSize": 0
+          },
+          {
+            "name": "utils-CfJ4uFjT.js",
+            "duration": 0,
+            "transferSize": 0
+          },
+          {
+            "name": "auth-client-Cfiwh4ic.js",
+            "duration": 0,
+            "transferSize": 0
+          },
+          {
+            "name": "imageSanitize-DOWbcn6a.js",
+            "duration": 2,
             "transferSize": 0
           }
         ]
@@ -109,7 +90,7 @@
   },
   "limitations": [
     "WebKit is Linux WebKit/WPE, not Safari, iOS Simulator, or physical iPhone.",
-    "Navigation measurements use waitUntil networkidle plus a fixed 250ms settle delay; they are workflow/render proxies, not pure browser navigation metrics.",
+    "Navigation measurements use domcontentloaded, first rendered route heading and a fixed 100ms settle delay; they are workflow/render proxies, not pure browser navigation metrics or complete network-idle measurements.",
     "Resource transferSize/duration can be zero when served from browser or service-worker caches and therefore are not a bundle-network benchmark.",
     "Synthetic entries are uniform catalog entries; they validate scale behavior but not every real-world data mixture."
   ]

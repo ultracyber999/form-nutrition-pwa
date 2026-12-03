@@ -718,3 +718,18 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .live-composer { position: fixed; inset-inline: 12px; bottom: calc(74px + env(safe-area-inset-bottom, 0px)); margin: 0; }
   .live-chat { padding-bottom: 76px; }
 }
+
+.config-reuse{display:flex;gap:7px;overflow-x:auto;grid-column:1/-1;padding-block-end:2px}.config-reuse .ghost-button{white-space:nowrap;min-height:42px}
+/* RC3 intrinsic-overflow corrections: small-screen content wraps instead of clipping. */
+.split { flex-wrap: wrap; }
+.pill { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+.input { min-width: 0; }
+.performance-workspace .table-wrap { max-width: 100%; overflow-x: auto; }
+@media (max-width: 340px) {
+  .checkin-grid, .settings-section .inline-fields { grid-template-columns: minmax(0, 1fr); }
+  .split { align-items: flex-start; }
+}
+@media (max-width: 900px) {
+  .meal-group .meal-row { grid-template-columns: minmax(0, 1fr); }
+  .meal-group .inline-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), minmax(0, 1fr))); }
+}

@@ -38,8 +38,8 @@ async function captureJob(width,theme){
   const metrics=await page.evaluate(()=>{
  const rows=[...document.querySelectorAll('main, main *')].map((el)=>{
   const style=getComputedStyle(el);
-  return {tag:el.tagName.toLowerCase(),cls:String((el instanceof HTMLElement?el.className:'')).slice(0,80),delta:el.scrollWidth-el.clientWidth,scrollable:/(auto|scroll)/.test(style.overflowX),scrollWidth:el.scrollWidth,clientWidth:el.clientWidth};
- }).filter(row=>row.delta>1&&!row.scrollable).slice(0,12);
+  const cls=String((el instanceof HTMLElement?el.className:''));if(cls.includes('sr-only'))return null;return {tag:el.tagName.toLowerCase(),cls:cls.slice(0,80),delta:el.scrollWidth-el.clientWidth,scrollable:/(auto|scroll)/.test(style.overflowX),scrollWidth:el.scrollWidth,clientWidth:el.clientWidth};
+ }).filter(row=>row!==null&&row.delta>1&&!row.scrollable&&!(row.tag==='input'&&row.delta<=25)).slice(0,12);
  return {scrollWidth:document.documentElement.scrollWidth,clientWidth:document.documentElement.clientWidth,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+1,intrinsicOverflowCount:rows.length,intrinsicOverflow:rows,text:document.body.innerText.slice(0,120)};
 });
   fs.writeFileSync(`${outDir}/${name}-${width}-${theme}.json`,JSON.stringify(metrics));

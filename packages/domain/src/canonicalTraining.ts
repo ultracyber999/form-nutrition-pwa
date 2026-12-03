@@ -219,6 +219,8 @@ export function canonicalIdentityKey(exercise: Pick<CanonicalExercise,'displayNa
 export function canonicalComparableExercise(a: Pick<CanonicalExercise,'displayNameHe'|'displayNameEn'|'variant'|'equipment'|'equipmentConfirmed'|'loadBasis'|'loadUnit'>, b: Pick<CanonicalExercise,'displayNameHe'|'displayNameEn'|'variant'|'equipment'|'equipmentConfirmed'|'loadBasis'|'loadUnit'>): boolean {
   if (!a.equipmentConfirmed || !b.equipmentConfirmed) return false;
   if (!a.equipment.trim() || !b.equipment.trim()) return false;
+  // Null/missing variant is unknown configuration, not proof that two exercises share one.
+  if (!a.variant?.trim() || !b.variant?.trim()) return false;
   if (['unknown','unknown_cable_basis'].includes(a.loadBasis) || ['unknown','unknown_cable_basis'].includes(b.loadBasis)) return false;
   return canonicalIdentityKey(a) === canonicalIdentityKey(b);
 }
@@ -387,7 +389,8 @@ export function canonicalRecordedPRs(sessions:CanonicalWorkoutSession[]):Canonic
  const records=new Map<string,CanonicalRecordedPR>();
  for(const session of sessions){
   for(const exercise of session.exercises){
-   const key=`${exercise.displayNameHe.trim().toLocaleLowerCase('he-IL')}|${exercise.equipment.trim().toLocaleLowerCase('he-IL')}|${exercise.loadBasis}`;
+   if(!canonicalComparableExercise(exercise,exercise))continue;
+   const key=canonicalIdentityKey(exercise);
    for(const set of exercise.sets){
     if(set.kind==='warmup'||set.status==='cancelled')continue;
     for(const segment of set.segments){

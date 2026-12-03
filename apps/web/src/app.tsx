@@ -1,19 +1,19 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { useEffect, useRef, type ReactElement } from 'react';
+import { Suspense, lazy, useEffect, useRef, type ReactElement } from 'react';
 import { useForm } from './context';
 import { Brand } from './components/Brand';
 import { AppShell } from './components/AppShell';
-import { OnboardingScreen } from './screens/Onboarding';
-import { TodayScreen } from './screens/Today';
-import { NutritionScreen } from './screens/Nutrition';
-import { ProgressScreen } from './screens/Progress';
-import { CheckInScreen } from './screens/CheckIn';
-import { CoachScreen } from './screens/Coach';
-import { HistoryScreen } from './screens/History';
-import { IdentityScreen } from './screens/Identity';
-import { TrainingScreen } from './screens/Training';
-import { LiveScreen } from './screens/Live';
-import { SettingsScreen } from './screens/Settings';
+const OnboardingScreen=lazy(()=>import('./screens/Onboarding').then(m=>({default:m.OnboardingScreen})));
+const TodayScreen=lazy(()=>import('./screens/Today').then(m=>({default:m.TodayScreen})));
+const NutritionScreen=lazy(()=>import('./screens/Nutrition').then(m=>({default:m.NutritionScreen})));
+const ProgressScreen=lazy(()=>import('./screens/Progress').then(m=>({default:m.ProgressScreen})));
+const CheckInScreen=lazy(()=>import('./screens/CheckIn').then(m=>({default:m.CheckInScreen})));
+const CoachScreen=lazy(()=>import('./screens/Coach').then(m=>({default:m.CoachScreen})));
+const HistoryScreen=lazy(()=>import('./screens/History').then(m=>({default:m.HistoryScreen})));
+const IdentityScreen=lazy(()=>import('./screens/Identity').then(m=>({default:m.IdentityScreen})));
+const TrainingScreen=lazy(()=>import('./screens/Training').then(m=>({default:m.TrainingScreen})));
+const LiveScreen=lazy(()=>import('./screens/Live').then(m=>({default:m.LiveScreen})));
+const SettingsScreen=lazy(()=>import('./screens/Settings').then(m=>({default:m.SettingsScreen})));
 
 export function App() {
   const { ready, needsOnboarding, announce, storageError } = useForm();
@@ -34,7 +34,7 @@ export function App() {
     <>
       <div className="sr-only" aria-live="polite">{announce}</div>
       {storageError ? <div className="notice danger storage-error" role="alert">{storageError}</div> : null}
-      <Routes>
+      <Suspense fallback={<main className="boot" aria-live="polite"><p>טוען מסך…</p></main>}><Routes>
         <Route path="/onboarding" element={<OnboardingScreen />} />
         <Route path="/today" element={needsOnboarding ? <Navigate to="/onboarding" replace /> : shell(<TodayScreen />)} />
         <Route path="/nutrition/:date" element={needsOnboarding ? <Navigate to="/onboarding" replace /> : shell(<NutritionScreen />)} />
@@ -47,7 +47,7 @@ export function App() {
         <Route path="/coach" element={needsOnboarding ? <Navigate to="/onboarding" replace /> : shell(<CoachScreen />)} />
         <Route path="/settings" element={needsOnboarding ? <Navigate to="/onboarding" replace /> : shell(<SettingsScreen />)} />
         <Route path="*" element={<Navigate to={needsOnboarding ? '/onboarding' : '/today'} replace />} />
-      </Routes>
+      </Routes></Suspense>
     </>
   );
 }

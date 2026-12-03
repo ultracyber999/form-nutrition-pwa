@@ -42,7 +42,19 @@ export function NutritionScreen() {
   const activeEntries = entries.filter((entry) => entry.deletedAt === null);
   const totals = sumEntryNutrients(entries);
   const complete = diary?.completionState === 'complete' && diary.completionRevision === diary.foodRevision;
-  const recents = [...new Map(allEntries.filter((entry) => entry.deletedAt === null && entry.foodVersionId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((entry) => [entry.foodVersionId, entry.foodVersionId])).values()].slice(0, 6).map((id) => foods.find((food) => food.id === id)).filter((food): food is FoodVersion => Boolean(food));
+  const recentStats = new Map<string, { count: number; latest: FoodEntry }>();
+  for (const entry of allEntries.filter((row) => row.deletedAt === null && row.foodVersionId).sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
+    const id = entry.foodVersionId;
+    if (!id) continue;
+    const row = recentStats.get(id);
+    if (row) row.count += 1;
+    else recentStats.set(id, { count: 1, latest: entry });
+  }
+  const recents = [...recentStats.entries()]
+    .sort((a, b) => b[1].count - a[1].count || b[1].latest.createdAt.localeCompare(a[1].latest.createdAt))
+    .slice(0, 6)
+    .map(([id, stat]) => ({ food: foods.find((food) => food.id === id), stat }))
+    .filter((row): row is { food: FoodVersion; stat: { count: number; latest: FoodEntry } } => Boolean(row.food));
 
   async function run(action: () => Promise<unknown>, message: string) {
     setError('');
@@ -88,7 +100,7 @@ export function NutritionScreen() {
         <div className="stack">
           <Card>
             <h2>מזונות אחרונים</h2>
-            {recents.length ? recents.map((food) => <button key={food.id} className="result-option" type="button" onClick={() => { setAddOpen(true); setSearchParams({ add: '1', food: food.id }); }}><span>{food.name}</span><bdi className="num">{fmt(food.nutrients.kcal)} קל׳/100ג׳</bdi></button>) : <p className="card-muted">מזונות שיירשמו יופיעו כאן לחזרה מהירה.</p>}
+            {recents.length ? recents.map(({ food, stat }) => <button key={food.id} className="result-option" type="button" onClick={() => { setAddOpen(true); setSearchParams({ add: '1', food: food.id }); }}><span>{food.name}<small className="card-muted" style={{ display: 'block' }}>{stat.count} פעמים · מנה אחרונה {stat.latest.basis === 'mass-grams' ? `${stat.latest.quantity} ג׳` : stat.latest.labelSnapshot} · {mealLabels[stat.latest.mealType]}</small></span><bdi className="num">{fmt(food.nutrients.kcal)} קל׳/100ג׳</bdi></button>) : <p className="card-muted">מזונות שיירשמו יופיעו כאן לחזרה מהירה.</p>}
           </Card>
           <Card>
             <h2>ארוחות שמורות</h2>
@@ -117,7 +129,7 @@ export function NutritionScreen() {
           </Card>
         </div>
       </div>
-      {addOpen ? <QuickAddDialog foods={foods} entries={activeEntries} priorityFoods={recents} initialFoodId={searchParams.get('food')} templates={templates} recipes={recipes} date={date} onClose={() => { setAddOpen(false); setSearchParams({}); }} onDone={(message) => { setAddOpen(false); setSearchParams({}); refresh(); setAnnounce(message); }} /> : null}
+      {addOpen ? <QuickAddDialog foods={foods} entries={activeEntries} priorityFoods={recents.map((row) => row.food)} initialFoodId={searchParams.get('food')} templates={templates} recipes={recipes} date={date} onClose={() => { setAddOpen(false); setSearchParams({}); }} onDone={(message) => { setAddOpen(false); setSearchParams({}); refresh(); setAnnounce(message); }} /> : null}
     </div>
   );
 }
@@ -178,6 +190,7 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(initialFoodId ?? priorityFoods[0]?.id ?? null);
   const [quantity, setQuantity] = useState('100');
+  const [portionSource, setPortionSource] = useState('ברירת מחדל מפורשת');
   const [mealType, setMealType] = useState<FoodEntry['mealType']>('lunch');
   const [manualName, setManualName] = useState('');
   const [manualValues, setManualValues] = useState<Record<string, string>>({ kcal: '', proteinG: '', carbG: '', fatG: '', fiberG: '' });
@@ -204,6 +217,20 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
   useEffect(() => {
     if (initialFoodId) setSelectedId(initialFoodId);
   }, [initialFoodId]);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    let cancelled = false;
+    void repo.listFoodEntries().then((rows) => {
+      const latest = rows.filter((entry) => entry.deletedAt === null && entry.foodVersionId === selectedId).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+      if (!cancelled && latest && latest.basis === 'mass-grams') {
+        setQuantity(String(latest.quantity));
+        setMealType(latest.mealType);
+        setPortionSource(`מנה קודמת מ-${latest.localDate}`);
+      }
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [selectedId, repo]);
 
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -335,7 +362,7 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
         </div>
         {mode === 'search' ? (
           <div className="form-grid">
-            <label className="field"><span>חיפוש מהיר · שם או כמות בגרמים</span><input autoFocus className="input" value={query} onChange={(event) => { const next = event.target.value; setQuery(next); setSelectedId(null); const parsed = parseFoodQuery(next); if (parsed.grams !== null) setQuantity(String(parsed.grams)); }} placeholder="180 גרם חזה עוף" /></label><p className="card-muted quick-phrase-hint">חיפוש מקומי; אשרו תוצאה וכמות לפני שמירה.</p>
+            <label className="field"><span>חיפוש מהיר · שם או כמות בגרמים</span><input autoFocus className="input" value={query} onChange={(event) => { const next = event.target.value; setQuery(next); setSelectedId(null); const parsed = parseFoodQuery(next); if (parsed.grams !== null) setQuantity(String(parsed.grams)); }} placeholder="180 גרם חזה עוף" /></label><p className="card-muted quick-phrase-hint">חיפוש מקומי; אשרו תוצאה וכמות לפני שמירה. {portionSource}</p>
             <div className="result-list">{results.map((food) => <button key={food.id} className="result-option" type="button" aria-pressed={selectedId === food.id} onClick={() => setSelectedId(food.id)}><span>{food.name}<small className="card-muted" style={{ display: 'block' }}>{food.preparationState} · לפי 100 ג׳</small></span><bdi className="num">{fmt(food.nutrients.kcal)} קל׳</bdi></button>)}</div>
             {!results.length ? <div className="empty-state">לא נמצא מזון. ניתן להזין ערכים ידנית או לשמור מזון מותאם.</div> : null}
             <div className="inline-fields">

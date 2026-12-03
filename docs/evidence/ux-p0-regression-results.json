@@ -1,6 +1,11 @@
 {
   "UX-P04 unsupported external actions hidden": true,
   "UX-P05 explicit quantity and meal before confirmation": true,
-  "fatal": "locator.click: Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator('.exercise-drawer summary')\n",
-  "pass": false
+  "UX-P02 proposal exposes basis units and rep detail": true,
+  "UX-P02 drop proposal exposes exact persisted semantics": true,
+  "UX-P03 proposal and composer remain visible": true,
+  "UX-P01 canonical comparability implemented": true,
+  "UX-P07 recovery-oriented Hebrew errors implemented": true,
+  "UX-P06 no unscrollable intrinsic overflow": true,
+  "pass": true
 }

@@ -1,0 +1,69 @@
+{
+  "clean": true,
+  "forbidden": [],
+  "totalBytes": 887935,
+  "totalGzipBytes": 265397,
+  "largestAssets": [
+    {
+      "file": "assets/index-DJVfdxyX.js",
+      "bytes": 574831,
+      "gzipBytes": 176446
+    },
+    {
+      "file": "assets/index-2fWZLu0N.css",
+      "bytes": 53431,
+      "gzipBytes": 11338
+    },
+    {
+      "file": "assets/Nutrition-DhN3hEbb.js",
+      "bytes": 38216,
+      "gzipBytes": 11581
+    },
+    {
+      "file": "icons/icon-512.png",
+      "bytes": 33366,
+      "gzipBytes": 1030
+    },
+    {
+      "file": "assets/Live-B6QbjErc.js",
+      "bytes": 28043,
+      "gzipBytes": 9007
+    },
+    {
+      "file": "assets/Training-CX4yPgL3.js",
+      "bytes": 25216,
+      "gzipBytes": 7227
+    },
+    {
+      "file": "assets/Settings-BLqV84QW.js",
+      "bytes": 22004,
+      "gzipBytes": 6776
+    },
+    {
+      "file": "assets/Today-D_SfRL8F.js",
+      "bytes": 14227,
+      "gzipBytes": 4646
+    },
+    {
+      "file": "assets/History-D_UdwywQ.js",
+      "bytes": 12562,
+      "gzipBytes": 4145
+    },
+    {
+      "file": "assets/Coach-B2Y7xJPR.js",
+      "bytes": 9876,
+      "gzipBytes": 3795
+    },
+    {
+      "file": "assets/Progress-BK844KjS.js",
+      "bytes": 9490,
+      "gzipBytes": 3183
+    },
+    {
+      "file": "assets/performance-DUGtkP2j.js",
+      "bytes": 8104,
+      "gzipBytes": 2827
+    }
+  ],
+  "privateSourceMapCount": 24
+}

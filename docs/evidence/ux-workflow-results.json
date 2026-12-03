@@ -2,13 +2,13 @@
   "environment": "Chromium production build, automated lower-bound timing; fills are machine-speed and not human completion claims",
   "workflows": {
     "morningWeight": {
-      "seconds": 0.16,
+      "seconds": 0.29,
       "interactions": 3,
       "targetSeconds": 10,
       "status": "MEASURED"
     },
     "recentFoodDefaultQuantity": {
-      "seconds": 0.15,
+      "seconds": 0.19,
       "interactions": 2,
       "targetSeconds": 10,
       "status": "MEASURED",
@@ -18,41 +18,41 @@
       "status": "PASS"
     },
     "unfamiliarManualFood": {
-      "seconds": 0.56,
+      "seconds": 0.63,
       "interactions": 6,
       "targetSeconds": 30,
       "status": "MEASURED"
     },
     "completeDailyCheckin": {
-      "seconds": 0.15,
+      "seconds": 0.12,
       "interactions": 9,
       "targetSeconds": 45,
       "status": "MEASURED"
     },
     "liveFiveConsecutiveSets": {
-      "seconds": 0.69,
+      "seconds": 0.71,
       "interactions": 15,
       "targetSeconds": 60,
       "status": "MEASURED",
       "note": "each set includes report, send and explicit confirmation"
     },
     "liveCorrectSpecificSet": {
-      "seconds": 0.14,
+      "seconds": 0.13,
       "interactions": 3,
       "status": "MEASURED"
     },
     "liveSwitchExercise": {
-      "seconds": 0.17,
+      "seconds": 0.1,
       "interactions": 4,
       "status": "MEASURED"
     },
     "liveDropSet": {
-      "seconds": 0.17,
+      "seconds": 0.18,
       "interactions": 3,
       "status": "MEASURED"
     },
     "liveCompleteWorkout": {
-      "seconds": 1.64,
+      "seconds": 1.58,
       "interactions": 33,
       "status": "MEASURED",
       "note": "complete workout includes exercise setup, five sets, correction, switch, drop set and finish; machine-speed lower bound"
