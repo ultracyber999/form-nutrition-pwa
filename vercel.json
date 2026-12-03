@@ -1,8 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "corepack enable && corepack pnpm install --frozen-lockfile",
-  "buildCommand": "corepack pnpm run ci",
-  "outputDirectory": "apps/web/dist",
+  "buildCommand": "corepack pnpm --filter @form/web build && node scripts/package-infrastructure-artifact.mjs connected",
+  "outputDirectory": ".tmp/connected-site",
   "cleanUrls": true,
   "trailingSlash": false,
   "headers": [
@@ -17,6 +17,12 @@
         { "key": "Cross-Origin-Resource-Policy", "value": "same-origin" },
         { "key": "Strict-Transport-Security", "value": "max-age=31536000; includeSubDomains" },
         { "key": "Cache-Control", "value": "no-cache" }
+      ]
+    },
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store" }
       ]
     },
     {
@@ -45,6 +51,6 @@
     }
   ],
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/((?!api(?:/|$)).*)", "destination": "/index.html" }
   ]
 }
