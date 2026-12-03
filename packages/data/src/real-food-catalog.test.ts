@@ -208,8 +208,8 @@ describe('real USDA Foundation catalog release gate',()=>{
    const recipe=await repo.saveRecipeFromEntries({
     name:'חומוס עם עוף',yieldG:320,servingCount:2,
     ingredients:[
-     {entryId:hummusEntry.id,expectedVersion:1,quantityG:200,preparationState:hummus!.preparationState},
-     {entryId:chickenEntry.id,expectedVersion:1,quantityG:150,preparationState:chicken!.preparationState}
+     {entryId:hummusEntry.id,expectedVersion:1,quantityG:200,measurement:{kind:'edible'},preparationState:hummus!.preparationState},
+     {entryId:chickenEntry.id,expectedVersion:1,quantityG:150,measurement:{kind:'edible'},preparationState:chicken!.preparationState}
     ]
    });
    // Independent calculation: totals are exact per-100g scaling of immutable source rows.
