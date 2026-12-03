@@ -1,13 +1,13 @@
 {
   "clean": true,
   "forbidden": [],
-  "totalBytes": 896256,
-  "totalGzipBytes": 267803,
+  "totalBytes": 899261,
+  "totalGzipBytes": 268942,
   "largestAssets": [
     {
-      "file": "assets/index-DATz05fw.js",
-      "bytes": 575559,
-      "gzipBytes": 176617
+      "file": "assets/index-CMMp-iFk.js",
+      "bytes": 578569,
+      "gzipBytes": 177786
     },
     {
       "file": "assets/index-DkqPCF6W.css",
@@ -15,9 +15,9 @@
       "gzipBytes": 11533
     },
     {
-      "file": "assets/Nutrition-uDTpDuSw.js",
-      "bytes": 38218,
-      "gzipBytes": 11583
+      "file": "assets/Nutrition-Bu7H2p3v.js",
+      "bytes": 38219,
+      "gzipBytes": 11582
     },
     {
       "file": "icons/icon-512.png",
@@ -25,38 +25,38 @@
       "gzipBytes": 1030
     },
     {
-      "file": "assets/Live-D7hL1RGZ.js",
-      "bytes": 28123,
-      "gzipBytes": 9039
+      "file": "assets/Live-DbIk07oc.js",
+      "bytes": 27959,
+      "gzipBytes": 8982
     },
     {
-      "file": "assets/Training-DxyEy_Qg.js",
-      "bytes": 25216,
+      "file": "assets/Training-D1N4GBoR.js",
+      "bytes": 25218,
       "gzipBytes": 7224
     },
     {
-      "file": "assets/Settings-UHWoS3j6.js",
-      "bytes": 22004,
+      "file": "assets/Settings-_2F6ODsP.js",
+      "bytes": 22006,
       "gzipBytes": 6776
     },
     {
-      "file": "assets/Today-B4ZMbmk4.js",
-      "bytes": 14227,
-      "gzipBytes": 4645
+      "file": "assets/Today-B442UEDF.js",
+      "bytes": 14229,
+      "gzipBytes": 4647
     },
     {
-      "file": "assets/History-ejlPHt-6.js",
-      "bytes": 12562,
+      "file": "assets/History-C4Ol_mim.js",
+      "bytes": 12564,
       "gzipBytes": 4145
     },
     {
-      "file": "assets/Progress-DsA9heFi.js",
-      "bytes": 12332,
+      "file": "assets/Progress-0VsQCXNx.js",
+      "bytes": 12333,
       "gzipBytes": 3856
     },
     {
-      "file": "assets/Coach-i98Nhwlf.js",
-      "bytes": 9877,
+      "file": "assets/Coach-CUBDpPF5.js",
+      "bytes": 9878,
       "gzipBytes": 3794
     },
     {

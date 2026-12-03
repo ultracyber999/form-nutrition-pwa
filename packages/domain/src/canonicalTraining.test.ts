@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalFromLegacyWorkout, canonicalWorkoutMetrics, parseLiveInput, quantifySegment, canonicalRecordedPRs, canonicalComparableExercise, canonicalComparableSegment, stableUuid } from './canonicalTraining';
-import type { CanonicalSegment, CanonicalWorkoutSession, WorkoutSession } from '@form/contracts';
+import { canonicalFromLegacyWorkout, canonicalWorkoutMetrics, parseLiveInput, quantifySegment, canonicalRecordedPRs, canonicalComparableExercise, canonicalComparableSegment, repairCanonicalSegmentInvariants, selectComparableHistoricalExercise, stableUuid } from './canonicalTraining';
+import type { CanonicalExercise, CanonicalSegment, CanonicalWorkoutSession, WorkoutSession } from '@form/contracts';
 import type { LiveParseResult } from './canonicalTraining';
 
 function segment(patch: Partial<CanonicalSegment>): CanonicalSegment {
@@ -221,5 +221,42 @@ describe('E02 segment-level comparability adversarial regressions',()=>{
   expect(canonicalComparableSegment(unknown,unknown)).toBe(false);
   expect(canonicalComparableSegment(twenty,twenty)).toBe(true);
   expect(canonicalComparableSegment(twenty,fifteen)).toBe(false);
+ });
+});
+
+describe('missing bar-mass invariant calculation boundary',()=>{
+ it('preserves plate subtotal but marks malformed missing bar mass incomplete',()=>{
+  const malformed=segment({loadValue:20,loadBasis:'barbell_plates_per_side',sidesPerformed:2,barMassKg:null,barMassUnknown:false,fullReps:6,repStatus:'exact'});
+  const q=quantifySegment(malformed);
+  expect(q.fullVolumeKg).toBe(240);
+  expect(q.status).toBe('known-subtotal');
+  expect(q.incomplete).toBe(true);
+  expect(q.reasons).toContain('bar_mass_missing_invariant');
+  const repaired=repairCanonicalSegmentInvariants(malformed);
+  expect(repaired.barMassUnknown).toBe(true);
+ });
+});
+
+describe('Live historical comparison eligibility',()=>{
+ function exercise(id:string,segmentPatch:Partial<CanonicalSegment>):CanonicalExercise{
+  const prov={source:'test' as const,sourceId:null,raw:null,confidence:'explicit' as const};
+  return{id,ordinal:1,displayNameHe:'לחיצה',displayNameEn:null,aliases:[],movementPattern:null,muscleTags:[],variant:'flat',equipment:'dumbbell',equipmentConfirmed:true,loadBasis:'per_hand',loadUnit:'kg',sets:[{id:`${id}-set`,ordinal:1,kind:'working',performedAt:null,groupFailure:null,groupRir:null,restAfterSeconds:null,status:'complete',segments:[segment({id:`${id}-segment`,loadValue:20,fullReps:8,repStatus:'exact',loadBasis:'per_hand',sidesPerformed:2,...segmentPatch})],notes:'',provenance:prov}],provenance:prov};
+ }
+ function history(date:string,ex:CanonicalExercise):CanonicalWorkoutSession{return{schemaVersion:1,id:`history-${date}`,legacySourceId:null,localDate:date,timezone:'Asia/Jerusalem',title:'',phase:'unknown',status:'completed',revision:1,startedAt:null,completedAt:null,createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:00Z',notes:'',exercises:[ex],provenance:{source:'test',sourceId:null,raw:null,confidence:'explicit'}};}
+ it('requires actual segment semantics rather than exercise metadata alone',()=>{
+  const active=exercise('active',{loadBasis:'per_hand',loadUnit:'kg',sidesPerformed:2});
+  const matching=exercise('matching',{loadBasis:'per_hand',loadUnit:'kg',sidesPerformed:2});
+  const mixedUnit=exercise('mixed-unit',{loadBasis:'per_hand',loadUnit:'lb',sidesPerformed:2});
+  const bilateral=exercise('bilateral',{loadBasis:'per_hand',loadUnit:'kg',sidesPerformed:1});
+  const unknownBar=exercise('unknown-bar',{loadBasis:'barbell_plates_per_side',loadUnit:'kg',sidesPerformed:2,barMassUnknown:true});
+  expect(selectComparableHistoricalExercise(active,'current',[history('2026-01-03',matching)])?.date).toBe('2026-01-03');
+  expect(selectComparableHistoricalExercise(active,'current',[history('2026-01-03',mixedUnit)])).toBeNull();
+  expect(selectComparableHistoricalExercise(active,'current',[history('2026-01-03',bilateral)])).toBeNull();
+  expect(selectComparableHistoricalExercise(active,'current',[history('2026-01-03',unknownBar)])).toBeNull();
+ });
+ it('does not use active or ambiguous current evidence as a comparison reference',()=>{
+  const active=exercise('active',{loadBasis:'per_hand',repStatus:'approximate'});
+  const matching=exercise('matching',{loadBasis:'per_hand',sidesPerformed:2});
+  expect(selectComparableHistoricalExercise(active,'current',[history('2026-01-03',matching)])).toBeNull();
  });
 });

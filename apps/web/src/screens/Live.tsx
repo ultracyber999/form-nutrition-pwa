@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { CanonicalExercise, CanonicalSegment, CanonicalSet, CanonicalWorkoutSession, LiveMessage, LiveProposal, LiveState } from '@form/contracts';
 import { canonicalWorkoutSessionSchema, liveProposalSchema } from '@form/contracts';
-import { canonicalComparableExercise, canonicalRecordedPRs, canonicalWorkoutMetrics, parseLiveInput, resolveExerciseLibraryEntry, validateLiveProposalForPersistence, type LiveParseResult } from '@form/domain';
+import { canonicalComparableExercise, canonicalRecordedPRs, selectComparableHistoricalExercise, canonicalWorkoutMetrics, parseLiveInput, resolveExerciseLibraryEntry, validateLiveProposalForPersistence, type LiveParseResult } from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, PageHeader } from '../components/common';
@@ -115,13 +115,7 @@ export function LiveScreen(){
   }
   return [...rows.values()].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,4);
  },[state.data?.allSessions]);
- const previousComparable=useMemo(()=>{
-  if(!activeExercise||!session)return null;
-  return (state.data?.allSessions??[])
-   .filter(row=>row.id!==session.id&&row.status==='completed')
-   .flatMap(row=>row.exercises.filter(exercise=>canonicalComparableExercise(activeExercise,exercise)).map(exercise=>({date:row.localDate,exercise})))
-   .sort((a,b)=>b.date.localeCompare(a.date))[0]??null;
- },[activeExercise,session,state.data?.allSessions]);
+ const previousComparable=useMemo(()=>activeExercise&&session?selectComparableHistoricalExercise(activeExercise,session.id,state.data?.allSessions??[]):null,[activeExercise,session,state.data?.allSessions]);
  useEffect(()=>{const node=chatRef.current;if(node)node.scrollTop=node.scrollHeight;},[live.messages.length,live.pendingProposal?.proposalId]);
  useEffect(()=>{void authConfig().then((config)=>setVisionEnabled(config.visionEnabled===true));},[]);
  async function persistLive(next:LiveState){ await repo.saveLiveState({...next,updatedAt:nowIso()}); refresh(); }

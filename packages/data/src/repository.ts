@@ -23,7 +23,7 @@ import type {
   WorkoutTemplateExercise
 } from '@form/contracts';
 import { historyArchiveSchema, localIdentitySchema, workoutsSchema, workoutSessionSchema, workoutTemplateSchema, exportBundleSchema, foodEntrySchema, measurementSchema, dailyCheckinSchema, diaryDaySchema, nutritionPlanSchema, profileSchema, goalSchema, foodVersionSchema, mealTemplateSchema, recipeSchema, coachReviewSchema, canonicalWorkoutStoreSchema, canonicalWorkoutSessionSchema, liveStateSchema } from '@form/contracts';
-import { calculateConsumed, compareDates, deriveCarbTargetG, todayInTimeZone, validatePlanTargets, canonicalFromLegacyWorkout, canonicalFromArchiveSession, legacyFromCanonicalWorkout } from '@form/domain';
+import { calculateConsumed, compareDates, deriveCarbTargetG, todayInTimeZone, validatePlanTargets, canonicalFromLegacyWorkout, canonicalFromArchiveSession, legacyFromCanonicalWorkout, repairCanonicalWorkoutInvariants } from '@form/domain';
 import { builtinFoods } from '@form/test-data';
 import type { Table } from 'dexie';
 import { FormDatabase, allEntityTables, type OutboxOperation } from './db';
@@ -966,7 +966,8 @@ export class FormRepository {
 
   private async readCanonicalStore(): Promise<CanonicalWorkoutStore> {
     const row = await this.db.meta.get('nivne-canonical-workouts-v1');
-    return canonicalWorkoutStoreSchema.parse(row?.value ?? { format:'nivne-canonical-workouts', schemaVersion:1, sessions:[] });
+    const store=canonicalWorkoutStoreSchema.parse(row?.value ?? { format:'nivne-canonical-workouts', schemaVersion:1, sessions:[] });
+    return {...store,sessions:store.sessions.map(repairCanonicalWorkoutInvariants)};
   }
 
   async migrateLegacyWorkoutsToCanonical(): Promise<{ migrated: number; alreadyMigrated: boolean }> {
@@ -1026,7 +1027,7 @@ export class FormRepository {
 
   async createCanonicalWorkout(input: Omit<CanonicalWorkoutSession,'schemaVersion'|'id'|'revision'|'createdAt'|'updatedAt'> & { id?: string }): Promise<CanonicalWorkoutSession> {
     const now = this.now();
-    const session = canonicalWorkoutSessionSchema.parse({ ...input, schemaVersion:1, id:input.id ?? newUuid(), revision:0, createdAt:now, updatedAt:now });
+    const session = canonicalWorkoutSessionSchema.parse(repairCanonicalWorkoutInvariants({ ...input, schemaVersion:1, id:input.id ?? newUuid(), revision:0, createdAt:now, updatedAt:now }));
     await inTransaction(this.db,[this.db.meta],async()=>{
       await this.migrateLegacyWorkoutsToCanonical();
       const store = await this.readCanonicalStore();
@@ -1046,7 +1047,7 @@ export class FormRepository {
       const existing = store.sessions[index];
       if (!existing) throw new RepositoryError('workout-not-found', 'canonical workout not found');
       if (existing.revision !== expectedRevision) throw new RepositoryError('stale-workout-revision', `expected revision ${expectedRevision}, current revision ${existing.revision}`);
-      const next = canonicalWorkoutSessionSchema.parse({ ...session, revision: existing.revision + 1, createdAt: existing.createdAt, updatedAt: this.now() });
+      const next = canonicalWorkoutSessionSchema.parse(repairCanonicalWorkoutInvariants({ ...session, revision: existing.revision + 1, createdAt: existing.createdAt, updatedAt: this.now() }));
       const sessions = store.sessions.slice();
       sessions[index] = next;
       await this.db.meta.put({ key:'nivne-canonical-workouts-v1', value:{ ...store, sessions } });
@@ -1073,7 +1074,7 @@ export class FormRepository {
       const existing = store.sessions[index];
       if (!existing) throw new RepositoryError('workout-not-found', 'canonical workout not found');
       if (existing.revision !== expectedRevision) throw new RepositoryError('stale-workout-revision', `expected revision ${expectedRevision}, current revision ${existing.revision}`);
-      const next = canonicalWorkoutSessionSchema.parse({ ...session, revision: existing.revision + 1, createdAt: existing.createdAt, updatedAt: this.now() });
+      const next = canonicalWorkoutSessionSchema.parse(repairCanonicalWorkoutInvariants({ ...session, revision: existing.revision + 1, createdAt: existing.createdAt, updatedAt: this.now() }));
       const sessions = store.sessions.slice();
       sessions[index] = next;
       await this.db.meta.put({ key:'nivne-canonical-workouts-v1', value:{ ...store, sessions } });

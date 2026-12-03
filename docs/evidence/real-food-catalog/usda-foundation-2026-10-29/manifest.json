@@ -1,0 +1,13 @@
+{
+  "provider": "usda-fdc",
+  "license": "CC0-1.0",
+  "sourceVersion": "2026-10-29",
+  "rowCount": 424,
+  "inputSha256": "00472abede8e0375ee0bd5cb115ade68e7b8581c9b03a477cccf32dd1eb4eedd",
+  "zipSha256": "dd414cc9f1a132626bad354ef6655972c78b44aff14f16114dc899708663c579",
+  "sourceUrl": "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_foundation_food_json_2026-10-29.zip",
+  "licenseUrl": "https://fdc.nal.usda.gov/data-documentation/",
+  "retrievedAt": "2026-12-03T10:50:43.807Z",
+  "rejectedRows": 0,
+  "rejected": []
+}

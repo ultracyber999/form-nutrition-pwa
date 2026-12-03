@@ -46,6 +46,7 @@ export function quantifySegment(segment: CanonicalSegment): SegmentQuantificatio
   if (segment.loadApproximate) reasons.push('approximate_load');
   if (segment.unquantifiedPartialReps) reasons.push('unquantified_partial_repetitions');
   if (segment.barMassUnknown) reasons.push('bar_mass_unknown');
+  if (segment.loadBasis === 'barbell_plates_per_side' && segment.barMassKg === null && !segment.barMassUnknown) reasons.push('bar_mass_missing_invariant');
   const exactFacts = segment.repStatus === 'exact' && !segment.loadApproximate;
   const fullReps = exactFacts ? segment.fullReps : null;
   const countedReps = exactFacts && segment.fullReps !== null ? segment.fullReps + (segment.countedFractionalReps ?? 0) : null;
@@ -107,6 +108,15 @@ function canonicalSegmentSchemaSkeleton(v: Omit<CanonicalSegment,'barMassKg'|'ba
   return { barMassKg: null, barMassUnknown: false, basisDisputed: false, partialRepsCount: null, partialRepFraction: null, unquantifiedPartialReps: false, failure: null, rir: null, notes: '', ...v };
 }
 
+export function repairCanonicalSegmentInvariants(segment: CanonicalSegment): CanonicalSegment {
+  if (segment.loadBasis === 'barbell_plates_per_side' && segment.barMassKg === null && !segment.barMassUnknown) return { ...segment, barMassUnknown: true };
+  return segment;
+}
+
+export function repairCanonicalWorkoutInvariants(session: CanonicalWorkoutSession): CanonicalWorkoutSession {
+  return { ...session, exercises: session.exercises.map((exercise) => ({ ...exercise, sets: exercise.sets.map((set) => ({ ...set, segments: set.segments.map(repairCanonicalSegmentInvariants) })) })) };
+}
+
 export function canonicalFromLegacyWorkout(session: WorkoutSession, timezone = 'Asia/Jerusalem'): CanonicalWorkoutSession {
   const now = '1970-01-01T00:00:00Z';
   return {
@@ -154,7 +164,7 @@ export function canonicalFromArchiveSession(session: ArchiveSession, timezone = 
         segments: set.segments.map((segment): CanonicalSegment => ({
           id: stableUuid(`archive-segment:${segment.id}`), role: segment.segment_role === 'primary' ? (set.kind === 'warmup' ? 'warmup' : 'primary') : segment.segment_role,
           loadValue: segment.weight_value, loadUnit: segment.weight_unit, loadBasis: segment.weight_basis,
-          sidesPerformed: segment.two_side_multiplier, barMassKg: null, loadApproximate: false, barMassUnknown: false,
+          sidesPerformed: segment.two_side_multiplier, barMassKg: null, loadApproximate: false, barMassUnknown: segment.weight_basis === 'barbell_plates_per_side',
           basisDisputed: segment.independentCalculation.issues.includes('disputed_weight_basis'),
           fullReps: segment.reps === null ? null : Math.floor(segment.reps),
           countedFractionalReps: segment.reps === null || Number.isInteger(segment.reps) ? null : segment.reps - Math.floor(segment.reps),
@@ -242,6 +252,19 @@ export function canonicalComparableExerciseSegment(
   segmentB: Pick<CanonicalSegment,'loadBasis'|'loadUnit'|'sidesPerformed'|'barMassKg'|'barMassUnknown'|'basisDisputed'>
 ): boolean {
   return canonicalComparableExercise(exerciseA, exerciseB) && canonicalComparableSegment(segmentA, segmentB);
+}
+
+
+export function selectComparableHistoricalExercise(activeExercise: CanonicalExercise, currentSessionId: string, sessions: CanonicalWorkoutSession[]): { date: string; exercise: CanonicalExercise } | null {
+  const reference = [...activeExercise.sets].sort((a, b) => b.ordinal - a.ordinal).flatMap((set) => set.segments).find((segment) => segment.role === 'primary' && segment.repStatus === 'exact' && !segment.loadApproximate);
+  if (!reference) return null;
+  return sessions
+    .filter((row) => row.id !== currentSessionId && row.status === 'completed')
+    .flatMap((row) => row.exercises.filter((exercise) => canonicalComparableExercise(activeExercise, exercise)).map((exercise) => {
+      const sets = exercise.sets.filter((set) => set.status === 'complete' && set.kind !== 'warmup' && set.segments.some((segment) => segment.role === 'primary' && canonicalComparableExerciseSegment(activeExercise, reference, exercise, segment)));
+      return sets.length ? { date: row.localDate, exercise: { ...exercise, sets } } : null;
+    }).filter((row): row is { date: string; exercise: CanonicalExercise } => row !== null))
+    .sort((a, b) => b.date.localeCompare(a.date))[0] ?? null;
 }
 
 export function canonicalSegmentSemanticsKey(segment: Pick<CanonicalSegment,'loadBasis'|'loadUnit'|'sidesPerformed'|'barMassKg'|'barMassUnknown'|'basisDisputed'>): string | null {

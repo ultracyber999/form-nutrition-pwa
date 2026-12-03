@@ -8,6 +8,14 @@ export const isoDateTimeSchema = z.iso.datetime({ offset: true });
 export const uuidSchema = z.uuid();
 export const nullableNumber = z.number().nullable();
 
+export const nutrientDetailSchema = z.object({
+  amount: z.number().min(0).max(100000).nullable(),
+  unit: z.string().max(20),
+  dataPoints: z.number().int().nonnegative().nullable().default(null),
+  derivation: z.string().max(200).nullable().default(null),
+  measured: z.boolean().nullable().default(null)
+});
+export type NutrientDetail = z.infer<typeof nutrientDetailSchema>;
 export const nutrientProfileSchema = z.object({
   kcal: z.number().min(0).max(10000).nullable(),
   proteinG: z.number().min(0).max(1000).nullable(),
@@ -85,6 +93,7 @@ export const foodVersionSchema = z.object({
   preparationState: z.enum(['raw', 'cooked', 'prepared', 'packaged', 'unknown']),
   basis: z.enum(['per-100g', 'per-serving', 'consumed-total']),
   nutrients: nutrientProfileSchema,
+  micronutrients: z.record(z.string(), nutrientDetailSchema).optional(),
   servingGrams: z.number().positive().max(5000).nullable(),
   version: z.number().int().positive(),
   createdAt: isoDateTimeSchema,
@@ -431,6 +440,7 @@ export const canonicalSegmentSchema = z.object({
   if (segment.loadBasis === 'bodyweight' && segment.loadUnit !== 'bodyweight') ctx.addIssue({ code: 'custom', message: 'bodyweight basis requires bodyweight unit' });
   if (segment.repStatus === 'unknown' && segment.fullReps !== null) ctx.addIssue({ code: 'custom', message: 'unknown rep status cannot have exact full reps' });
   if ((segment.countedFractionalReps ?? 0) > 0 && segment.fullReps === null) ctx.addIssue({ code: 'custom', message: 'fractional reps require known full reps' });
+  if (segment.loadBasis === 'barbell_plates_per_side' && segment.barMassKg === null && !segment.barMassUnknown) ctx.addIssue({ code: 'custom', message: 'barbell plate basis requires explicit bar mass or explicit unknown-bar-mass uncertainty' });
 });
 export type CanonicalSegment = z.infer<typeof canonicalSegmentSchema>;
 export const canonicalSetSchema = z.object({

@@ -20,3 +20,13 @@ describe('runtime contracts', () => {
     expect(dailyCheckinSchema.safeParse({ ...row, concerningSymptoms: true }).success).toBe(true);
   });
 });
+
+describe('canonical bar-mass invariant', () => {
+  it('rejects plate-per-side evidence with neither explicit bar mass nor explicit unknown uncertainty', async () => {
+    const { canonicalSegmentSchema } = await import('./index');
+    const base = { id: '00000000-0000-4000-8000-000000000001', role: 'primary', loadValue: 20, loadApproximate: false, loadUnit: 'kg', loadBasis: 'barbell_plates_per_side', sidesPerformed: 2, barMassKg: null, barMassUnknown: false, basisDisputed: false, fullReps: 6, countedFractionalReps: null, rawReportedReps: '6', repStatus: 'exact', partialRepsCount: null, partialRepFraction: null, unquantifiedPartialReps: false, failure: null, rir: null, notes: '', provenance: { source: 'test', sourceId: null, raw: null, confidence: 'explicit' } };
+    expect(canonicalSegmentSchema.safeParse(base).success).toBe(false);
+    expect(canonicalSegmentSchema.safeParse({ ...base, barMassUnknown: true }).success).toBe(true);
+    expect(canonicalSegmentSchema.safeParse({ ...base, barMassKg: 20 }).success).toBe(true);
+  });
+});

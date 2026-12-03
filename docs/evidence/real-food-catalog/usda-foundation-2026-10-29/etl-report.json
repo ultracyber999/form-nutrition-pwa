@@ -1,0 +1,22 @@
+{
+  "inputRows": 424,
+  "outputRows": 424,
+  "rejectedRows": 0,
+  "rejected": [],
+  "inputHash": "00472abede8e0375ee0bd5cb115ade68e7b8581c9b03a477cccf32dd1eb4eedd",
+  "outputHash": "e9a5c84ad8d85ea6b630eda53da9d748cfe653efc45ee7f705e7d96bc290404e",
+  "licensePolicy": [
+    "CC0-1.0",
+    "ODbL-1.0",
+    "public-domain",
+    "synthetic-fixture",
+    "owner-created"
+  ],
+  "manifest": {
+    "provider": "usda-fdc",
+    "license": "CC0-1.0",
+    "sourceVersion": "2026-10-29"
+  },
+  "timestamp": "2026-10-29T00:00:00.000Z",
+  "generatedAt": "2026-12-03T10:50:43.932Z"
+}

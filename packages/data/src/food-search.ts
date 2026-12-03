@@ -1,13 +1,40 @@
 import type { FoodVersion } from '@form/contracts';
 
-const normalize=(value:string)=>value.toLocaleLowerCase('he-IL').replace(/[׳'"’`.,()\-_\s]+/g,'');
+const strip=(value:string)=>value.normalize('NFKD').replace(/[\u0300-\u036f\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7]/g,'');
+const hebrewFinals=(value:string)=>value.replace(/ך/g,'כ').replace(/ם/g,'מ').replace(/ן/g,'נ').replace(/ף/g,'פ').replace(/ץ/g,'צ');
+const romanize=(value:string)=>{
+ const map:Record<string,string>={א:'a',ב:'b',ג:'g',ד:'d',ה:'h',ו:'v',ז:'z',ח:'kh',ט:'t',י:'y',כ:'k',ל:'l',מ:'m',נ:'n',ס:'s',ע:'a',פ:'p',צ:'ts',ק:'k',ר:'r',ש:'sh',ת:'t'};
+ return Array.from(value).map(ch=>map[ch]??ch).join('');
+};
+const normalize=(value:string)=>hebrewFinals(strip(value).toLocaleLowerCase('he-IL')).replace(/[׳'"’`.,()\-_\s]+/g,'');
+const forms=(value:string)=>{
+ const normalized=normalize(value);
+ const romanized=romanize(normalized);return new Set([normalized,romanized,romanized.replaceAll('v','o')]);
+};
+function editDistance(a:string,b:string,max:number):number{
+ if(Math.abs(a.length-b.length)>max)return max+1;
+ const prev=Array.from({length:b.length+1},(_,i)=>i);
+ for(let i=1;i<=a.length;i++){
+  let diagonal=prev[0]??0;prev[0]=i;
+  for(let j=1;j<=b.length;j++){
+   const old=prev[j]??0;const cost=a[i-1]===b[j-1]?0:1;
+   prev[j]=Math.min((prev[j]??0)+1,(prev[j-1]??0)+1,diagonal+cost);diagonal=old;
+  }
+ }
+ return prev[b.length]??max+1;
+}
+type Candidate={food:FoodVersion;score:number};
 export class FoodSearchIndex{
  private readonly byToken=new Map<string,Set<string>>();
  private readonly byId=new Map<string,FoodVersion>();
+ private readonly barcode=new Map<string,string>();
  constructor(private readonly foods:FoodVersion[]){
   for(const food of foods){
    this.byId.set(food.id,food);
-   const normalizedNames=[food.name,food.brand??'',...food.aliases].map(normalize).filter(Boolean);
+   for(const barcode of new Set([food.source.externalId??'',...food.aliases].filter(value=>/^\d{6,14}$/.test(value)))){
+    if(barcode)this.barcode.set(barcode,food.id);
+   }
+   const normalizedNames=[food.name,food.brand??'',...food.aliases].flatMap(value=>[...forms(value)]);
    const tokens=new Set<string>();
    for(const name of normalizedNames){
     if(name)tokens.add(name);
@@ -18,13 +45,38 @@ export class FoodSearchIndex{
    }
   }
  }
+ lookupBarcode(code:string):FoodVersion|null{
+  const id=this.barcode.get(code.trim());
+  return id?this.byId.get(id)??null:null;
+ }
  search(query:string,limit=30):FoodVersion[]{
-  const needle=normalize(query.trim());
+  const raw=query.trim();
+  const needle=normalize(raw);
   if(!needle)return this.foods.slice(0,limit);
-  const exact=new Set<string>();
-  for(const token of needle.match(/[a-z0-9א-ת]+/g)??[needle])for(const id of this.byToken.get(token)??[])exact.add(id);
-  const indexed=[...exact].map((id)=>this.byId.get(id)).filter((food):food is FoodVersion=>Boolean(food)).slice(0,limit);
-  if(indexed.length)return indexed;
-  return this.foods.filter((food)=>normalize(`${food.name}${food.brand??''}${food.aliases.join(' ')}`).includes(needle)).slice(0,limit);
+  if(/^\d{6,14}$/.test(raw)){
+   const hit=this.lookupBarcode(raw);
+   return hit?[hit]:[];
+  }
+  const candidates=new Map<string,Candidate>();
+  const add=(food:FoodVersion|undefined,score:number)=>{
+   if(!food)return;
+   const existing=candidates.get(food.id);
+   if(!existing||score<existing.score)candidates.set(food.id,{food,score});
+  };
+  for(const form of forms(raw)){
+   for(const id of this.byToken.get(form)??[])add(this.byId.get(id),0);
+   for(const [token,ids] of this.byToken){
+    let score:number|null=null;
+    if(token.startsWith(form)&&form.length>=2)score=1;
+    else if(token.includes(form)&&form.length>=3)score=2;
+    else if(form.length>=4&&editDistance(form,token,form.length>=8?2:1)<=(form.length>=8?2:1))score=4;
+    if(score!==null)for(const id of ids)add(this.byId.get(id),score+(/^\d/.test(token)?1:0));
+   }
+  }
+  if(candidates.size===0)for(const food of this.foods){
+   const hay=normalize(`${food.name}${food.brand??''}${food.aliases.join(' ')}`);
+   if(hay.includes(needle))add(food,3);
+  }
+  return [...candidates.values()].sort((a,b)=>a.score-b.score||(a.food.brand?0:1)-(b.food.brand?0:1)||a.food.name.localeCompare(b.food.name,'he')).map(row=>row.food).slice(0,limit);
  }
 }
