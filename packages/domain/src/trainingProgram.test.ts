@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { TrainingDay, ExercisePrescription, CanonicalWorkoutSession } from '@form/contracts';
+import type { TrainingDay, ExercisePrescription } from '@form/contracts';
 import { createProgram, editProgram, duplicateProgram, currentProgramVersion, proposePrescriptionProgression, generateProgramDeloadAdjustment, effectivePrescription, weeklyPlannedAdherence } from './trainingProgram';
 import { stableUuid } from './canonicalTraining';
 

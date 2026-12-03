@@ -1,6 +1,6 @@
 import type {
   TrainingProgram, TrainingProgramVersion, TrainingDay, ExercisePrescription,
-  ProgramAssignment, TemporaryTrainingAdjustment, TrainingProgramStore, CanonicalWorkoutSession
+  TemporaryTrainingAdjustment, TrainingProgramStore, CanonicalWorkoutSession
 } from '@form/contracts';
 import { progressionAdvice } from './progression';
 import { eligibleExerciseObservations } from './adaptiveTraining';
