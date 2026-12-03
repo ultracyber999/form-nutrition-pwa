@@ -44,7 +44,7 @@ export function ProgressScreen() {
         const record = { ...outcome.notification, id: crypto.randomUUID(), createdAt: nowIso };
         if (outcome.action === 'supersede' && outcome.existingId) {
           const index = store.notifications.findIndex((row) => row.id === outcome.existingId);
-          if (index >= 0) store.notifications[index] = { ...store.notifications[index]!, state: 'superseded', supersededBy: record.id };
+          if (index >= 0) { const existingRow = store.notifications[index]; if (existingRow) store.notifications[index] = { ...existingRow, state: 'superseded', supersededBy: record.id }; }
         }
         store.notifications.push(record);
       }
