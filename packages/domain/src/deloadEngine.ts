@@ -132,3 +132,83 @@ export function transitionDeload(
   // Idempotency note: duplicate confirmations are rejected because confirmed:confirm is not legal.
   return { state: to, event: { transition, from: state, to, at, actor: 'owner' } };
 }
+
+// ——— AT-11: post-deload reassessment ———
+// Compares NEW eligible post-deload observations against the frozen baseline captured
+// at the confirmed deload decision. Deliberately reduced deload sessions are never
+// deterioration evidence. Compliance is never inferred from elapsed time alone.
+// Loads are never automatically restored or increased — output is advisory only.
+
+export type PostDeloadAssessment = {
+  status: 'returned-toward-baseline' | 'performance-restored' | 'partial-improvement' | 'persistent-deterioration' | 'insufficient-evidence';
+  groups: Array<{
+    groupKey: string;
+    frozenBaselineRepsAtLoad: { loadKg: number; reps: number } | null;
+    postDeloadBest: { date: string; loadKg: number; reps: number } | null;
+    repChangeAtMatchedLoad: number | null;
+    evidenceDates: string[];
+  }>;
+  postDeloadDistinctDates: number;
+  note: string;
+};
+
+export function assessPostDeload(
+  sessions: CanonicalWorkoutSession[],
+  input: {
+    referenceDate: string;
+    deloadStartDate: string;
+    deloadEndDate: string;
+    frozenBaseline: Record<string, { loadKg: number; reps: number }>;
+    minPostDeloadDates?: number;
+  }
+): PostDeloadAssessment {
+  const minDates = input.minPostDeloadDates ?? 2;
+  const { observations } = eligibleExerciseObservations(sessions, input.referenceDate);
+  // Only sessions AFTER the deload period count; deload-period sessions are excluded
+  // entirely (intentionally reduced work is not performance evidence in either direction).
+  const postRows = observations.filter((row) => row.date > input.deloadEndDate && row.date <= input.referenceDate);
+  const groups = new Map<string, typeof postRows>();
+  for (const row of postRows) groups.set(row.groupKey, [...(groups.get(row.groupKey) ?? []), row]);
+  const distinctDates = new Set(postRows.map((row) => row.date)).size;
+
+  const groupResults: PostDeloadAssessment['groups'] = [];
+  let restoredCount = 0;
+  let improvedCount = 0;
+  let persistentCount = 0;
+  let assessed = 0;
+  for (const [groupKey, baseline] of Object.entries(input.frozenBaseline)) {
+    const rows = (groups.get(groupKey) ?? []).sort((a, b) => a.date.localeCompare(b.date));
+    const best = [...rows].sort((a, b) => b.loadKg - a.loadKg || b.reps - a.reps)[0] ?? null;
+    // Compare at matched load only — direct evidence, no estimates.
+    const atBaselineLoad = rows.filter((row) => row.loadKg === baseline.loadKg);
+    const bestAtLoad = [...atBaselineLoad].sort((a, b) => b.reps - a.reps)[0] ?? null;
+    const repChange = bestAtLoad ? bestAtLoad.reps - baseline.reps : null;
+    if (rows.length > 0) {
+      assessed++;
+      if (repChange !== null && repChange >= 0) restoredCount++;
+      else if (repChange !== null && repChange >= -1) improvedCount++;
+      else persistentCount++;
+    }
+    groupResults.push({
+      groupKey,
+      frozenBaselineRepsAtLoad: { loadKg: baseline.loadKg, reps: baseline.reps },
+      postDeloadBest: best ? { date: best.date, loadKg: best.loadKg, reps: best.reps } : null,
+      repChangeAtMatchedLoad: repChange,
+      evidenceDates: [...new Set(rows.map((row) => row.date))].sort()
+    });
+  }
+
+  let status: PostDeloadAssessment['status'] = 'insufficient-evidence';
+  if (distinctDates >= minDates && assessed > 0) {
+    if (restoredCount === assessed) status = 'performance-restored';
+    else if (restoredCount + improvedCount === assessed) status = 'returned-toward-baseline';
+    else if (improvedCount + restoredCount > 0) status = 'partial-improvement';
+    else status = 'persistent-deterioration';
+  }
+  return {
+    status,
+    groups: groupResults.sort((a, b) => a.groupKey.localeCompare(b.groupKey)),
+    postDeloadDistinctDates: distinctDates,
+    note: 'advisory-only: no automatic load restoration or increase; deload-period sessions excluded from evidence'
+  };
+}

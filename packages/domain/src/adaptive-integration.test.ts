@@ -83,3 +83,43 @@ describe('Milestone 4 deload proposal engine', () => {
   });
 });
 
+
+describe('AT-11 post-deload reassessment (QA regression 16)', () => {
+  it('uses only eligible post-deload observations against frozen baseline; deload sessions excluded', async () => {
+    const { assessPostDeload } = await import('./deloadEngine');
+    const { eligibleExerciseObservations } = await import('./adaptiveTraining');
+    const post = [mkSession('2026-02-25', 100, 8, 'neutral'), mkSession('2026-02-27', 100, 8, 'neutral')];
+    const key = eligibleExerciseObservations(post, '2026-03-01').observations[0]?.groupKey ?? 'none';
+    const result = assessPostDeload(post, {
+      referenceDate: '2026-03-01',
+      deloadStartDate: '2026-02-16', deloadEndDate: '2026-02-22',
+      frozenBaseline: { [key]: { loadKg: 100, reps: 8 } }
+    });
+    expect(result.status).toBe('performance-restored');
+    expect(result.note).toContain('advisory-only');
+    expect(result.groups.every((g) => g.evidenceDates.every((d) => d > '2026-02-22'))).toBe(true);
+  });
+
+  it('persistent deterioration detected when post-deload reps stay below baseline at matched load', async () => {
+    const { assessPostDeload } = await import('./deloadEngine');
+    const { eligibleExerciseObservations: elig } = await import('./adaptiveTraining');
+    const post = [mkSession('2026-02-25', 100, 5, 'neutral'), mkSession('2026-02-27', 100, 5, 'neutral')];
+    const key = elig(post, '2026-03-01').observations[0]?.groupKey ?? 'none';
+    const result = assessPostDeload(post, {
+      referenceDate: '2026-03-01', deloadStartDate: '2026-02-16', deloadEndDate: '2026-02-22',
+      frozenBaseline: { [key]: { loadKg: 100, reps: 8 } }
+    });
+    const group = result.groups.find((g) => g.groupKey === key);
+    expect(group?.repChangeAtMatchedLoad).toBe(-3);
+    expect(result.status).toBe('persistent-deterioration');
+  });
+
+  it('insufficient evidence when no eligible post-deload observations exist — compliance never inferred from time', async () => {
+    const { assessPostDeload } = await import('./deloadEngine');
+    const result = assessPostDeload([], {
+      referenceDate: '2026-03-01', deloadStartDate: '2026-02-16', deloadEndDate: '2026-02-22',
+      frozenBaseline: { whatever: { loadKg: 100, reps: 8 } }
+    });
+    expect(result.status).toBe('insufficient-evidence');
+  });
+});
