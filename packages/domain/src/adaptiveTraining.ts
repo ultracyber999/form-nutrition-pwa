@@ -258,3 +258,53 @@ export function unifiedAdaptiveDecision(input: AdaptiveDecisionInput): {
     policyNote: 'adaptive-baseline-v1: research-informed engineering heuristics, not scientifically validated thresholds'
   };
 }
+
+// ——— Milestone 3: cutting-phase strength-retention integration ———
+
+export type StrengthRetentionAssessment = {
+  groupKey: string;
+  retentionPct: number | null;
+  classification: 'retained' | 'at-risk' | 'lost' | 'insufficient-evidence';
+  evidenceDates: string[];
+};
+
+// Cutting retention policy: performance within a small tolerance of the pre-cut
+// baseline is successful retention — cutting is not a progression phase. The baseline
+// must come from verified pre-cut evidence only (E03 policy): unknown/neutral phases
+// do not qualify automatically.
+export function assessCuttingStrengthRetention(
+  sessions: CanonicalWorkoutSession[],
+  input: { referenceDate: string; cutStartDate: string; tolerancePct?: number; lossPct?: number }
+): StrengthRetentionAssessment[] {
+  const tolerance = input.tolerancePct ?? -5;
+  const loss = input.lossPct ?? -10;
+  const preCut = sessions.filter((session) => session.localDate < input.cutStartDate && session.phase !== 'cut' && session.phase === 'pre-cut');
+  const duringCut = sessions.filter((session) => session.localDate >= input.cutStartDate && session.localDate <= input.referenceDate);
+  const baselineObs = eligibleExerciseObservations(preCut, input.cutStartDate);
+  const currentObs = eligibleExerciseObservations(duringCut, input.referenceDate);
+  const keys = new Set([...baselineObs.observations.map((row) => row.groupKey)]);
+  const results: StrengthRetentionAssessment[] = [];
+  for (const key of keys) {
+    const baseline = baselineObs.observations.filter((row) => row.groupKey === key);
+    const current = currentObs.observations.filter((row) => row.groupKey === key);
+    const baseDates = [...new Set(baseline.map((row) => row.date))];
+    const curDates = [...new Set(current.map((row) => row.date))];
+    if (baseDates.length < 2 || curDates.length < 1) {
+      results.push({ groupKey: key, retentionPct: null, classification: 'insufficient-evidence', evidenceDates: [...baseDates, ...curDates].sort() });
+      continue;
+    }
+    const baseMedian = median(baseline.map((row) => row.estimated1RmKg));
+    const curMedian = median(current.map((row) => row.estimated1RmKg));
+    if (baseMedian === null || baseMedian <= 0 || curMedian === null) {
+      results.push({ groupKey: key, retentionPct: null, classification: 'insufficient-evidence', evidenceDates: [...baseDates, ...curDates].sort() });
+      continue;
+    }
+    const pct = ((curMedian - baseMedian) / baseMedian) * 100;
+    results.push({
+      groupKey: key, retentionPct: pct,
+      classification: pct >= tolerance ? 'retained' : pct >= loss ? 'at-risk' : 'lost',
+      evidenceDates: [...baseDates, ...curDates].sort()
+    });
+  }
+  return results;
+}

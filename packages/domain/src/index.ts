@@ -29,3 +29,4 @@ export * from './sync';
 export * from './mealParsing';
 export * from './adaptiveTraining';
 export * from './weeklyPerformance';
+export * from './deloadEngine';

@@ -1,0 +1,133 @@
+import type { CanonicalWorkoutSession } from '@form/contracts';
+import { eligibleExerciseObservations } from './adaptiveTraining';
+
+// Deload proposal engine — Milestone 4.
+// Research-informed heuristics (Bell 2023 Delphi, Coleman 2024, Bell 2026): a deload
+// reduces training volume substantially while preserving moderate intensity — complete
+// cessation is NOT universally preferable. Exact percentages are configurable
+// engineering policy, not scientifically validated constants.
+
+export type DeloadPolicy = {
+  version: 'deload-v1';
+  volumeReductionPct: number;   // sets reduction, default 40%
+  intensityRetentionPct: number; // load retention, default 90%
+  durationDays: number;          // default 7
+  roundingIncrementKg: number;   // equipment-aware rounding fallback
+};
+
+export const defaultDeloadPolicy: DeloadPolicy = {
+  version: 'deload-v1',
+  volumeReductionPct: 40,
+  intensityRetentionPct: 90,
+  durationDays: 7,
+  roundingIncrementKg: 2.5
+};
+
+export type DeloadProposalExercise = {
+  groupKey: string;
+  referenceLoadKg: number;
+  referenceSetsPerSession: number;
+  proposedLoadKg: number;
+  proposedSetsPerSession: number;
+  roundingAppliedKg: number;
+};
+
+export type DeloadProposal = {
+  policyVersion: 'deload-v1';
+  exercises: DeloadProposalExercise[];
+  durationDays: number;
+  status: 'draft';
+  rationale: string[];
+  evidenceDates: string[];
+};
+
+function roundToIncrement(value: number, increment: number): number {
+  return Math.round(value / increment) * increment;
+}
+
+// Proposal generation is deterministic and purely advisory: it never mutates any
+// plan. Confirmation, scheduling and lifecycle transitions are separate operations
+// requiring explicit owner confirmation.
+export function generateDeloadProposal(
+  sessions: CanonicalWorkoutSession[],
+  input: { referenceDate: string; policy?: DeloadPolicy; equipmentIncrementsKg?: Record<string, number> }
+): DeloadProposal {
+  const policy = input.policy ?? defaultDeloadPolicy;
+  const { observations } = eligibleExerciseObservations(sessions, input.referenceDate);
+  const recentCutoff = observations.map((row) => row.date).sort().at(-1) ?? input.referenceDate;
+  const byGroup = new Map<string, typeof observations>();
+  for (const row of observations) byGroup.set(row.groupKey, [...(byGroup.get(row.groupKey) ?? []), row]);
+  const exercises: DeloadProposalExercise[] = [];
+  const evidence = new Set<string>();
+  for (const [groupKey, rows] of byGroup) {
+    const recent = rows.filter((row) => row.date >= addDaysSimple(recentCutoff, -13));
+    if (!recent.length) continue;
+    const best = [...recent].sort((a, b) => b.loadKg - a.loadKg || b.reps - a.reps)[0]!;
+    const perDate = new Map<string, number>();
+    for (const row of recent) perDate.set(row.date, (perDate.get(row.date) ?? 0) + 1);
+    const referenceSets = 3; // documented default; session-set counting refined with program data in later milestones
+    const increment = input.equipmentIncrementsKg?.[groupKey] ?? policy.roundingIncrementKg;
+    const rawLoad = best.loadKg * (policy.intensityRetentionPct / 100);
+    const proposedLoad = roundToIncrement(rawLoad, increment);
+    const proposedSets = Math.max(1, Math.round(referenceSets * (1 - policy.volumeReductionPct / 100)));
+    for (const row of recent) evidence.add(row.date);
+    exercises.push({
+      groupKey,
+      referenceLoadKg: best.loadKg,
+      referenceSetsPerSession: referenceSets,
+      proposedLoadKg: proposedLoad,
+      proposedSetsPerSession: proposedSets,
+      roundingAppliedKg: proposedLoad - rawLoad
+    });
+  }
+  return {
+    policyVersion: 'deload-v1',
+    exercises: exercises.sort((a, b) => a.groupKey.localeCompare(b.groupKey)),
+    durationDays: policy.durationDays,
+    status: 'draft',
+    rationale: [
+      `volume reduced ${policy.volumeReductionPct}% with intensity retained at ${policy.intensityRetentionPct}% — reduced training preferred over complete cessation`,
+      'research-informed engineering heuristic; exact percentages are configurable policy, not validated scientific constants'
+    ],
+    evidenceDates: [...evidence].sort()
+  };
+}
+
+function addDaysSimple(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+// Lifecycle state machine: every transition is explicit, validated and recorded.
+export type DeloadLifecycleState = 'draft' | 'confirmed' | 'active' | 'completed' | 'cancelled';
+export type DeloadLifecycleEvent = {
+  transition: 'confirm' | 'activate' | 'complete' | 'cancel' | 'modify';
+  from: DeloadLifecycleState;
+  to: DeloadLifecycleState;
+  at: string;
+  actor: 'owner';
+};
+
+const legalTransitions: Record<string, DeloadLifecycleState> = {
+  'draft:confirm': 'confirmed',
+  'confirmed:activate': 'active',
+  'active:complete': 'completed',
+  'draft:cancel': 'cancelled',
+  'confirmed:cancel': 'cancelled',
+  'active:cancel': 'cancelled',
+  'confirmed:modify': 'confirmed',
+  'draft:modify': 'draft'
+};
+
+export function transitionDeload(
+  state: DeloadLifecycleState,
+  transition: DeloadLifecycleEvent['transition'],
+  at: string
+): { state: DeloadLifecycleState; event: DeloadLifecycleEvent } | { error: string } {
+  const key = `${state}:${transition}`;
+  const to = legalTransitions[key];
+  if (!to) return { error: `illegal-lifecycle-transition:${key}` };
+  // Idempotency note: duplicate confirmations are rejected because confirmed:confirm is not legal.
+  return { state: to, event: { transition, from: state, to, at, actor: 'owner' } };
+}
