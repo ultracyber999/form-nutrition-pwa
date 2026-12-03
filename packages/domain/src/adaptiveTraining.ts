@@ -156,7 +156,7 @@ type DatedObservation = { date: string; loadKg: number; reps: number; rir: numbe
 // is computed alongside but is supplementary labeling only.
 export function assessAdaptivePerformance(
   sessions: CanonicalWorkoutSession[],
-  input: { referenceDate: string; policy?: BaselinePolicy; deloadPlannedDates?: string[] }
+  input: { referenceDate: string; policy?: BaselinePolicy | undefined; deloadPlannedDates?: string[] | undefined }
 ): { exercises: ExerciseBaseline[]; exclusions: Record<string, number>; policy: BaselinePolicy } {
   const policy = input.policy ?? defaultBaselinePolicy;
   const recentStart = addDaysUTC(input.referenceDate, -(policy.recentDays - 1));
@@ -289,11 +289,11 @@ export type AdaptiveDecisionInput = {
   assessment: ReturnType<typeof assessAdaptivePerformance>;
   persistentDeteriorationWeeks?: number;
   minDeterioratedGroupsForDeload?: number;
-  deloadPlannedDates?: string[];
+  deloadPlannedDates?: string[] | undefined;
   painOrRecoveryConcern?: boolean | undefined;
   recoveryEvidenceSufficient?: boolean | undefined;
   recoveryImpaired?: boolean | null | undefined;  // AT-01: substance dimension — null unknown, false normal
-  phase?: 'neutral' | 'pre-cut' | 'cut' | 'maintenance' | 'other' | 'unknown';
+  phase?: 'neutral' | 'pre-cut' | 'cut' | 'maintenance' | 'other' | 'unknown' | undefined;
 };
 
 // Rule implementation notes (each traceable to directive §55):

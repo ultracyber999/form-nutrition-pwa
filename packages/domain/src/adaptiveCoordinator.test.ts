@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest';
+import type { CanonicalWorkoutSession, DailyCheckin } from '@form/contracts';
+import { coordinatedAdaptiveRecommendations } from './adaptiveCoordinator';
+import { stableUuid } from './canonicalTraining';
+
+const prov = { source: 'test' as const, sourceId: null, raw: null, confidence: 'explicit' as const };
+function session(date: string, load: number, reps: number, rir: number | null = 2): CanonicalWorkoutSession {
+  return {
+    schemaVersion: 1, revision: 0, id: stableUuid(`coord-${date}-${load}-${reps}`), legacySourceId: null, localDate: date, timezone: 'Asia/Jerusalem',
+    title: 't', phase: 'neutral', status: 'completed', startedAt: `${date}T08:00:00Z`, completedAt: `${date}T09:00:00Z`,
+    exercises: [{
+      id: stableUuid(`coordex-${date}`), ordinal: 1, displayNameHe: 'x', displayNameEn: 'Bench', aliases: [], movementPattern: null, muscleTags: [],
+      variant: null, equipment: 'barbell', equipmentConfirmed: true, loadBasis: 'external_load', loadUnit: 'kg',
+      sets: [{
+        id: stableUuid(`coordset-${date}`), ordinal: 1, kind: 'working', performedAt: null, groupFailure: null, groupRir: null, restAfterSeconds: null, status: 'complete',
+        segments: [{
+          id: stableUuid(`coordseg-${date}`), role: 'primary', loadValue: load, loadUnit: 'kg', loadBasis: 'external_load', sidesPerformed: 1,
+          barMassKg: null, loadApproximate: false, barMassUnknown: false, basisDisputed: false, fullReps: reps, countedFractionalReps: null, rawReportedReps: String(reps),
+          repStatus: 'exact', partialRepsCount: null, partialRepFraction: null, unquantifiedPartialReps: false, failure: null, rir, notes: '', provenance: prov
+        }],
+        notes: '', provenance: prov
+      }],
+      provenance: prov
+    }],
+    notes: '', provenance: prov, createdAt: `${date}T08:00:00Z`, updatedAt: `${date}T09:00:00Z`
+  } as CanonicalWorkoutSession;
+}
+function checkin(date: string, sleepHours: number, energy: number): DailyCheckin {
+  return {
+    id: stableUuid(`chk-${date}`), localDate: date, steps: null, waterMl: null, sleepMinutes: Math.round(sleepHours * 60),
+    trainingStatus: 'strength', hunger1to5: null, energy1to5: energy, notes: null, createdAt: `${date}T08:00:00Z`, updatedAt: `${date}T08:00:00Z`, version: 1
+  };
+}
+
+const REFERENCE = '2026-03-01';
+const B = ['2026-01-05', '2026-01-12', '2026-01-19', '2026-01-26'];
+const R = ['2026-02-10', '2026-02-17', '2026-02-24'];
+
+describe('AT-03 unified progressive-overload authority', () => {
+  const progressing = [...B.map((d) => session(d, 100, 6)), ...R.map((d) => session(d, 100, 10))];
+  const normalRecovery = ['2026-02-16','2026-02-17','2026-02-18','2026-02-19','2026-02-20','2026-02-24','2026-02-25','2026-02-26'].map((d) => checkin(d, 7.5, 4));
+
+  it('overload nomination without prescription context never becomes automatic increase', () => {
+    const result = coordinatedAdaptiveRecommendations(progressing, { referenceDate: REFERENCE, checkins: normalRecovery, phase: 'neutral' });
+    const row = result.decision.exerciseDecisions[0]!;
+    expect(row.decision).not.toBe('overload');
+    expect(row.reasons.some((r) => r.includes('missing_prescription_context'))).toBe(true);
+  });
+
+  it('overload requires progression-engine confirmation with valid prescription context', () => {
+    const result = coordinatedAdaptiveRecommendations(progressing, {
+      referenceDate: REFERENCE, checkins: normalRecovery, phase: 'neutral',
+      prescriptions: { '*': { repRangeMin: 6, repRangeMax: 10, smallestIncrementKg: 2.5, targetRir: 1 } }
+    });
+    const row = result.decision.exerciseDecisions[0]!;
+    // 10 reps reaches upper boundary 10 in all recent sessions with rir 2 ≥ target 1 → engine confirms increase.
+    expect(row.decision).toBe('overload');
+    expect(row.reasons.some((r) => r.includes('progression_engine_confirmed_increase'))).toBe(true);
+    expect(row.reasons.some((r) => r.includes('proposed_load_kg:102.5'))).toBe(true);
+  });
+
+  it('active deload blocks overload regardless of progression evidence', () => {
+    const result = coordinatedAdaptiveRecommendations(progressing, {
+      referenceDate: REFERENCE, checkins: normalRecovery, phase: 'neutral', activeDeload: true,
+      prescriptions: { '*': { repRangeMin: 6, repRangeMax: 10, smallestIncrementKg: 2.5, targetRir: 1 } }
+    });
+    expect(result.decision.exerciseDecisions[0]?.decision).toBe('hold');
+    expect(result.decision.exerciseDecisions[0]?.reasons).toContain('active_deload_blocks_overload');
+  });
+
+  it('unknown recovery coverage prevents progression-engine increase even with prescription', () => {
+    const result = coordinatedAdaptiveRecommendations(progressing, {
+      referenceDate: REFERENCE, checkins: [], phase: 'neutral',
+      prescriptions: { '*': { repRangeMin: 6, repRangeMax: 10, smallestIncrementKg: 2.5, targetRir: 1 } }
+    });
+    expect(result.decision.exerciseDecisions[0]?.decision).not.toBe('overload');
+  });
+});
+
+describe('AT-01 recovery context resolution through coordinator', () => {
+  it('normal recovery check-ins do not justify deload even with broad deterioration', () => {
+    const deteriorating = [...B.map((d) => session(d, 100, 8)), ...R.map((d) => session(d, 100, 5))];
+    const normalRecovery = ['2026-02-16','2026-02-17','2026-02-18','2026-02-19','2026-02-20','2026-02-24','2026-02-25','2026-02-26'].map((d) => checkin(d, 7.5, 4));
+    const result = coordinatedAdaptiveRecommendations(deteriorating, { referenceDate: REFERENCE, checkins: normalRecovery });
+    expect(result.recovery.evidenceSufficient).toBe(true);
+    expect(result.recovery.impairedRecovery).toBe(false);
+    expect(result.decision.deloadProposal.proposed).toBe(false);
+  });
+
+  it('impaired recovery evidence plus broad deterioration across independent patterns proposes deload', () => {
+    // three independent movement patterns — implement via distinct semantic keys
+    const build = (suffix: string, loadBasis: 'external_load' | 'machine_stack' | 'cable_stack') => {
+      const sessions = [...B.map((d) => session(d, 100, 8)), ...R.map((d) => session(d, 100, 5))];
+      return sessions.map((s, i) => {
+        const copy = structuredClone(s);
+        copy.id = stableUuid(`${suffix}-${i}`);
+        copy.exercises[0]!.sets[0]!.segments[0]!.loadBasis = loadBasis;
+        return copy;
+      });
+    };
+    const sessions = [...build('a', 'external_load'), ...build('b', 'machine_stack'), ...build('c', 'cable_stack')];
+    const impairedRecovery = ['2026-02-16','2026-02-17','2026-02-18','2026-02-19','2026-02-20','2026-02-24','2026-02-25','2026-02-26'].map((d) => checkin(d, 5, 2));
+    const result = coordinatedAdaptiveRecommendations(sessions, { referenceDate: REFERENCE, checkins: impairedRecovery });
+    expect(result.recovery.impairedRecovery).toBe(true);
+    expect(result.decision.deloadProposal.proposed).toBe(true);
+    expect(result.decision.exerciseDecisions.every((row) => row.decision !== 'overload')).toBe(true);
+  });
+
+  it('unknown recovery (no check-ins) blocks deload — missing data stays unknown', () => {
+    const deteriorating = [...B.map((d) => session(d, 100, 8)), ...R.map((d) => session(d, 100, 5))];
+    const result = coordinatedAdaptiveRecommendations(deteriorating, { referenceDate: REFERENCE, checkins: [] });
+    expect(result.recovery.evidenceSufficient).toBeNull();
+    expect(result.decision.deloadProposal.proposed).toBe(false);
+  });
+});
