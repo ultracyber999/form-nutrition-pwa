@@ -73,6 +73,18 @@ export function TodayScreen() {
   return (
     <div className="stack-lg command-center">
       <div className="daily-heading"><div><p className="route-kicker">01 / DAILY</p><h2 className="page-title">{date === today ? identity ? 'שלום, ' + identity.displayName : 'היום שלי' : 'היום שנבחר'}</h2><p className="page-subtitle">{dateLabel(date)}</p></div><Link className="daily-coach-link secondary-button" to="/coach">סקירת NIVNE</Link></div>
+      {(() => {
+        const program = programStore.programs.find((row) => row.id === programStore.activeProgramId) ?? null;
+        if (!program) return null;
+        const version = program.versions.find((row) => row.version === program.currentVersion) ?? null;
+        if (!version) return null;
+        const completedDayIds = new Set(programStore.assignments.filter((row) => row.executionState === 'completed' && row.programVersion === program.currentVersion).map((row) => row.trainingDayId));
+        const nextDay = version.trainingDays.find((day) => !completedDayIds.has(day.id)) ?? version.trainingDays[0];
+        if (!nextDay) return null;
+        return <Card><div className="split"><div><p className="route-kicker">NEXT WORKOUT</p><h2>{nextDay.label} — {program.name}</h2></div><Link className="pill" to="/training">תוכנית</Link></div>
+          <small className="card-muted">{nextDay.prescriptions.length} תרגילים מתוכננים · גרסה {program.currentVersion}. הרישום בפועל נשמר עצמאית — גמישות מלאה בתזמון.</small>
+        </Card>;
+      })()}
       <div className="command-strip" aria-label="פעולות יומיות מהירות">
         <Link className="primary-button" to={`/nutrition/${date}?add=1`}><span aria-hidden="true">+</span> אוכל</Link>
         <Link className="secondary-button" to="/live">{activeCanonical?.status === 'active' ? 'המשך אימון' : 'התחלת אימון'}</Link>
