@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { resolveRecoveryContext, adaptiveSourceFingerprint, evidenceEpisodeKey, resolveStaleNotifications, applyNotificationAction, assessAdaptivePerformance, canonicalPerformanceIntelligence, evaluateNotification, generateDeloadProposal, transitionDeload, compareWeeks, completeDayIntakes, filterRange, goalProgress, preferredDailyMeasurements, sleepPerformanceCorrelation, todayInTimeZone, trailingAverage, unifiedAdaptiveDecision, type RangeKey } from '@form/domain';
+import { weeklyPlannedAdherence, currentProgramVersion, resolveRecoveryContext, adaptiveSourceFingerprint, evidenceEpisodeKey, resolveStaleNotifications, applyNotificationAction, assessAdaptivePerformance, canonicalPerformanceIntelligence, evaluateNotification, generateDeloadProposal, transitionDeload, compareWeeks, completeDayIntakes, filterRange, goalProgress, preferredDailyMeasurements, sleepPerformanceCorrelation, todayInTimeZone, trailingAverage, unifiedAdaptiveDecision, type RangeKey } from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, MetricTile, PageHeader } from '../components/common';
@@ -25,7 +25,7 @@ export function ProgressScreen() {
   const [refreshKey, forceRefresh] = useState(0);
   const today = todayInTimeZone(timezone);
   const state = useAsync(async () => {
-    const [measurements, entries, diaryDays, goal, canonicalWorkouts, checkins, adaptiveStore] = await Promise.all([repo.listMeasurements(), repo.listFoodEntries(), repo.listDiaryDays(), repo.getActiveGoal(), repo.listCanonicalWorkouts(), repo.listCheckins(), repo.getAdaptiveStore()]);
+    const [measurements, entries, diaryDays, goal, canonicalWorkouts, checkins, adaptiveStore, programStore] = await Promise.all([repo.listMeasurements(), repo.listFoodEntries(), repo.listDiaryDays(), repo.getActiveGoal(), repo.listCanonicalWorkouts(), repo.listCheckins(), repo.getAdaptiveStore(), repo.getTrainingProgramStore()]);
     // Notification evaluation is deterministic and evidence-fingerprinted; persistence is idempotent
     // because duplicate/cooldown logic in the domain layer suppresses repeat writes.
     const nowIso = new Date().toISOString();
@@ -69,7 +69,7 @@ export function ProgressScreen() {
     if (store.notifications.length !== adaptiveStore.notifications.length || store.notifications.some((row, index) => row !== adaptiveStore.notifications[index])) {
       await repo.saveAdaptiveStore(store);
     }
-    return { measurements, entries, diaryDays, goal, canonicalWorkouts, checkins, adaptiveStore: store };
+    return { measurements, entries, diaryDays, goal, canonicalWorkouts, checkins, adaptiveStore: store, programStore };
   }, [refreshKey]);
   if (state.loading) return <PageHeader kicker="04 / EVOLVE" title="התקדמות לאורך זמן" subtitle="טוען נתונים…" />;
   if (state.error || !state.data) return <div className="notice danger" role="alert">{state.error ?? 'שגיאת טעינה'}</div>;
@@ -91,6 +91,12 @@ export function ProgressScreen() {
   const adaptiveDecision = unifiedAdaptiveDecision({ referenceDate: today, assessment: adaptiveAssessment, recoveryEvidenceSufficient: adaptiveRecoveryContext.evidenceSufficient === true, recoveryImpaired: adaptiveRecoveryContext.impairedRecovery, painOrRecoveryConcern: adaptiveRecoveryContext.explicitConcern || undefined });
   const deloadDraft = adaptiveDecision.deloadProposal.proposed ? generateDeloadProposal(state.data.canonicalWorkouts, { referenceDate: today }) : null;
   const activeDeload = state.data.adaptiveStore.deloadPlans.find((plan) => plan.state === 'confirmed' || plan.state === 'active') ?? null;
+  const programStoreData = state.data.programStore;
+  const activeProgram = programStoreData.programs.find((row) => row.id === programStoreData.activeProgramId) ?? null;
+  const activeProgramVersion = activeProgram ? currentProgramVersion(activeProgram) : null;
+  const adherenceWeekEnd = today;
+  const adherenceWeekStart = new Date(new Date(today + 'T00:00:00Z').getTime() - 6 * 86400000).toISOString().slice(0, 10);
+  const plannedAdherence = activeProgramVersion ? weeklyPlannedAdherence(programStoreData, state.data.canonicalWorkouts, { weekStartDate: adherenceWeekStart, weekEndDate: adherenceWeekEnd }) : null;
   const measurementCoverage = coverageDays === null ? null : { measured: weights.length, days: coverageDays, percent: Math.round((weights.length / coverageDays) * 100) };
 
   return (
@@ -132,6 +138,7 @@ export function ProgressScreen() {
           <MetricTile label="אימונים השבוע" value={weeklyComparison.current.completedSessions} unit="אימונים" context={`שבוע שעבר באותן נקודות: ${weeklyComparison.previous.completedSessions}`} icon="▣" />
           <MetricTile label="שינוי נפח שבועי" value={weeklyComparison.volumeDeltaPct} digits={1} unit="%" context={weeklyComparison.volumeDeltaPct === null ? 'אין בסיס נפח משבוע קודם' : weeklyComparison.comparisonNote} icon="⌁" />
           <MetricTile label="תרגילים מתקדמים" value={adaptiveAssessment.exercises.filter((row) => row.classification === 'progressing').length} unit="תרגילים" context="מדינת baseline חציונית, חלונות לא חופפים" icon="◎" />
+          {plannedAdherence ? <MetricTile label="מתוכנן מול בפועל" value={plannedAdherence.completedPlanned + plannedAdherence.unplannedSessions} unit="אימונים" context={`מתוכנן ${plannedAdherence.plannedSessions} · הושלם ${plannedAdherence.completedPlanned} · דולג ${plannedAdherence.skipped} · סטים ${plannedAdherence.actualWorkingSets}/${plannedAdherence.plannedWorkingSets ?? '—'}`} icon="◇" /> : null}
           <MetricTile label="תרגילים בירידה" value={adaptiveAssessment.exercises.filter((row) => row.classification === 'deteriorating').length} unit="תרגילים" context={adaptiveDecision.deloadProposal.proposed ? 'קיימת הצעת דילואד' : 'אין הצעת דילואד פעילה'} icon="◐" />
         </div>
         {adaptiveAssessment.exercises.length ? <div className="table-wrap" tabIndex={0} aria-label="מצב אדפטיבי לפי תרגיל"><table><thead><tr><th>תרגיל</th><th>סיווג</th><th>שינוי מה-baseline</th><th>החלטה</th><th>ראיות</th></tr></thead><tbody>{adaptiveAssessment.exercises.slice(0, 10).map((row) => {
