@@ -83,7 +83,8 @@ export function generateDeloadProposal(
       }
     }
     const sortedCounts = [...setCounts].sort((a, b) => a - b);
-    const referenceSets = sortedCounts.length ? sortedCounts[Math.floor(sortedCounts.length / 2)]! : 3;
+    const medianCount = sortedCounts.length ? sortedCounts[Math.floor(sortedCounts.length / 2)] : undefined;
+    const referenceSets = medianCount ?? 3;
     const increment = input.equipmentIncrementsKg?.[groupKey] ?? policy.roundingIncrementKg;
     const rawLoad = best.loadKg * (policy.intensityRetentionPct / 100);
     const proposedLoad = roundToIncrement(rawLoad, increment);
