@@ -9,6 +9,9 @@ import { nutritionInsights, nutritionPeriodAnalysis, recipePortionSnapshot } fro
 import { preferredDailyMeasurements, trailingAverage } from './analytics';
 import { addDays } from './dates';
 import { parseQuantityAndName, splitMealItems } from './mealParsing';
+import { assessAdaptivePerformance, unifiedAdaptiveDecision } from './adaptiveTraining';
+import { compareWeeks } from './weeklyPerformance';
+import { generateDeloadProposal } from './deloadEngine';
 import { calculateConsumed, sumEntryNutrients } from './nutrition';
 
 export const MAX_ASSISTANT_TEXT = 600;
@@ -39,7 +42,10 @@ export const assistantIntentSchema = z.discriminatedUnion('tool', [
   z.object({ tool: z.literal('training.getConsistency'), days: z.number().int().min(7).max(730).default(90), referenceDate: isoDateSchema.optional() }).strict(),
   z.object({ tool: z.literal('body.getWeightTrend'), days: z.number().int().min(7).max(730).default(90), referenceDate: isoDateSchema }).strict(),
   z.object({ tool: z.literal('recovery.getObservations'), days: z.number().int().min(7).max(730).default(28), referenceDate: isoDateSchema }).strict(),
-  z.object({ tool: z.literal('coach.weeklyReview'), referenceDate: isoDateSchema }).strict()
+  z.object({ tool: z.literal('coach.weeklyReview'), referenceDate: isoDateSchema }).strict(),
+  z.object({ tool: z.literal('training.adaptiveStatus'), referenceDate: isoDateSchema.optional() }).strict(),
+  z.object({ tool: z.literal('training.weeklyComparison'), referenceDate: isoDateSchema.optional() }).strict(),
+  z.object({ tool: z.literal('training.deloadProposal'), referenceDate: isoDateSchema.optional() }).strict()
 ]);
 type AssistantIntent = z.infer<typeof assistantIntentSchema>;
 
@@ -101,6 +107,9 @@ export type AssistantResult =
   | { kind: 'weight-trend'; points: Array<{ localDate: string; weightKg: number }>; weeklyAverage: number | null; coverage: number }
   | { kind: 'recovery'; observations: string[]; evidenceDays: number }
   | { kind: 'weekly-review'; nutrition: ReturnType<typeof nutritionInsights> | null; training: ReturnType<typeof canonicalPerformanceIntelligence> | null; weight: { weeklyAverage: number | null; coverage: number } | null }
+  | { kind: 'adaptive-status'; assessment: ReturnType<typeof assessAdaptivePerformance>; decision: ReturnType<typeof unifiedAdaptiveDecision> }
+  | { kind: 'weekly-comparison'; comparison: ReturnType<typeof compareWeeks> }
+  | { kind: 'deload-proposal-result'; proposal: ReturnType<typeof generateDeloadProposal> }
   | { kind: 'unavailable'; reason: 'food-discovery' | 'context-limit' | 'invalid-data' }
   | { kind: 'foods'; candidates: FoodCandidate[] }
   | { kind: 'nutrition'; localDate: string; summary: ReturnType<typeof sumEntryNutrients> }
@@ -136,6 +145,9 @@ function localIntent(text: string, localDate: string, plausibility?: (query: str
   const compare = input.match(/^(?:השוואת|התקדמות(?: בעילוי)?|compare|progress (?:in|on))[:\s]+(.+)$/i);
   if (compare?.[1]) return { tool: 'training.compareExercise', exerciseQuery: compare[1], days: 90 };
   if (/^(?:מה נותר היום|יעדים נותרים|נותר לי לאכול|remaining targets)$/i.test(input)) return { tool: 'nutrition.remainingTargets', localDate };
+  if (/^(?:איך אני מתקדם|מה מצב ההתקדמות|איך ההתקדמות שלי|האם אני מתקדם|adaptive status|am i progressing|how am i progressing)/i.test(input)) return { tool: 'training.adaptiveStatus', referenceDate: localDate };
+  if (/^(?:השוואה שבועית|איך השבוע לעומת שבוע שעבר|weekly comparison|compare this week)/i.test(input)) return { tool: 'training.weeklyComparison', referenceDate: localDate };
+  if (/^(?:הצעת דילואד|תכין לי הצעת דילואד|האם כדאי לי לעשות דילואד|deload proposal|should i deload)/i.test(input)) return { tool: 'training.deloadProposal', referenceDate: localDate };
   const period = input.match(/^(?:ניתוח תזונה|סיכום תזונה|nutrition analysis)\s+(?:ל?(\d+) יום|last (\d+) days)$/i);
   if (period) {
     const days = Math.min(90, Math.max(7, Number(period[1] ?? period[2])));
@@ -264,13 +276,24 @@ export async function runAssistantTool(call: unknown, context: AssistantContext)
     }
     return { kind: 'nutrition-remaining', localDate: intent.localDate, consumed: summary, remaining, incomplete: Object.values(remaining).some((value) => value === null) };
   }
-  if (intent.tool === 'training.compareExercise' || intent.tool === 'training.getPersonalRecords' || intent.tool === 'training.getConsistency') {
+  if (intent.tool === 'training.compareExercise' || intent.tool === 'training.getPersonalRecords' || intent.tool === 'training.getConsistency' || intent.tool === 'training.adaptiveStatus' || intent.tool === 'training.weeklyComparison' || intent.tool === 'training.deloadProposal') {
     if (!context.readCanonicalWorkouts) return { kind: 'unavailable', reason: 'missing-data', tool: intent.tool };
     const sessions = await context.readCanonicalWorkouts();
     const referenceDate = intent.referenceDate ?? context.readCurrentLocalDate?.();
     if (!referenceDate) return { kind: 'unavailable', reason: 'missing-data', tool: intent.tool };
-    const intelligence = canonicalPerformanceIntelligence(sessions, { referenceDate, days: intent.days });
+    const intelligence = canonicalPerformanceIntelligence(sessions, { referenceDate, days: 'days' in intent ? intent.days : 90 });
     if (intent.tool === 'training.getConsistency') return { kind: 'consistency', consistency: intelligence.consistency };
+    if (intent.tool === 'training.adaptiveStatus') {
+      const assessment = assessAdaptivePerformance(sessions, { referenceDate });
+      const decision = unifiedAdaptiveDecision({ referenceDate, assessment });
+      return { kind: 'adaptive-status', assessment, decision };
+    }
+    if (intent.tool === 'training.weeklyComparison') {
+      return { kind: 'weekly-comparison', comparison: compareWeeks(sessions, referenceDate) };
+    }
+    if (intent.tool === 'training.deloadProposal') {
+      return { kind: 'deload-proposal-result', proposal: generateDeloadProposal(sessions, { referenceDate }) };
+    }
     if (intent.tool === 'training.getPersonalRecords') return { kind: 'personal-records', records: intelligence.qualifiedPRs, exclusions: intelligence.exclusions };
     const query = intent.exerciseQuery.trim().toLowerCase();
     const timelines = intelligence.timelines.filter((row) => row.exerciseName.toLowerCase().includes(query) || row.key.toLowerCase().includes(query));
