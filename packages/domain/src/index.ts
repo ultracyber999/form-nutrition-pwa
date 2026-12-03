@@ -33,3 +33,4 @@ export * from './deloadEngine';
 export * from './adaptiveNotifications';
 export * from './recoveryContext';
 export * from './adaptiveCoordinator';
+export * from './trainingProgram';
