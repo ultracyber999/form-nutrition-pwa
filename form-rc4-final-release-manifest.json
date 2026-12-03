@@ -1,0 +1,32 @@
+{
+  "release": "rc4-final",
+  "commit": "e99cf1ed61e19650789294d62d06d987e667de1d",
+  "buildFingerprint": "form-shell-build-835417863d3d",
+  "createdFrom": "clean working tree, verified production build, raw CI log present",
+  "artifacts": {
+    "static": {
+      "file": "form-rc4-final-static.tar.gz",
+      "sha256": "0bbc514a6977df2270f0d99f34de20b93536b13f143cd3f4e2eb95c5dbc7ae48",
+      "bytes": 3809567,
+      "fileCount": 37
+    },
+    "sourcemaps": {
+      "file": "form-rc4-final-sourcemaps.tar.gz",
+      "sha256": "806df0353cc5982fee14a397cfe2285729bc2f5cc1dfaf55cb4db1173ea73d47",
+      "bytes": 1195539,
+      "mapCount": 24,
+      "distribution": "private — never ship in the static artifact"
+    },
+    "gitBundle": {
+      "file": "form-rc4-final-source.bundle",
+      "sha256": "7c8f79ed1ea7a59fc0f182b931529c471cd27b594dd1c8e583936327d8c082e9",
+      "bytes": 99707882
+    }
+  },
+  "staticInventorySha256": "8a28c468591fd724f3705c03f13f4b21b2d4ad37f06051636cb490ccc05bea9f",
+  "hygiene": {
+    "sourceMapsInStatic": 0,
+    "testUtilsInStatic": 0,
+    "serverlessApiInStatic": 0
+  }
+}
