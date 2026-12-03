@@ -4,7 +4,7 @@ import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { workoutSessionSchema } from '@form/contracts';
-import { syntheticProfile, syntheticPlan } from '@form/test-data';
+import { cookedChicken100g, syntheticProfile, syntheticPlan } from '@form/test-data';
 import { FormDatabase } from './db';
 import { FormRepository } from './repository';
 
@@ -98,4 +98,36 @@ describe('RC4 complete disaster-recovery exercise', () => {
    fs.writeFileSync(path.resolve(__dirname, '../../../docs/evidence/rc4-dr-exercise.json'), JSON.stringify(results, null, 2));
   }
  }, 120000);
+});
+
+describe('RC4 multi-year personal-history backup sizing', () => {
+ it('measures export size for three synthetic years of daily owner records', async () => {
+  const repo = new FormRepository(new FormDatabase('dr-multiyear'), () => new Date('2026-01-02T10:00:00Z'));
+  try {
+   await repo.db.foodVersions.put({ ...cookedChicken100g, id: '6a000000-0000-4000-8000-0000000000f1' });
+   const start = Date.parse('2023-01-01T00:00:00Z');
+   let entries = 0;
+   for (let day = 0; day < 365 * 3; day++) {
+    const date = new Date(start + day * 86400000).toISOString().slice(0, 10);
+    for (const mealType of ['breakfast', 'lunch', 'dinner'] as const) {
+     await repo.addFoodEntry({ localDate: date, mealType, foodVersionId: '6a000000-0000-4000-8000-0000000000f1', quantity: 100, unit: 'g' });
+     entries++;
+    }
+    if (day % 7 === 0) await repo.saveMeasurement({ type: 'weight', value: 80, unit: 'kg', measuredAt: `${date}T08:00:00+02:00`, localDate: date, source: 'manual', externalSampleId: null });
+    await repo.saveCheckin({ localDate: date, steps: 8000, waterMl: 2000, sleepMinutes: 430, trainingStatus: 'rest', hunger1to5: 2, energy1to5: 4, notes: null });
+   }
+   const exportT0 = performance.now();
+   const bundle = await repo.exportBundle();
+   const bytes = new TextEncoder().encode(JSON.stringify(bundle)).byteLength;
+   const exportMs = performance.now() - exportT0;
+   const result = {
+    scenario: 'three synthetic years: 3 meals/day, daily check-in, weekly weight measurement',
+    entries, days: 365 * 3, backupBytes: bytes, backupMiB: Math.round(bytes / 1048576 * 10) / 10,
+    exportMs: Math.round(exportMs), entriesPerMiB: Math.round(entries / (bytes / 1048576))
+   };
+   fs.writeFileSync(path.resolve(__dirname, '../../../docs/evidence/rc4-multiyear-backup-sizing.json'), JSON.stringify(result, null, 2));
+   expect(entries).toBe(365 * 3 * 3);
+   expect(bytes).toBeGreaterThan(0);
+  } finally { await repo.db.delete(); }
+ }, 180000);
 });

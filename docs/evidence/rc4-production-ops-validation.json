@@ -1,0 +1,59 @@
+{
+  "environment": "static production build, no live providers",
+  "checks": {
+    "environmentValidation": {
+      "status": "PASS",
+      "nodeVersion": "v24.22.2",
+      "distPresent": true
+    },
+    "buildFingerprintPresent": {
+      "status": "PASS",
+      "fingerprint": "form-shell-build-835417863d3d"
+    },
+    "catalogIntegrityPinned": {
+      "status": "PASS",
+      "expected": "4799440f50996c07e0e95f243bd25a80f4ce39953ce1fe9300eea7caf2a54d7e",
+      "actual": "4799440f50996c07e0e95f243bd25a80f4ce39953ce1fe9300eea7caf2a54d7e"
+    },
+    "noSecretExposureInStaticArtifact": {
+      "status": "PASS",
+      "leaks": []
+    },
+    "staticArtifactHygiene": {
+      "status": "PASS",
+      "packagedFileCount": 37,
+      "note": "raw dist carries private source maps; the packaged static artifact is the deployable unit and must be clean"
+    },
+    "spaRoutingServesIndexForDeepRoutes": {
+      "status": "PASS",
+      "httpStatus": 200
+    },
+    "apiPathsDeniedInStaticDeployment": {
+      "status": "PASS",
+      "httpStatus": 404
+    },
+    "pathTraversalNeverServesOutsideDist": {
+      "status": "PASS",
+      "httpStatuses": "200,400,400",
+      "note": "encoded-slash probes rejected 400; normalized probes fall back to index.html inside dist — no content outside dist is ever served"
+    },
+    "securityHeadersPresent": {
+      "status": "PASS",
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'uns"
+    },
+    "dependencyAuditClean": {
+      "status": "PASS",
+      "output": "No known vulnerabilities found"
+    },
+    "connectedCapabilitiesFailClosedWithoutCredentials": {
+      "status": "PASS",
+      "note": "static artifact contains no live provider configuration; connected artifact is separately gated",
+      "providerEnvReferences": "none"
+    }
+  },
+  "summary": {
+    "total": 11,
+    "passed": 11,
+    "failed": 0
+  }
+}

@@ -8,7 +8,7 @@
         "quarantined": 0,
         "rollbackKey": "catalog-rollback-usda-fdc-v1"
       },
-      "activationMs": 2199.5,
+      "activationMs": 2326,
       "rowCount": 13649,
       "manifestRows": 13649,
       "hummus": {
@@ -21,7 +21,7 @@
           "fiberG": 5.4
         }
       },
-      "entryId": "33aa5b8c-69ed-4d2f-937b-82dcea2974ec"
+      "entryId": "aa02e70a-f901-45b2-83ee-b4aa1223c8b8"
     },
     "crossTabCatalogCacheInvalidation": {
       "status": "PASS",
@@ -36,19 +36,19 @@
     "hebrewAndEnglishSearchOperationalInBrowser": {
       "0": {
         "query": "חומוס",
-        "ms": 183.79999995231628,
+        "ms": 119.60000002384186,
         "count": 4,
         "first": "Hummus, commercial"
       },
       "1": {
         "query": "chicken breast",
-        "ms": 0.6000000238418579,
+        "ms": 0.3999999761581421,
         "count": 26,
         "first": "Chicken breast, rotisserie, skin not eaten"
       },
       "2": {
         "query": "rice",
-        "ms": 0.19999992847442627,
+        "ms": 0.10000002384185791,
         "count": 30,
         "first": "Rice, black, unenriched, raw"
       },
@@ -145,6 +145,54 @@
       "missing": 0,
       "consistent": true
     },
+    "bitExactRollbackContentPreservation": {
+      "status": "PASS",
+      "rollbackResult": {
+        "restored": 13649
+      },
+      "rowsBitExact": true,
+      "mappingBitExact": true,
+      "activeChanged": true
+    },
+    "rollbackDuringPendingActivationStaysConsistent": {
+      "status": "PASS",
+      "activation": {
+        "ok": true,
+        "r": {
+          "activated": 13649,
+          "quarantined": 0,
+          "rollbackKey": "catalog-rollback-usda-fdc-v1"
+        }
+      },
+      "rollbackResult": {
+        "ok": false,
+        "error": "A valid catalog rollback snapshot is required; provider rows were not deleted"
+      },
+      "stored": 13649,
+      "activeStatus": "active",
+      "mappingEntries": 13649,
+      "consistent": true
+    },
+    "realBrowserDisasterRecoveryIndexedDB": {
+      "status": "PASS",
+      "exportMs": 575,
+      "restoreMs": 19,
+      "backupBytes": 6641,
+      "catalogRowsAfterClear": 0,
+      "entriesRestored": 1,
+      "nutrientSnapshotExact": true,
+      "measurementRestored": true,
+      "referenceResolves": true
+    },
+    "workerTerminationDuringActivationAtomicAndRecovers": {
+      "status": "PASS",
+      "storedAfterTermination": 0,
+      "activeStatus": "none",
+      "mappingEntries": 0,
+      "atomic": true,
+      "recovered": 13649,
+      "recoveredCount": 13649
+    },
     "reloadDuringActivationKeepsAtomicStateAndRecovers": {
       "status": "PASS",
       "stored": 0,
@@ -157,8 +205,8 @@
     }
   },
   "summary": {
-    "total": 10,
-    "passed": 10,
+    "total": 14,
+    "passed": 14,
     "failed": 0
   }
 }

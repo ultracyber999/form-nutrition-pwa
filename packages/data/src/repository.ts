@@ -1329,7 +1329,10 @@ export class FormRepository {
 
   async exportBundle(): Promise<ExportBundle> {
     await this.migrateLegacyWorkoutsToCanonical();
-    const [profile, goal, nutritionPlans, foodVersions, foodEntries, diaryDays, measurements, dailyCheckins, mealTemplates, workoutTemplates, recipes, coachReviews, workouts, historyArchive, localIdentity, canonicalWorkouts, liveState] = await Promise.all([
+    // Transactionally consistent snapshot: every table is read inside one Dexie
+    // read transaction so a concurrent write cannot produce a torn backup.
+    const snapshotTables = [this.db.profiles, this.db.goals, this.db.nutritionPlans, this.db.foodVersions, this.db.foodEntries, this.db.diaryDays, this.db.measurements, this.db.dailyCheckins, this.db.mealTemplates, this.db.workoutTemplates, this.db.recipes, this.db.coachReviews, this.db.meta];
+    const [profile, goal, nutritionPlans, foodVersions, foodEntries, diaryDays, measurements, dailyCheckins, mealTemplates, workoutTemplates, recipes, coachReviews, workouts, historyArchive, localIdentity, canonicalWorkouts, liveState] = await inTransaction(this.db, snapshotTables, () => Promise.all([
       this.getProfile(),
       this.getCurrentGoal(),
       this.db.nutritionPlans.toArray(),
@@ -1347,7 +1350,7 @@ export class FormRepository {
       this.getLocalIdentity(),
       this.readCanonicalStore(),
       this.getLiveState()
-    ]);
+    ]));
     const referencedFoodIds = new Set<string>();
     for (const entry of foodEntries) if (entry.foodVersionId) referencedFoodIds.add(entry.foodVersionId);
     for (const template of mealTemplates) for (const item of template.items) if (item.foodVersionId) referencedFoodIds.add(item.foodVersionId);

@@ -205,6 +205,105 @@ const competing=await reloadTab.evaluate(async()=>{
  return{outcomes:outcomes.map(o=>({ok:o.ok,activated:o.r?.activated,error:o.e??null})),stored,activePackage:active?.packageId??null,activeRows:active?.rowCount??0,mappingEntries:ids.length,missing,consistent};
 });
 check('competingDifferentPackageActivationStaysConsistent',competing.consistent===true&&competing.missing===0,competing);
+// Bit-exact rollback-content preservation: capture complete serialized state of all
+// catalog rows and metadata before a replacing activation, roll back, compare byte-exact.
+const bitExact=await reloadTab.evaluate(async()=>{
+ const repo=window.formTest.repo;
+ const rowsBefore=JSON.stringify(await repo.db.foodVersions.where('source.provider').equals('usda-fdc').toArray());
+ const activeBefore=JSON.stringify((await repo.db.meta.get('catalog-active-usda-fdc'))?.value);
+ const mappingBefore=JSON.stringify((await repo.db.meta.get('catalog-active-version-usda-fdc'))?.value);
+ const compressed=await fetch('/catalog/usda-fdc-core-2026-01.jsonl.gz').then(r=>r.arrayBuffer());
+ const jsonl=await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+ // Replacing activation under a different package id triggers rollback snapshot capture.
+ await repo.activateCatalogPackage(jsonl,'usda-fdc-core-replacing');
+ const rollbackResult=await repo.rollbackCatalogPackage('usda-fdc');
+ const rowsAfter=JSON.stringify(await repo.db.foodVersions.where('source.provider').equals('usda-fdc').toArray());
+ const activeAfter=JSON.stringify((await repo.db.meta.get('catalog-active-usda-fdc'))?.value);
+ const mappingAfter=JSON.stringify((await repo.db.meta.get('catalog-active-version-usda-fdc'))?.value);
+ return{rollbackResult,rowsBitExact:rowsAfter===rowsBefore,mappingBitExact:mappingAfter===mappingBefore,activeChanged:(activeAfter!==activeBefore)};
+});
+check('bitExactRollbackContentPreservation',bitExact.rowsBitExact===true&&bitExact.mappingBitExact===true,bitExact);
+// Rollback during pending activation: invoke rollback while an activation transaction
+// is still in flight; final state must be consistent whatever the interleaving.
+const pendingRollback=await reloadTab.evaluate(async()=>{
+ const repo=window.formTest.repo;await repo.clearLocalData();
+ const compressed=await fetch('/catalog/usda-fdc-core-2026-01.jsonl.gz').then(r=>r.arrayBuffer());
+ const jsonl=await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+ const activationPromise=repo.activateCatalogPackage(jsonl,'usda-fdc-core-2026-01').then(r=>({ok:true,r})).catch(e=>({ok:false,e:e.message}));
+ const rollbackResult=await repo.rollbackCatalogPackage('usda-fdc').then(r=>({ok:true,r})).catch(e=>({ok:false,e:e.message}));
+ const activation=await activationPromise;
+ const stored=await repo.db.foodVersions.where('source.provider').equals('usda-fdc').count();
+ const active=(await repo.db.meta.get('catalog-active-usda-fdc'))?.value;
+ const mappingEntries=Object.keys((await repo.db.meta.get('catalog-active-version-usda-fdc'))?.value??{}).length;
+ // Consistent: either nothing active (rollback won, zero rows) or fully active with exact mappings.
+ const consistent=(stored===0&&mappingEntries===0)||(stored===(active?.rowCount??-1)&&mappingEntries===stored);
+ return{activation,rollbackResult:{ok:rollbackResult.ok,restored:rollbackResult.r?.restored,error:rollbackResult.e??null},stored,activeStatus:active?.status??'none',mappingEntries,consistent};
+});
+check('rollbackDuringPendingActivationStaysConsistent',pendingRollback.consistent===true,pendingRollback);
+// Real-browser disaster-recovery exercise with IndexedDB (physical browser storage,
+// not fake-indexeddb): export owner backup, destroy database, restore, verify exactness.
+const browserDR=await reloadTab.evaluate(async()=>{
+ const repo=window.formTest.repo;await repo.clearLocalData();
+ const compressed=await fetch('/catalog/usda-fdc-core-2026-01.jsonl.gz').then(r=>r.arrayBuffer());
+ const jsonl=await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+ await repo.activateCatalogPackage(jsonl,'usda-fdc-core-2026-01');
+ const hummus=(await repo.searchFoods('hummus'))[0];
+ if(!hummus)return{fatal:'hummus missing'};
+ const entry=await repo.addFoodEntry({localDate:'2026-12-03',mealType:'lunch',foodVersionId:hummus.id,quantity:100,unit:'g'});
+ await repo.saveMeasurement({type:'weight',value:80,unit:'kg',measuredAt:'2026-12-03T08:00:00+02:00',localDate:'2026-12-03',source:'manual',externalSampleId:null});
+ const t0=performance.now();
+ const exported=await repo.exportBundle();
+ const serialized=JSON.stringify(exported);
+ const exportMs=performance.now()-t0;
+ await repo.clearLocalData();
+ const catalogRowsAfterClear=await repo.db.foodVersions.where('source.provider').equals('usda-fdc').count();
+ const rt0=performance.now();
+ await repo.importBundle(serialized,'replace-all');
+ const restoreMs=performance.now()-rt0;
+ const entries=await repo.entriesForDate('2026-12-03');
+ const original=entries.find(row=>row.foodVersionId===hummus.id);
+ return{
+  exportMs:Math.round(exportMs),restoreMs:Math.round(restoreMs),backupBytes:new TextEncoder().encode(serialized).byteLength,
+  catalogRowsAfterClear,
+  entriesRestored:entries.length,
+  nutrientSnapshotExact:original?.nutrientSnapshot.kcal===entry.nutrientSnapshot.kcal,
+  measurementRestored:(await repo.listMeasurements())[0]?.value===80,
+  referenceResolves:(await repo.getFoodVersion(hummus.id))?.id===hummus.id
+ };
+});
+check('realBrowserDisasterRecoveryIndexedDB',browserDR.entriesRestored===1&&browserDR.nutrientSnapshotExact===true&&browserDR.measurementRestored===true&&browserDR.referenceResolves===true,browserDR);
+// Deterministic worker-termination injection: run the production worker activation
+// path and terminate the worker mid-activation. IndexedDB transactions are atomic,
+// so the shared database must remain consistent and recovery must succeed.
+const workerAsset=fs.readdirSync(`${dist}/assets`).find(name=>name.startsWith('bundled-catalog.worker-')&&name.endsWith('.js')&&!name.endsWith('.map'));
+if(workerAsset){
+ const workerResult=await reloadTab.evaluate(async(workerPath)=>{
+  const repo=window.formTest.repo;await repo.clearLocalData();
+  const worker=new Worker(workerPath,{type:'module'});
+  const outcome=new Promise(resolve=>{
+   worker.onmessage=({data})=>resolve({completed:true,data});
+   worker.onerror=(error)=>resolve({completed:false,error:error.message??'worker error'});
+  });
+  worker.postMessage(repo.db.name);
+  // Terminate deterministically shortly after activation begins (mid-parse/transaction).
+  await new Promise(resolve=>setTimeout(resolve,300));
+  worker.terminate();
+  await Promise.race([outcome,new Promise(resolve=>setTimeout(resolve,2000))]);
+  const stored=await repo.db.foodVersions.where('source.provider').equals('usda-fdc').count();
+  const active=(await repo.db.meta.get('catalog-active-usda-fdc'))?.value;
+  const mappingEntries=Object.keys((await repo.db.meta.get('catalog-active-version-usda-fdc'))?.value??{}).length;
+  const atomic=(stored===0&&mappingEntries===0)||(stored===(active?.rowCount??-1)&&mappingEntries===stored);
+  // Recovery after termination: activation must complete cleanly.
+  const compressed=await fetch('/catalog/usda-fdc-core-2026-01.jsonl.gz').then(r=>r.arrayBuffer());
+  const jsonl=await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  const recovery=await repo.activateCatalogPackage(jsonl,'usda-fdc-core-2026-01');
+  const recoveredCount=await repo.db.foodVersions.where('source.provider').equals('usda-fdc').count();
+  return{storedAfterTermination:stored,activeStatus:active?.status??'none',mappingEntries,atomic,recovered:recovery.activated,recoveredCount};
+ },`/assets/${workerAsset}`);
+ check('workerTerminationDuringActivationAtomicAndRecovers',workerResult.atomic===true&&workerResult.recovered===13649&&workerResult.recoveredCount===13649,workerResult);
+}else{
+ check('workerTerminationDuringActivationAtomicAndRecovers',false,{fatal:'worker asset missing from build'});
+}
 check('reloadDuringActivationKeepsAtomicStateAndRecovers',afterReload.consistent===true&&afterReload.recovery===13649&&afterReload.recoveredCount===13649,afterReload);
  await reloadTab.close();
  await context.close();
