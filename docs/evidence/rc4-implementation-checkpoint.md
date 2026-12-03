@@ -16,7 +16,8 @@ Base commit: `5676c6cefb5d8766a6508c482bc29cc17461b4c9` (RC3), ancestry from `ed
 - Verified same-package reactivation is a transaction-internal no-op: no row rewrites, no rollback snapshot replacement. Concurrent identical activations both resolve because the second detects the first's committed fingerprint inside the transaction.
 - Pre-parse fast path verifies mapping fingerprint before parsing JSONL.
 - Chromium benchmark evidence: reactivation p50 457.6ms / p95 470.8ms vs RC3 p50 6431.2ms; no rewrite.
-- NOT yet evidenced: cross-tab simultaneous activation in real browsers, rollback during pending activation, worker termination, reload during import, quota failure injection.
+- Real Chromium cross-tab evidence (6/6 validation PASS): two tabs activating the identical package concurrently both fulfilled; exactly 13,649 stored rows, exact active-version mapping entries, fingerprint present, personal entry preserved — no duplication or rollback replacement.
+- NOT yet evidenced: rollback during pending activation, worker termination, reload during import, quota failure injection.
 
 ### C. Memory/performance (partial)
 - `listFoods()` now streams rows with `.each()` and caches compact search representations that drop full micronutrient/provenance payloads for catalog rows; full rows remain in IndexedDB and are fetched lazily by immutable version ID for diary/recipe writes.

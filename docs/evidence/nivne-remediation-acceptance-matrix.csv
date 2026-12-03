@@ -132,3 +132,14 @@ RC3-PERF-01,Production-RC3,Verified repeated same-package activation is idempote
 RC3-PERF-02,Production-RC3,Catalog cache invalidation propagates immediately across browser tabs,real-browser cross-tab regression,PASS,scripts/validate-usda-browser-catalog.mjs crossTabCatalogCacheInvalidation PASS 13649 rows visible after stale-cache invalidation,,closed for Chromium same-origin tabs
 RC3-PERF-03,Production-RC3,Cold warm activation worker memory storage interruption and quota behavior are measured across engines with distributions,repeated browser benchmark evidence,PARTIAL,scripts/benchmark-catalog-browser.mjs supports repeated trials distributions worker comparison timer delay long tasks and heap metrics; final full-matrix evidence pending/incomplete in this checkpoint,,not closed
 RC3-OPS-01,Production-RC3,Production operations backup disaster recovery assistant expansion and owner physical acceptance are complete,executed operational evidence,BLOCKED,No live credentials deployment physical device or executed DR exercise performed,,credential/environment-dependent and broader implementation remains open
+RC4-BAK-01,Portable backup excludes unreferenced official rows; referenced versions retained; exact fresh restore,PASS,schemaVersion-2 export <20MiB; real-catalog test restores exact nutrient/micronutrient equality; duplicate restore idempotent; corrupt input preserves state
+RC4-TXN-01,Fingerprint-based transactional idempotency; no rewrite on same-package activation,PASS,reactivation p50 457.6ms vs RC3 6431ms; transaction-internal no-op
+RC4-TXN-02,Concurrent identical cross-tab activation,PASS,"6/6 Chromium validation; both tabs fulfilled; exact 13,649 rows; no duplication"
+RC4-TXN-03,Rollback during pending activation; worker termination; quota injection,PARTIAL,not yet implemented
+RC4-MEM-01,Compact search representations; lazy full-detail retrieval,PARTIAL,implemented; heap reduction not yet demonstrated; streaming parse not implemented
+RC4-SEG-01,Context-aware Hebrew/English segmentation,PASS,39/39 web tests; all four reproduced regressions fixed; RC3 scenarios preserved
+RC4-SEG-02,Generic oil ambiguity,PASS,oil identity without type terms is ambiguous; regression test passes
+RC4-REG-01,Nutrient registry consumed by domain,PASS,trackedMicronutrients derived from contracts registry; 180/180 domain tests
+RC4-REG-02,Registry consumed by ETL/adapters/UI/assistant,PARTIAL,ETL script and UI labels not yet unified
+RC4-AST-01,Assistant tool expansion,BLOCKED,not implemented in this checkpoint
+RC4-INF-01,Credential-independent production infrastructure,BLOCKED,not implemented in this checkpoint
