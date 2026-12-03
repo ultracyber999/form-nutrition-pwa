@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 """Build deterministic compact USDA core runtime package from validated per-release normalized JSONL artifacts."""
-import argparse,json,hashlib,gzip,uuid
-KEEP={1003,1004,1005,1007,1008,1079,1093,1092,1087,1089,1090,1095,1114,1162,1178,1258,2000,2047,2048}
+import argparse,json,hashlib,gzip,uuid,os
+# Micronutrient FDC IDs derive from the shared contracts nutrient registry (single
+# authoritative source); macro/energy IDs are projection constants, not micronutrients.
+_MACRO_IDS={1003,1004,1005,1007,1008,1079,1258,2000,2047,2048}
+_REGISTRY_PATH=os.path.join(os.path.dirname(__file__),'..','packages','contracts','src','nutrient-registry.json')
+_REGISTRY=json.load(open(_REGISTRY_PATH,encoding='utf8'))
+_REGISTRY_IDS={entry['usdaFdc']['id'] for entry in _REGISTRY.values() if entry.get('projection')}
+KEEP=_MACRO_IDS|_REGISTRY_IDS
 
 def deterministic_uuid(text):
  digest=hashlib.sha256(text.encode('utf8')).hexdigest()
