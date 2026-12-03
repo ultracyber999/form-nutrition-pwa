@@ -1,8 +1,8 @@
 {
   "clean": true,
   "forbidden": [],
-  "totalBytes": 4710150,
-  "totalGzipBytes": 3814006,
+  "totalBytes": 4711172,
+  "totalGzipBytes": 3814216,
   "largestAssets": [
     {
       "file": "catalog/usda-fdc-core-2026-01.jsonl.gz",
@@ -10,14 +10,14 @@
       "gzipBytes": 3429290
     },
     {
-      "file": "assets/index-DU2AHdvf.js",
-      "bytes": 618577,
-      "gzipBytes": 191348
+      "file": "assets/index-CUKWQdbi.js",
+      "bytes": 619088,
+      "gzipBytes": 191448
     },
     {
-      "file": "assets/bundled-catalog.worker-DeJs-uSn.js",
-      "bytes": 317155,
-      "gzipBytes": 95080
+      "file": "assets/bundled-catalog.worker-C_Szsxzf.js",
+      "bytes": 317666,
+      "gzipBytes": 95190
     },
     {
       "file": "assets/index-DkqPCF6W.css",
@@ -25,9 +25,9 @@
       "gzipBytes": 11533
     },
     {
-      "file": "assets/Nutrition-BXoB1PYx.js",
+      "file": "assets/Nutrition-BlvdAHx3.js",
       "bytes": 47690,
-      "gzipBytes": 14189
+      "gzipBytes": 14188
     },
     {
       "file": "icons/icon-512.png",
@@ -35,34 +35,34 @@
       "gzipBytes": 1030
     },
     {
-      "file": "assets/Live-D1JyNEeT.js",
+      "file": "assets/Live-i9dudVG0.js",
       "bytes": 31696,
-      "gzipBytes": 10205
+      "gzipBytes": 10204
     },
     {
-      "file": "assets/Training-XDJkSiu1.js",
+      "file": "assets/Training-lxoWXHDz.js",
       "bytes": 25214,
-      "gzipBytes": 7222
+      "gzipBytes": 7221
     },
     {
-      "file": "assets/Settings-1DjOUVay.js",
+      "file": "assets/Settings-BwChN9e0.js",
       "bytes": 23334,
       "gzipBytes": 7203
     },
     {
-      "file": "assets/Progress-D-8u5thb.js",
+      "file": "assets/Progress-9_DHIBmm.js",
       "bytes": 18924,
-      "gzipBytes": 6257
+      "gzipBytes": 6256
     },
     {
-      "file": "assets/Coach-C-WFZyWK.js",
+      "file": "assets/Coach-BpBHRgT2.js",
       "bytes": 15163,
-      "gzipBytes": 5619
+      "gzipBytes": 5617
     },
     {
-      "file": "assets/Today-Liu7NgOw.js",
+      "file": "assets/Today-J74wHu3o.js",
       "bytes": 14227,
-      "gzipBytes": 4639
+      "gzipBytes": 4640
     }
   ],
   "privateSourceMapCount": 24

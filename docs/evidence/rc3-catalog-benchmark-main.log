@@ -1,0 +1,18 @@
+
+  ../../../../tmp/form-catalog-benchmark-oxhPkz/benchmark.js  1.3mb ⚠️
+
+⚡ Done in 26ms
+chromium 13649 trial 1 passed
+chromium 13649 trial 2 passed
+chromium 13649 trial 3 passed
+chromium 25000 trial 1 passed
+chromium 25000 trial 2 passed
+chromium 25000 trial 3 passed
+chromium 100000 trial 1 passed
+chromium 100000 trial 2 passed
+chromium 100000 trial 3 passed
+webkit 13649 trial 1 failed: page.evaluate: Target page, context or browser has been closed
+webkit 25000 trial 1 passed
+webkit 25000 trial 2 passed
+webkit 25000 trial 3 passed
+webkit 100000 trial 1 failed: page.evaluate: Target page, context or browser has been closed

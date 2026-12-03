@@ -302,9 +302,22 @@ export class FormRepository {
       const active = (await this.db.meta.get(`catalog-active-${verification.provider}`))?.value as Record<string,unknown>|undefined;
       if (active?.status === 'active' && active.packageId === packageId && active.packageHash === packageHash
         && (verification.rowCount === undefined || active.rowCount === verification.rowCount)) {
+        const expectedRows = verification.rowCount ?? (typeof active.rowCount === 'number' ? active.rowCount : -1);
         const storedRows = await this.db.foodVersions.where('source.provider').equals(verification.provider).count();
-        if (storedRows === verification.rowCount) {
+        if (storedRows === expectedRows) {
           return { activated: storedRows, quarantined: typeof active.quarantined === 'number' ? active.quarantined : 0, rollbackKey: `catalog-rollback-${verification.provider}-v1` };
+        }
+      }
+    }
+    if (!verification?.provider) {
+      const probe = JSON.parse(jsonl.split(/\n/,1)[0] ?? '') as {source?:{provider?:string}};
+      const provider=probe.source?.provider;
+      if (typeof provider === 'string') {
+        const active = (await this.db.meta.get(`catalog-active-${provider}`))?.value as Record<string,unknown>|undefined;
+        const expectedRows = typeof active?.rowCount === 'number' ? active.rowCount : -1;
+        if (active?.status === 'active' && active.packageId === packageId && active.packageHash === packageHash
+          && await this.db.foodVersions.where('source.provider').equals(provider).count() === expectedRows) {
+          return { activated: expectedRows, quarantined: typeof active.quarantined === 'number' ? active.quarantined : 0, rollbackKey: `catalog-rollback-${provider}-v1` };
         }
       }
     }
