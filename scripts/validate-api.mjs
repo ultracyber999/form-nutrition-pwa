@@ -16,25 +16,35 @@ const food=(await import('../.tmp/api-validation/food-lookup.mjs')).default;
 const authedPost=(body,headers={})=>post(body,{authorization:'Bearer synthetic-owner-token',...headers});
 const post=(body,headers={})=>new Request('https://local.test/api/minimax-live',{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)});
 
-delete process.env.MINIMAX_API_KEY;delete process.env.MINIMAX_API_BASE_URL;
+delete process.env.MINIMAX_API_KEY;delete process.env.MINIMAX_API_BASE_URL;delete process.env.NIVNE_ENABLE_MINIMAX_VISION;
+process.env.NIVNE_ENABLE_MINIMAX_TEXT='true';
 process.env.SUPABASE_URL='https://auth.test';process.env.SUPABASE_ANON_KEY='synthetic-anon';process.env.NIVNE_OWNER_USER_ID='owner-user-id';
 let response=await mini(post({text:'20 קילו 8',consent:false,mode:'text',task:'normalize_workout_text'}));
 check('minimaxExplicitConsentRequired',response.status===403,{status:response.status});
 response=await mini(authedPost({text:'20 קילו 8',consent:true,mode:'text',task:'normalize_workout_text'}));
-check('minimaxMissingCredentialsFailsClosed',response.status===503,{status:response.status});
+check('minimaxMissingCredentialsFailsClosed',response.status===503&&(await response.json()).error==='provider_not_configured',{status:response.status});
 
 process.env.MINIMAX_API_KEY='synthetic-test-key';process.env.MINIMAX_API_BASE_URL='https://provider.test';
 const originalFetch=globalThis.fetch;
 let calls=[];
 globalThis.fetch=async(url,options)=>{calls.push({url:String(url),options});if(String(url).includes('/rest/v1/rpc/nivne_consume_task_quota'))return new Response('1',{status:200});if(String(url).includes('/auth/v1/user'))return new Response(JSON.stringify({id:'owner-user-id'}),{status:200});if(String(url).endsWith('/models'))return new Response(JSON.stringify({data:[{id:'other-model'}]}),{status:200});return new Response(JSON.stringify({choices:[{message:{content:'{"normalizedText":"","uncertainty":"unsupported"}'}}]}),{status:200});};
+delete process.env.NIVNE_ENABLE_MINIMAX_TEXT;
+response=await mini(authedPost({text:'20 קילו 8',consent:true,mode:'text',task:'normalize_workout_text'}));
+check('minimaxTextDefaultsToDisabledEvenWithCredentials',response.status===503&&(await response.json()).error==='text_capability_disabled'&&calls.length===0,{status:response.status,calls:calls.length});
+process.env.NIVNE_ENABLE_MINIMAX_TEXT='true';
+response=await mini(authedPost({text:'20 קילו 8',consent:true,mode:'text',task:'normalize_workout_text',context:{oversized:'א'.repeat(6500)}}));
+check('minimaxTextContextRejectedBeforeAuthOrQuota',response.status===413&&calls.length===0,{status:response.status,calls:calls.length});
 response=await mini(authedPost({text:'20 קילו 8',consent:true,mode:'text',task:'normalize_workout_text',context:{revision:1}}));
 check('minimaxExactModelEntitlementRequired',response.status===503&&!calls.some(call=>call.url.endsWith('/chat/completions')),{status:response.status,calls:calls.length});
 
 globalThis.fetch=async(url,options)=>{calls.push({url:String(url),options});if(String(url).includes('/rest/v1/rpc/nivne_consume_task_quota'))return new Response('1',{status:200});if(String(url).includes('/auth/v1/user'))return new Response(JSON.stringify({id:'owner-user-id'}),{status:200});if(String(url).endsWith('/models'))return new Response(JSON.stringify({data:[{id:'MiniMax-M3.1-Flash'}]}),{status:200});return new Response(JSON.stringify({choices:[{message:{content:'{"normalizedText":"20 קילו 8 חזרות","uncertainty":"synthetic"}'}}]}),{status:200});};
-calls=[];response=await mini(authedPost({text:'20 קילו 8',consent:true,mode:'text',task:'normalize_workout_text',context:{revision:1}}));
+calls=[];response=await mini(authedPost({text:'20 קילו 8',consent:true,mode:'text',task:'normalize_workout_text',context:{revision:1,history:['synthetic-history-marker']}}));
 const completionCall=calls.find(call=>call.url.endsWith('/chat/completions'));
 const upstreamBody=JSON.parse(String(completionCall?.options?.body??'{}'));
 check('minimaxServerProxyUsesSecretOnlyServerSideAndBoundedPayload',response.status===200&&upstreamBody.model==='MiniMax-M3.1-Flash'&&String(calls.find(call=>call.url.endsWith('/models'))?.options?.headers?.authorization??'')==='Bearer synthetic-test-key'&&upstreamBody.max_tokens<=700&&String(upstreamBody.messages?.[1]?.content??'').includes('Context JSON'),{status:response.status,model:upstreamBody.model,maxTokens:upstreamBody.max_tokens});
+check('minimaxDoesNotTransmitLegacyClientContext',!JSON.stringify(upstreamBody).includes('synthetic-history-marker'));
+calls=[];response=await mini(authedPost({text:'30 קילו 8',consent:true,mode:'text',task:'normalize_workout_text'}));
+check('minimaxRejectsChangedWorkoutFacts',response.status===502&&(await response.json()).error==='provider_workout_facts_unverified',{status:response.status});
 
 
 globalThis.fetch=async(url,options)=>{calls.push({url:String(url),options});if(String(url).includes('/rest/v1/rpc/nivne_consume_task_quota'))return new Response('1',{status:200});if(String(url).includes('/auth/v1/user'))return new Response(JSON.stringify({id:'owner-user-id'}),{status:200});if(String(url).endsWith('/models'))return new Response(JSON.stringify({data:[{id:'not-MiniMax-M3.1-Flash-but-contains-name'}]}),{status:200});return new Response(JSON.stringify({choices:[{message:{content:'{"normalizedText":"","uncertainty":"unsupported"}'}}]}),{status:200});};

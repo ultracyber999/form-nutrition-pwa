@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { CanonicalExercise, CanonicalSegment, CanonicalSet, CanonicalWorkoutSession, LiveMessage, LiveProposal, LiveState } from '@form/contracts';
 import { canonicalWorkoutSessionSchema, liveProposalSchema } from '@form/contracts';
-import { canonicalComparableExercise, canonicalRecordedPRs, selectComparableHistoricalExercise, canonicalWorkoutMetrics, parseLiveInput, resolveExerciseLibraryEntry, validateLiveProposalForPersistence, type LiveParseResult } from '@form/domain';
+import { canonicalComparableExercise, canonicalRecordedPRs, selectComparableHistoricalExercise, canonicalWorkoutMetrics, parseWorkoutTool, resolveExerciseLibraryEntry, validateLiveProposalForPersistence, validateUntrustedLiveProposal, workoutReportContext, type LiveParseResult } from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, PageHeader } from '../components/common';
@@ -42,16 +42,6 @@ function parsedFactLines(parsed:LiveParseResult):string[]{
 
 function emptyLiveState(): LiveState {
   return { format:'nivne-live-state', schemaVersion:1, activeSessionId:null, activeExerciseId:null, messages:[], pendingProposal:null, undoSnapshot:null, updatedAt:nowIso() };
-}
-function loadContext(exercise: CanonicalExercise | null) {
-  const segment = exercise?.sets.at(-1)?.segments[0];
-  return {
-    exerciseName: exercise?.displayNameHe,
-    loadValue: segment?.loadValue ?? null,
-    loadUnit: segment?.loadUnit === 'lb' ? 'lb' as const : 'kg' as const,
-    loadBasis: segment?.loadBasis,
-    sidesPerformed: segment?.sidesPerformed
-  };
 }
 function makeSegment(parsed: Extract<LiveParseResult,{kind:'set'}>, raw: string): CanonicalSegment {
   return {
@@ -153,18 +143,7 @@ export function LiveScreen(){
     next=pushMessages(next,message('assistant',lines?`שיאים מאומתים מהנתונים הגולמיים:\n${lines}`:'אין עדיין שיא מאומת — נדרשים משקל, חזרות ובסיס מדויקים.'));
     await persistLive(next);setInput('');return;
    }
-   let parsed=parseLiveInput(text,loadContext(activeExercise));
-   if(parsed.kind==='unsupported'&&window.confirm('הפרסר המקומי לא זיהה את הדיווח. לשלוח רק את הטקסט והקשר התרגיל המינימלי לספק MiniMax לנרמול ללא שמירה?')){
-    try{
-     const response=await authFetch('/api/minimax-live',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({consent:true,mode:'text',task:'normalize_workout_text',text,context:{revision:session.revision,exercise:activeExercise?{id:activeExercise.id,name:activeExercise.displayNameHe,equipment:activeExercise.equipment,loadBasis:activeExercise.loadBasis,loadUnit:activeExercise.loadUnit}:null}})});
-     const payload=await response.json() as {result?:{normalizedText?:unknown}};
-     const normalized=payload.result?.normalizedText;
-     if(response.ok&&typeof normalized==='string'&&normalized.trim()){
-      const providerNormalized=parseLiveInput(normalized.trim(),loadContext(activeExercise));
-      if(providerNormalized.kind!=='unsupported')parsed=providerNormalized;
-     }
-    }catch{/* retain truthful local unsupported fallback */}
-   }
+   const parsed=parseWorkoutTool(text,workoutReportContext(activeExercise));
    if(parsed.kind==='unsupported'){
     next=pushMessages(next,message('assistant','לא זיהיתי מספיק נתונים. דוגמה: “20 קילו בכל יד 8 חזרות”, “עוד 7”, או “20 ל-6 ואז דרופ 15 ל-4”.'));
     await persistLive(next);setInput('');return;
@@ -174,7 +153,7 @@ export function LiveScreen(){
     next=pushMessages(next,message('assistant',`נפח רשום: ${fmt(m.countedVolumeKg,1)} ק״ג×חזרות; חזרות שלמות: ${fmt(m.fullVolumeKg,1)}. ${m.complete?'הנתונים מלאים.':'יש ערכים חסרים/חלקיים — זה לא נפח מלא.'}`));
     await persistLive(next);setInput('');return;
    }
-   if((parsed.kind==='set'||parsed.kind==='drop')&&!activeExercise){
+   if((parsed.kind==='set'||parsed.kind==='drop'||parsed.kind==='correction')&&!activeExercise){
     next=pushMessages(next,message('assistant','קודם בחרו/צרו תרגיל כדי לא לנחש ציוד או בסיס משקל.'));
     await persistLive(next);return;
    }
@@ -194,7 +173,7 @@ export function LiveScreen(){
   const draft=JSON.parse(JSON.stringify(current)) as LiveProposal;
   mutate(draft);
   if('parsed' in draft.payload)draft.summaryHe=describeParsed(draft.payload.parsed as LiveParseResult);
-  const validated=liveProposalSchema.parse(draft);
+  const validated=validateUntrustedLiveProposal(draft);
   await persistLive({...live,pendingProposal:validated,updatedAt:nowIso()});
  }
  function numberOrNull(value:string){return value.trim()===''?null:Number(value);}
@@ -223,7 +202,7 @@ export function LiveScreen(){
    next.exercises=[...next.exercises,exercise];
    return {session:next,receipt:`נבחר תרגיל: ${exercise.displayNameHe}`};
   }
-  const exercise=next.exercises.find(e=>e.id===live.activeExerciseId)??next.exercises.at(-1);
+  const exercise=next.exercises.find(e=>e.id===proposal.targetExerciseId);
   if(!exercise)throw Error('לא נבחר תרגיל');
   if(proposal.intent==='correct_set'){
    const targetOrdinal=parsed?.kind==='correction'?parsed.targetSetOrdinal:null;
@@ -259,8 +238,8 @@ export function LiveScreen(){
   setBusy(true);setError('');
   try{
    const before=cloneSession(session);
-   validateLiveProposalForPersistence(proposal,session,live,{ownerConfirmed:true});
-   const {session:changed,receipt}=applyProposal(session,proposal);
+   const validated=validateLiveProposalForPersistence(proposal,session,live,{ownerConfirmed:true});
+   const {session:changed,receipt}=applyProposal(session,validated);
    let nextLive:LiveState={...live,pendingProposal:null,undoSnapshot:before,updatedAt:nowIso()};
    if(proposal.intent==='undo_last')nextLive={...nextLive,undoSnapshot:null};
    if(proposal.intent==='finish_session')nextLive={...nextLive,activeSessionId:null,activeExerciseId:null};
