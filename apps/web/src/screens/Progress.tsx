@@ -175,7 +175,7 @@ export function ProgressScreen() {
                 }).then(async () => {
                   if (activeProgram) {
                     const endDate = new Date(new Date(today + 'T00:00:00Z').getTime() + (deloadDraft.durationDays - 1) * 86400000).toISOString().slice(0, 10);
-                    const adjustment = generateProgramDeloadAdjustment(activeProgram, { id: crypto.randomUUID(), startDate: today, endDate });
+                    const adjustment = generateProgramDeloadAdjustment(activeProgram, { id: crypto.randomUUID(), startDate: today, endDate }, new Date().toISOString());
                     if (adjustment && !('error' in adjustment)) await repo.saveTemporaryAdjustment(adjustment);
                   }
                   forceRefresh((value) => value + 1);
