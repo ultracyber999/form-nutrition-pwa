@@ -5,6 +5,7 @@ import { canonicalWorkoutMetrics, compareVolume, movementCoverageReport, sleepPe
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, PageHeader } from '../components/common';
+import { ProgramManager } from './ProgramManager';
 import { downloadText, fmt, fmtSigned } from '../utils';
 
 const phaseNames = {'pre-cut':'לפני חיטוב',cut:'חיטוב',maintenance:'תחזוקה',other:'אחר'} as const;
