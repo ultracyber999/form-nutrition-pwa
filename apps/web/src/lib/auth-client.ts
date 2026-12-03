@@ -1,4 +1,4 @@
-type AuthConfig={enabled:boolean;supabaseUrl:string|null;anonKey:string|null;visionEnabled?:boolean};
+type AuthConfig={enabled:boolean;supabaseUrl:string|null;anonKey:string|null;visionEnabled?:boolean;foodLookupEnabled?:boolean};
 type StoredSession={accessToken:string;refreshToken:string;expiresAt:number;userId:string;email:string|null};
 const key='nivne.auth.session.v1';
 let configPromise:Promise<AuthConfig>|null=null;

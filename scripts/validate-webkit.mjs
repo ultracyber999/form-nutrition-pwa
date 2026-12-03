@@ -57,7 +57,7 @@ try {
   await page.getByRole('textbox', { name: 'חיפוש במאגר המקומי' }).fill('עוף');
   await page.locator('.result-option').first().click();
   await page.getByRole('textbox', { name: 'כמות (גרם)' }).fill('180');
-  await page.getByRole('button', { name: 'הוספה ליומן' }).click();
+  await page.getByRole('button', { name: /אישור .*ג׳ · / }).click();
   await page.waitForTimeout(900);
   const nutritionText = await page.locator('body').innerText();
   report.checks.golden180gChicken = { status: nutritionText.includes('297') && nutritionText.includes('55.8') ? 'PASS' : 'FAIL', kcalFound: nutritionText.includes('297'), proteinFound: nutritionText.includes('55.8') };

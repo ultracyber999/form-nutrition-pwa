@@ -15,7 +15,7 @@ try{
  report.workflows.morningWeight={seconds:+((performance.now()-t)/1000).toFixed(2),interactions:n,targetSeconds:10,status:'MEASURED'};
  // recent food: Today quick add -> first recent/default result -> add at default quantity
  await page.goto(`${base}/today`,{waitUntil:'networkidle'}); t=performance.now(); n=0;
- await page.locator('main a[href*="add=1"]').first().click(); n++; await page.locator('.dialog').waitFor(); await page.getByRole('button',{name:'הוספה ליומן'}).click(); n++; await page.waitForSelector('text=המזון נוסף ליומן').catch(()=>null);
+ await page.locator('main a[href*="add=1"]').first().click(); n++; await page.locator('.dialog').waitFor(); await page.getByRole('button',{name:/אישור .*ג׳ · /}).click(); n++; await page.waitForSelector('text=המזון נוסף ליומן').catch(()=>null);
  report.workflows.recentFoodDefaultQuantity={seconds:+((performance.now()-t)/1000).toFixed(2),interactions:n,targetSeconds:10,status:'MEASURED',note:'latest top recent is preselected; quantity edit adds one interaction when 100g default is not desired'};
  // recent panel preselection contract
  await page.goto(`${base}/nutrition/2026-11-26`,{waitUntil:'networkidle'}); await page.locator('.card .result-option').first().click(); await page.locator('.dialog').waitFor(); await page.locator('.dialog .result-option[aria-pressed="true"]').waitFor({timeout:3000}).catch(()=>null); const preselected=await page.locator('.dialog .result-option[aria-pressed="true"]').count();
@@ -29,6 +29,39 @@ try{
  for(const [sel,val] of [['#weight','89.2'],['#waist','91'],['#steps','8200'],['#water','1800'],['#sleep','7.5'],['#hunger','3'],['#energy','4']]){await page.locator(sel).fill(val);n++}
  await page.locator('#training').selectOption('strength'); n++; await page.getByRole('button',{name:'שמירת צ׳ק-אין'}).click(); n++; await page.waitForSelector('text=הכול שמור');
  report.workflows.completeDailyCheckin={seconds:+((performance.now()-t)/1000).toFixed(2),interactions:n,targetSeconds:45,status:'MEASURED'};
+ // Live workout architecture: five consecutive sets, correction, exercise switch and drop set.
+ await page.goto(`${base}/live`,{waitUntil:'domcontentloaded'}); await page.waitForLoadState('networkidle',{timeout:5000}).catch(()=>null); t=performance.now(); n=0;
+ async function chooseExercise(name,equipment){
+  await page.locator('.exercise-drawer summary').click(); n++;
+  await page.getByPlaceholder('למשל פולי עליון').fill(name); n++;
+  await page.getByPlaceholder('מכונה / דאמבלים / כבל').fill(equipment); n++;
+  await page.getByRole('button',{name:'בחר תרגיל'}).click(); n++;
+ }
+ async function logSet(text){
+  await page.locator('#live-input').fill(text); n++;
+  await page.getByRole('button',{name:'שלח'}).click(); n++;
+  await page.locator('.proposal-card').waitFor({timeout:4000});
+  await page.getByRole('button',{name:'אשר ושמור'}).click(); n++;
+  await page.locator('.proposal-card').waitFor({state:'detached',timeout:5000}).catch(()=>null);
+ }
+ const workoutStart=performance.now();
+ const startVisible=await page.getByRole('button',{name:'התחל אימון'}).count();
+ if(startVisible){await page.getByRole('button',{name:'התחל אימון'}).click(); n++;}
+ await chooseExercise('לחיצת חזה','דאמבלים בכל יד');
+ t=performance.now(); const beforeSets=n;
+ for(let i=0;i<5;i+=1)await logSet('20 קילו בכל יד 8 חזרות');
+ report.workflows.liveFiveConsecutiveSets={seconds:+((performance.now()-t)/1000).toFixed(2),interactions:n-beforeSets,targetSeconds:60,status:'MEASURED',note:'each set includes report, send and explicit confirmation'};
+ t=performance.now(); const beforeCorrection=n; await logSet('תיקון סט 2 היה 7 לא 8');
+ report.workflows.liveCorrectSpecificSet={seconds:+((performance.now()-t)/1000).toFixed(2),interactions:n-beforeCorrection,status:'MEASURED'};
+ t=performance.now(); const beforeSwitch=n; await chooseExercise('פולי עליון','מכונה');
+ report.workflows.liveSwitchExercise={seconds:+((performance.now()-t)/1000).toFixed(2),interactions:n-beforeSwitch,status:'MEASURED'};
+ t=performance.now(); const beforeDrop=n; await logSet('20 קילו ל-8 ואז דרופ 15 קילו ל-5');
+ report.workflows.liveDropSet={seconds:+((performance.now()-t)/1000).toFixed(2),interactions:n-beforeDrop,status:'MEASURED'};
+ const vis=await page.evaluate(()=>{const c=document.querySelector('.live-composer')?.getBoundingClientRect();return c?{bottomGap:innerHeight-c.bottom,visible:c.bottom<=innerHeight&&c.top>=0}:null});
+ await logSet('סיימתי');
+ report.workflows.liveCompleteWorkout={seconds:+((performance.now()-workoutStart)/1000).toFixed(2),interactions:n,status:'MEASURED',note:'complete workout includes exercise setup, five sets, correction, switch, drop set and finish; machine-speed lower bound'};
+ report.workflows.liveComposerViewport=vis?.visible?'PASS':'FAIL';
+ 
  // offline communication
  await page.goto(`${base}/today`,{waitUntil:'networkidle'}); await context.setOffline(true); await page.waitForTimeout(500); report.workflows.offlineStatusCommunication={status:await page.locator('text=אין חיבור כרגע').count()?'PASS':'FAIL'};
  report.observations.push('Check-in is now reachable from the first Today hero action row rather than only lower-page/mobile-nav-indirect navigation.');

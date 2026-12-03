@@ -35,7 +35,13 @@ async function captureJob(width,theme){
  for(const [name,route] of routes){
   await page.goto('http://localhost:4173'+route,{waitUntil:'domcontentloaded',timeout:15000}).catch(()=>{});
   await page.waitForLoadState('networkidle',{timeout:5000}).catch(()=>{});await page.waitForTimeout(150);
-  const metrics=await page.evaluate(()=>({scrollWidth:document.documentElement.scrollWidth,clientWidth:document.documentElement.clientWidth,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+1,text:document.body.innerText.slice(0,120)}));
+  const metrics=await page.evaluate(()=>{
+ const rows=[...document.querySelectorAll('main, main *')].map((el)=>{
+  const style=getComputedStyle(el);
+  return {tag:el.tagName.toLowerCase(),cls:String((el instanceof HTMLElement?el.className:'')).slice(0,80),delta:el.scrollWidth-el.clientWidth,scrollable:/(auto|scroll)/.test(style.overflowX),scrollWidth:el.scrollWidth,clientWidth:el.clientWidth};
+ }).filter(row=>row.delta>1&&!row.scrollable).slice(0,12);
+ return {scrollWidth:document.documentElement.scrollWidth,clientWidth:document.documentElement.clientWidth,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+1,intrinsicOverflowCount:rows.length,intrinsicOverflow:rows,text:document.body.innerText.slice(0,120)};
+});
   fs.writeFileSync(`${outDir}/${name}-${width}-${theme}.json`,JSON.stringify(metrics));
   if(cdp){const shot=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(`${outDir}/${name}-${width}-${theme}.png`,Buffer.from(shot.data,'base64'));}
   else await page.screenshot({path:`${outDir}/${name}-${width}-${theme}.png`});

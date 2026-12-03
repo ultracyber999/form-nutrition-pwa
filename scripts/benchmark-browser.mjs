@@ -37,7 +37,7 @@ async function benchEngine(name, launcher, executablePath) {
   mark('repo:done'); out.repositoryMicrobenchmarks=Object.fromEntries(Object.entries(repoOps).map(([k,v])=>[k,typeof v==='number'?+v.toFixed(1):v]));
   mark('ui:start'); await p.goto(`${base}/nutrition/2026-11-26?add=1`,{waitUntil:'networkidle'}); await p.waitForTimeout(300);
   let t=performance.now(); await p.getByRole('textbox',{name:'חיפוש במאגר המקומי'}).fill('עוף'); await p.locator('.dialog .result-option').first().waitFor({timeout:10000}); out.uiFoodSearchMs=+(performance.now()-t).toFixed(1);
-  await p.locator('.dialog .result-option').first().click(); await p.getByRole('textbox',{name:'כמות (גרם)'}).fill('100'); t=performance.now(); await p.getByRole('button',{name:'הוספה ליומן'}).click(); await p.waitForTimeout(500); out.uiCreateInteractionMs=+(performance.now()-t).toFixed(1);
+  await p.locator('.dialog .result-option').first().click(); await p.getByRole('textbox',{name:'כמות (גרם)'}).fill('100'); t=performance.now(); await p.getByRole('button',{name:/אישור .*ג׳ · /}).click(); await p.waitForTimeout(500); out.uiCreateInteractionMs=+(performance.now()-t).toFixed(1);
   const perf=await p.evaluate(()=>({longTasks:window.__longTasks.map((x)=>Math.round(x)),longTaskCount:window.__longTasks.length,memory:performance.memory?Math.round(performance.memory.usedJSHeapSize/1048576):null,resources:performance.getEntriesByType('resource').filter((x)=>x.name.includes('/assets/')).map((x)=>({name:x.name.split('/').pop(),duration:Math.round(x.duration),transferSize:x.transferSize}))}));
   out.runtime=perf;
   await context2.close(); mark('engine:done');

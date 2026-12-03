@@ -215,6 +215,14 @@ export function canonicalIdentityKey(exercise: Pick<CanonicalExercise,'displayNa
   return [exercise.displayNameHe, exercise.displayNameEn ?? '', exercise.variant ?? '', exercise.equipment, exercise.loadBasis, exercise.loadUnit].map((x) => x.trim().toLowerCase()).join('|');
 }
 
+/** Strict comparability for workout evidence: unresolved identity, equipment, configuration/variant, load basis or units are uncertainty, not sameness. */
+export function canonicalComparableExercise(a: Pick<CanonicalExercise,'displayNameHe'|'displayNameEn'|'variant'|'equipment'|'equipmentConfirmed'|'loadBasis'|'loadUnit'>, b: Pick<CanonicalExercise,'displayNameHe'|'displayNameEn'|'variant'|'equipment'|'equipmentConfirmed'|'loadBasis'|'loadUnit'>): boolean {
+  if (!a.equipmentConfirmed || !b.equipmentConfirmed) return false;
+  if (!a.equipment.trim() || !b.equipment.trim()) return false;
+  if (['unknown','unknown_cable_basis'].includes(a.loadBasis) || ['unknown','unknown_cable_basis'].includes(b.loadBasis)) return false;
+  return canonicalIdentityKey(a) === canonicalIdentityKey(b);
+}
+
 export type LiveContext = {
   exerciseName?: string | undefined;
   loadValue?: number | null | undefined;

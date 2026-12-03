@@ -192,8 +192,9 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
   const [mealDraft, setMealDraft] = useState<MealDraft | null>(null);
   const [error, setError] = useState('');
   const [visionEnabled,setVisionEnabled]=useState(false);
+  const [foodLookupEnabled,setFoodLookupEnabled]=useState(false);
   const [saving, setSaving] = useState(false);
-  useEffect(()=>{void authConfig().then((config)=>setVisionEnabled(config.visionEnabled===true));},[]);
+  useEffect(()=>{void authConfig().then((config)=>{setVisionEnabled(config.visionEnabled===true);setFoodLookupEnabled(config.foodLookupEnabled===true);});},[]);
 
   const dialogRef = useRef<HTMLElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -324,9 +325,9 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
           <button type="button" aria-pressed={mode === 'chat'} onClick={() => setMode('chat')}>שיחה</button>
           <button type="button" aria-pressed={mode === 'manual'} onClick={() => setMode('manual')}>ידני</button>
           <button type="button" aria-pressed={mode === 'templates'} onClick={() => setMode('templates')}>שמורים</button>
-          <button type="button" aria-pressed={mode === 'barcode'} onClick={() => setMode('barcode')}>ברקוד</button>
-          <button type="button" disabled={!visionEnabled} title={visionEnabled?undefined:'זיהוי תמונה מושבת מדיניות השרת'} aria-pressed={mode === 'label'} onClick={() => setMode('label')}>תווית</button>
-          <button type="button" disabled={!visionEnabled} title={visionEnabled?undefined:'זיהוי תמונה מושבת מדיניות השרת'} aria-pressed={mode === 'meal-image'} onClick={() => setMode('meal-image')}>תמונת ארוחה</button>
+          {foodLookupEnabled ? <button type="button" aria-pressed={mode === 'barcode'} onClick={() => setMode('barcode')}>ברקוד</button> : null}
+          {visionEnabled ? <button type="button" aria-pressed={mode === 'label'} onClick={() => setMode('label')}>תווית</button> : null}
+          {visionEnabled ? <button type="button" aria-pressed={mode === 'meal-image'} onClick={() => setMode('meal-image')}>תמונת ארוחה</button> : null}
         </div>
         <div className="button-row" style={{ marginBlock: 10 }}>
           <button className="ghost-button" type="button" aria-pressed={mode === 'recipes'} onClick={() => setMode('recipes')}>מתכונים</button>
@@ -343,7 +344,7 @@ function QuickAddDialog({ foods, entries, priorityFoods = [], initialFoodId = nu
             </div>
             <div className="quantity-chips" role="group" aria-label="כמויות מהירות">{[50,100,150,200].map((grams)=><button key={grams} type="button" aria-pressed={nullableNumber(quantity)===grams} onClick={()=>setQuantity(String(grams))}><bdi className="num">{grams}</bdi> ג׳</button>)}</div>
             <div className="preview-box">{preview ? <><strong className="num">{fmt(preview.kcal, 1)} קל׳</strong><span>חלבון <bdi className="num">{fmt(preview.proteinG, 1)} ג׳</bdi> · פחמימות <bdi className="num">{fmt(preview.carbG, 1)} ג׳</bdi> · שומן <bdi className="num">{fmt(preview.fatG, 1)} ג׳</bdi></span><small>ערכים מחושבים לפי 100 ג׳ במצב ההכנה המוצג.</small></> : <span>בחר מזון והזן כמות להצגת ערכים.</span>}</div>
-            <button className="primary-button" type="button" disabled={!selected || !preview || saving} onClick={() => void execute(() => repo.addFoodEntry({ localDate: date, mealType, foodVersionId: selected?.id ?? '', quantity: qty ?? 0, unit: 'g' }), 'המזון נוסף ליומן')}>הוספה ליומן</button>
+            <button className="primary-button" type="button" disabled={!selected || !preview || saving} onClick={() => void execute(() => repo.addFoodEntry({ localDate: date, mealType, foodVersionId: selected?.id ?? '', quantity: qty ?? 0, unit: 'g' }), 'המזון נוסף ליומן')}>אישור {quantity || '—'} ג׳ · {mealLabels[mealType]}</button>
           </div>
         ) : null}
         {mode === 'chat' ? (

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { CanonicalExercise, CanonicalSegment, CanonicalSet, CanonicalWorkoutSession, LiveMessage, LiveProposal, LiveState } from '@form/contracts';
 import { canonicalWorkoutSessionSchema, liveProposalSchema } from '@form/contracts';
-import { canonicalRecordedPRs, canonicalWorkoutMetrics, parseLiveInput, resolveExerciseLibraryEntry, validateLiveProposalForPersistence, type LiveParseResult } from '@form/domain';
+import { canonicalComparableExercise, canonicalRecordedPRs, canonicalWorkoutMetrics, parseLiveInput, resolveExerciseLibraryEntry, validateLiveProposalForPersistence, type LiveParseResult } from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, PageHeader } from '../components/common';
@@ -16,7 +16,29 @@ const prov = { source: 'live' as const, sourceId: null, raw: null, confidence: '
 function message(role: LiveMessage['role'], text: string, proposalId: string | null = null, receipt: string | null = null): LiveMessage {
   return { id: uid(), role, text, createdAt: nowIso(), proposalId, receipt };
 }
+function recoveryError(error: unknown, fallback: string): string {
+ const raw=error instanceof Error?error.message:'';
+ if(/revision|conflict|cas|stale|out.of.date/i.test(raw))return 'הנתונים השתנו מאז פתיחת הפעולה. רעננו ובצעו שוב; לא נשמר שינוי חלקי.';
+ if(/fetch|network|timeout|abort/i.test(raw))return 'החיבור זמנית לא זמין. נסו שוב; הנתונים המקומיים לא אבדו.';
+ return fallback;
+}
+
 function clockText(totalSeconds:number){return `${Math.floor(totalSeconds/60)}:${String(totalSeconds%60).padStart(2,'0')}`;}
+const basisText:Record<string,string>={external_load:'משקל חיצוני',per_hand:'בכל יד',per_side:'לכל צד',machine_stack:'מחסנית',barbell_plates_per_side:'פלטות לכל צד',bodyweight:'משקל גוף',unknown:'בסיס לא ידוע',unknown_cable_basis:'בסיס כבל לא ידוע'};
+function segmentSummary(segment:CanonicalSegment){
+ const partial=segment.partialRepsCount?` + ${segment.partialRepsCount} חלקיות${segment.partialRepFraction?` × ${segment.partialRepFraction}`:''}`:'';
+ const detail=[basisText[segment.loadBasis]??segment.loadBasis,segment.loadUnit,segment.repStatus==='exact'?'חזרות מדויקות':segment.repStatus==='approximate'?'חזרות משוערות':'חזרות לא ידועות'];
+ if(segment.rir!==null)detail.push(`RIR ${segment.rir}`);
+ if(segment.failure)detail.push('כשל');
+ return `${fmt(segment.loadValue,1)} ${segment.loadUnit} × ${segment.fullReps??'?'}${partial} · ${detail.join(' · ')}`;
+}
+function setSummary(set:CanonicalSet){return set.segments.map(segmentSummary).join(' → ')+(set.groupRir!==null?` · RIR קבוצה ${set.groupRir}`:'')+(set.groupFailure?' · כשל':'');}
+function parsedFactLines(parsed:LiveParseResult):string[]{
+ if(parsed.kind==='set')return [[`${basisText[parsed.loadBasis]??parsed.loadBasis} · ${parsed.loadUnit} · ${parsed.repStatus==='exact'?'חזרות מדויקות':parsed.repStatus==='approximate'?'חזרות משוערות':'חזרות לא ידועות'}`,parsed.partialRepsCount?`${parsed.partialRepsCount} חזרות חלקיות${parsed.partialRepFraction?` × ${parsed.partialRepFraction}`:''}`:null,parsed.rir!==null?`RIR ${parsed.rir}`:null,parsed.failure?'כשל':null,parsed.loadApproximate?'משקל משוער':null].filter((x):x is string=>Boolean(x)).join(' · ')];
+ if(parsed.kind==='drop')return parsed.segments.map((segment,index)=>`מקטע ${index+1}: ${fmt(segment.loadValue,1)} ${parsed.loadUnit} × ${segment.fullReps??'לא ידוע'} · ${basisText[parsed.loadBasis]??parsed.loadBasis}${parsed.failure?' · כשל':''}${parsed.rir!==null?` · RIR ${parsed.rir}`:''}`);
+ return [];
+}
+
 function emptyLiveState(): LiveState {
   return { format:'nivne-live-state', schemaVersion:1, activeSessionId:null, activeExerciseId:null, messages:[], pendingProposal:null, undoSnapshot:null, updatedAt:nowIso() };
 }
@@ -86,8 +108,8 @@ export function LiveScreen(){
  const previousComparable=useMemo(()=>{
   if(!activeExercise||!session)return null;
   return (state.data?.allSessions??[])
-   .filter(row=>row.id!==session.id)
-   .flatMap(row=>row.exercises.filter(exercise=>exercise.displayNameHe===activeExercise.displayNameHe&&exercise.equipment===activeExercise.equipment).map(exercise=>({date:row.localDate,exercise})))
+   .filter(row=>row.id!==session.id&&row.status==='completed')
+   .flatMap(row=>row.exercises.filter(exercise=>canonicalComparableExercise(activeExercise,exercise)).map(exercise=>({date:row.localDate,exercise})))
    .sort((a,b)=>b.date.localeCompare(a.date))[0]??null;
  },[activeExercise,session,state.data?.allSessions]);
  useEffect(()=>{const node=chatRef.current;if(node)node.scrollTop=node.scrollHeight;},[live.messages.length,live.pendingProposal?.proposalId]);
@@ -100,7 +122,7 @@ export function LiveScreen(){
    const created=await repo.createCanonicalWorkout({legacySourceId:null,localDate:currentDate,timezone,title:'אימון פעיל',phase:'unknown',status:'active',startedAt:nowIso(),completedAt:null,exercises:[],notes:'',provenance:prov});
    await persistLive(pushMessages({...live,activeSessionId:created.id,activeExerciseId:null,pendingProposal:null,undoSnapshot:null},message('assistant','אימון חדש נפתח. בחרו תרגיל או כתבו דיווח סט — שום דבר לא נשמר בלי אישור.')));
    setAnnounce('אימון פעיל נפתח');
-  }catch(e){setError(e instanceof Error?e.message:'פתיחת אימון נכשלה');}finally{setBusy(false);}
+  }catch(e){setError(recoveryError(e,'פתיחת אימון נכשלה. נסו שוב.'));}finally{setBusy(false);}
  }
  async function addExercise(){
   if(!session||!exerciseName.trim()||busy)return;setBusy(true);setError('');
@@ -111,7 +133,7 @@ export function LiveScreen(){
    const nextLive=pushMessages({...live,activeExerciseId:exercise.id,pendingProposal:null},message('assistant',`נבחר תרגיל: ${exercise.displayNameHe}${equipment?` · ${equipment}`:''}. אפשר לדווח משקל וחזרות.`));
    await repo.saveCanonicalWorkoutAndLiveState(current,session.revision,nextLive);
    setExerciseName('');setEquipment('');refresh();
-  }catch(e){setError(e instanceof Error?e.message:'הוספת תרגיל נכשלה');}finally{setBusy(false);}
+  }catch(e){setError(recoveryError(e,'הוספת תרגיל נכשלה. בדקו את הפרטים ונסו שוב.'));}finally{setBusy(false);}
  }
  async function send(){
   const text=input.trim();if(!text||busy||!session)return;
@@ -161,7 +183,7 @@ export function LiveScreen(){
    next={...next,pendingProposal:proposal};
    next=pushMessages(next,message('assistant',`הצעה לאישור: ${proposal.summaryHe}`,proposal.proposalId));
    await persistLive(next);setInput('');
-  }catch(e){setError(e instanceof Error?e.message:'עיבוד הדיווח נכשל');}finally{setBusy(false);}
+  }catch(e){setError(recoveryError(e,'לא הצלחתי לעבד את הדיווח. נסחו מחדש או השתמשו בפעולה הידנית.'));}finally{setBusy(false);}
  }
  async function editPendingProposal(mutate:(proposal:LiveProposal)=>void){
   const current=live.pendingProposal;if(!current||busy)return;
@@ -242,7 +264,7 @@ export function LiveScreen(){
    nextLive=pushMessages(nextLive,message('assistant',receipt,proposal.proposalId,receipt));
    await repo.saveCanonicalWorkoutAndLiveState(changed,proposal.expectedRevision,nextLive);
    setAnnounce(receipt);refresh();
-  }catch(e){setError(e instanceof Error?e.message:'שמירת ההצעה נכשלה');refresh();}finally{setBusy(false);}
+  }catch(e){setError(recoveryError(e,'שמירת ההצעה נכשלה. אפשר לבטל בבטחה או לנסות שוב.'));refresh();}finally{setBusy(false);}
  }
 
  function parseVisionCandidate(value:{exerciseCandidates?:unknown}|undefined):{name:string;equipment:string}|null{
@@ -268,7 +290,7 @@ export function LiveScreen(){
    setVisionCandidate(candidate?{name:candidate.name,equipment:candidate.equipment}:null);
    const next=pushMessages(live,message('user',`צורפה תמונה לאימות ידני: ${file.name}`),message('assistant',candidate?`זיהוי ספק לא מאומת: ${candidate.name}${candidate.equipment?` · ${candidate.equipment}`:''}. נדרש אישור ידני לפני בחירת התרגיל; לא זוהו חזרות או משקל.`:'הספק לא החזיר מועמד מובנה שניתן לאמת. לא נשמר דבר.'));
    await persistLive(next);
-  }catch(e){setError(e instanceof Error?e.message:'ניתוח תמונה נכשל');}finally{setBusy(false);}
+  }catch(e){setError(recoveryError(e,'ניתוח התמונה לא זמין כעת. אפשר לבחור תרגיל ידנית.'));}finally{setBusy(false);}
  }
  if(state.loading)return <main className="boot"><p>טוען NIVNE Live…</p></main>;
  return <div className="stack-lg live-page"><PageHeader kicker="02 / NIVNE LIVE" title="לייב אימון" subtitle="רישום שיחתי מקומי: הצעה, אישור, קבלת שמירה. אין AI מוסמך ואין כתיבה אוטומטית."/>
@@ -277,12 +299,12 @@ export function LiveScreen(){
  {!session?<Card className="training-hero"><p className="route-kicker">LOCAL-FIRST / OFFLINE</p><h2>אין אימון פעיל</h2><p>התחילו אימון מקומי. תמונות ונתונים לא יישלחו לספק; ניתוח תמונה מוצג ככבוי עד לאישור ואימות ספק.</p><button className="primary-button" type="button" disabled={busy} onClick={()=>void startWorkout()}>התחל אימון</button></Card>:<>
  <Card className="live-context"><div className="live-session-top"><div><p className="route-kicker">ACTIVE SESSION</p><h2>{session.title}</h2><p className="card-muted">{session.localDate} · {completedSetCount} סטים נרשמו</p></div><div className="live-metrics"><strong><bdi>{fmt(metrics?.countedVolumeKg,1)}</bdi></strong><small>ק״ג×חזרות{metrics?.complete?'':' · חלקי'}</small></div></div>
  <div className="live-status-grid"><div><span>זמן אימון</span><strong className="num">{clockText(elapsedSeconds)}</strong></div><div><span>מנוחה</span><strong className="num">{restSeconds===null?'—':clockText(restSeconds)}</strong></div><div><span>תרגילים</span><strong className="num">{session.exercises.length}</strong></div></div>
- {activeExercise?<div className="active-exercise-panel"><div className="split"><strong>{activeExercise.displayNameHe}</strong><small>{activeExercise.equipment||'ציוד לא צוין'}</small></div>{activeExercise.sets.length?<div className="set-strip">{activeExercise.sets.slice(-6).map(set=><span key={set.id} className={set.kind==='drop'?'drop':''}>סט {set.ordinal} · {set.segments.map(segment=>`${fmt(segment.loadValue,1)}×${segment.fullReps??'?'}`).join(' → ')}</span>)}</div>:<small className="card-muted">עדיין אין סטים בתרגיל זה.</small>}{previousComparable?<details className="previous-sets"><summary>השוואה לאימון קודם · {previousComparable.date}</summary>{previousComparable.exercise.sets.slice(-4).map(set=><span key={set.id}>סט {set.ordinal}: {set.segments.map(segment=>`${fmt(segment.loadValue,1)}×${segment.fullReps??'?'}`).join(' → ')}</span>)}</details>:null}</div>:<p className="notice warn">בחרו תרגיל כדי להתחיל — בלי ניחוש ציוד או בסיס משקל.</p>}
+ {activeExercise?<div className="active-exercise-panel"><div className="split"><strong>{activeExercise.displayNameHe}</strong><small>{activeExercise.equipment||'ציוד לא צוין'}</small></div>{activeExercise.sets.length?<div className="set-strip">{activeExercise.sets.slice(-6).map(set=><span key={set.id} className={set.kind==='drop'?'drop':''}>סט {set.ordinal} · {setSummary(set)}</span>)}</div>:<small className="card-muted">עדיין אין סטים בתרגיל זה.</small>}{previousComparable?<details className="previous-sets"><summary>השוואה לאימון קודם · {previousComparable.date}</summary>{previousComparable.exercise.sets.slice(-4).map(set=><span key={set.id}>סט {set.ordinal}: {setSummary(set)}</span>)}</details>:<small className="card-muted">אין ביצוע קודם בר-השוואה מאומת לפי זהות, תצורה, ציוד, בסיס משקל ויחידות.</small>}</div>:<p className="notice warn">בחרו תרגיל כדי להתחיל — בלי ניחוש ציוד או בסיס משקל.</p>}
  <div className="button-row live-context-actions">{live.undoSnapshot?<button className="secondary-button" type="button" disabled={busy||live.pendingProposal!==null} onClick={()=>void requestUndo()}>בטל פעולה אחרונה</button>:null}</div></Card>
  <Card className="live-chat"><h2>שיחה</h2><div className="chat-log" aria-live="polite" ref={chatRef}>{live.messages.length?live.messages.map(m=><div className={`chat-row ${m.role}`} key={m.id}><div className="chat-bubble"><small>{m.role==='user'?'אתם':m.role==='assistant'?'NIVNE':'מערכת'}{m.receipt?' · קבלת שמירה':''}</small><p>{m.text}</p></div></div>):<p className="card-muted">אין הודעות עדיין.</p>}</div>
   {visionCandidate?<Card><h2>מועמד מתמונה — דורש אימות</h2><p>{visionCandidate.name}{visionCandidate.equipment?` · ${visionCandidate.equipment}`:''}</p><p className="notice warn">זהו זיהוי ספק בלבד. הוא אינו מוכיח ציוד, משקל, ביצוע או חזרות.</p><div className="button-row"><button className="primary-button" type="button" disabled={busy} onClick={()=>{setExerciseName(visionCandidate.name);setEquipment(visionCandidate.equipment);setVisionCandidate(null);}}>אמת ובחר כמועמד</button><button className="secondary-button" type="button" onClick={()=>setVisionCandidate(null)}>דחה</button></div></Card>:null}
   <details className="exercise-drawer"><summary><span>בחירת תרגיל</span><small>שם, ציוד ותצורה לפני סט ראשון</small></summary><div className="form-grid compact-form"><label className="field"><span>שם תרגיל</span><input className="input" value={exerciseName} onChange={e=>setExerciseName(e.target.value)} placeholder="למשל פולי עליון"/></label><label className="field"><span>ציוד/תצורה</span><input className="input" value={equipment} onChange={e=>setEquipment(e.target.value)} placeholder="מכונה / דאמבלים / כבל"/></label><button className="secondary-button" type="button" disabled={busy||!exerciseName.trim()} onClick={()=>void addExercise()}>בחר תרגיל</button></div></details>
- {live.pendingProposal?<div className="proposal-card"><small>בדיקה לפני שמירה · אפשר לערוך או לבטל</small><h3>{live.pendingProposal.summaryHe}</h3>{live.pendingProposal.intent==='log_set'?<div className="inline-fields"><label className="field"><span>משקל</span><input className="input" type="number" step="any" value={live.pendingProposal.payload.parsed.loadValue??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_set')p.payload.parsed.loadValue=numberOrNull(e.target.value);});}}/></label><label className="field"><span>חזרות</span><input className="input" type="number" min="0" step="1" value={live.pendingProposal.payload.parsed.fullReps??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_set'){p.payload.parsed.fullReps=numberOrNull(e.target.value);p.payload.parsed.repStatus=p.payload.parsed.fullReps===null?'unknown':'exact';}});}}/></label></div>:null}{live.pendingProposal.intent==='log_drop_group'?<div className="stack">{live.pendingProposal.payload.parsed.segments.map((segment,index)=><div className="inline-fields" key={index}><label className="field"><span>מקטע {index+1} משקל</span><input className="input" type="number" step="any" value={segment.loadValue??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_drop_group'){const target=p.payload.parsed.segments[index];if(target)target.loadValue=numberOrNull(e.target.value);}});}}/></label><label className="field"><span>חזרות</span><input className="input" type="number" min="0" step="1" value={segment.fullReps??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_drop_group'){const target=p.payload.parsed.segments[index];if(target){target.fullReps=numberOrNull(e.target.value);target.repStatus=target.fullReps===null?'unknown':'exact';}}});}}/></label></div>)}</div>:null}<div className="button-row"><button className="primary-button" type="button" disabled={busy} onClick={()=>void confirmProposal()}>אשר ושמור</button><button className="secondary-button" type="button" disabled={busy} onClick={()=>void cancelProposal()}>ביטול</button></div></div>:null}
+ {live.pendingProposal?<div className="proposal-card"><small>בדיקה לפני שמירה · אפשר לערוך או לבטל</small><h3>{live.pendingProposal.summaryHe}</h3><div className="proposal-facts">{'parsed' in live.pendingProposal.payload?parsedFactLines(live.pendingProposal.payload.parsed as LiveParseResult).map(line=><span key={line}>{line}</span>):null}</div>{live.pendingProposal.intent==='log_set'?<div className="inline-fields"><label className="field"><span>משקל</span><input className="input" type="number" step="any" value={live.pendingProposal.payload.parsed.loadValue??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_set')p.payload.parsed.loadValue=numberOrNull(e.target.value);});}}/></label><label className="field"><span>חזרות</span><input className="input" type="number" min="0" step="1" value={live.pendingProposal.payload.parsed.fullReps??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_set'){p.payload.parsed.fullReps=numberOrNull(e.target.value);p.payload.parsed.repStatus=p.payload.parsed.fullReps===null?'unknown':'exact';}});}}/></label></div>:null}{live.pendingProposal.intent==='log_drop_group'?<div className="stack">{live.pendingProposal.payload.parsed.segments.map((segment,index)=><div className="inline-fields" key={index}><label className="field"><span>מקטע {index+1} משקל</span><input className="input" type="number" step="any" value={segment.loadValue??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_drop_group'){const target=p.payload.parsed.segments[index];if(target)target.loadValue=numberOrNull(e.target.value);}});}}/></label><label className="field"><span>חזרות</span><input className="input" type="number" min="0" step="1" value={segment.fullReps??''} onChange={e=>{void editPendingProposal(p=>{if(p.intent==='log_drop_group'){const target=p.payload.parsed.segments[index];if(target){target.fullReps=numberOrNull(e.target.value);target.repStatus=target.fullReps===null?'unknown':'exact';}}});}}/></label></div>)}</div>:null}<div className="button-row"><button className="primary-button" type="button" disabled={busy} onClick={()=>void confirmProposal()}>אשר ושמור</button><button className="secondary-button" type="button" disabled={busy} onClick={()=>void cancelProposal()}>ביטול</button></div></div>:null}
  <form className="live-composer" onSubmit={e=>{e.preventDefault();void send();}}><label className="sr-only" htmlFor="live-input">דיווח אימון</label><input id="live-input" className="input" value={input} disabled={busy} onChange={e=>setInput(e.target.value)} placeholder="20 קילו בכל יד 8 חזרות / עוד 7 / סיימתי"/><label className="icon-button" aria-label="צירוף תמונה מקומית"><input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" disabled={!visionEnabled} title={visionEnabled?undefined:'זיהוי תמונה מושבת מדיניות השרת'} onChange={e=>{void attachImage(e.target.files?.[0]);e.target.value='';}}/><span aria-hidden="true">▣</span></label><button className="primary-button" type="submit" disabled={busy||!input.trim()||live.pendingProposal!==null}>שלח</button></form>
  <p className="card-muted">ניתוח תמונה וספק AI: נשלח רק אחרי הסכמה מפורשת בכל פעם. הפרסר המקומי עובד ללא אינטרנט; דיווחים מלווים בסיס משקל ומקור, ונשמרים רק אחרי אישור.</p></Card>
  </>}

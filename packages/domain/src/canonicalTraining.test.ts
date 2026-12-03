@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalFromLegacyWorkout, canonicalWorkoutMetrics, parseLiveInput, quantifySegment, canonicalRecordedPRs, stableUuid } from './canonicalTraining';
+import { canonicalFromLegacyWorkout, canonicalWorkoutMetrics, parseLiveInput, quantifySegment, canonicalRecordedPRs, canonicalComparableExercise, stableUuid } from './canonicalTraining';
 import type { CanonicalSegment, CanonicalWorkoutSession, WorkoutSession } from '@form/contracts';
 import type { LiveParseResult } from './canonicalTraining';
 
@@ -174,4 +174,20 @@ it('A06 correction keeps explicit target and invalid contradictions are rejected
  expect(parseLiveInput('20 קילו 8 חזרות RIR 99').kind).toBe('unsupported');
  expect(parseLiveInput('20 קילו 8 חזרות RIR 2 עד כשל').kind).toBe('unsupported');
  expect(parseLiveInput('40kg x 8',{loadValue:20,loadUnit:'lb',loadBasis:'per_hand'})).toMatchObject({kind:'set',loadUnit:'kg',loadValue:40,fullReps:8});
+});
+
+
+describe('canonical comparable exercise identity',()=>{
+ const base={displayNameHe:'פולי עליון',displayNameEn:null,variant:'אחיזה צרה',equipment:'מכונה',equipmentConfirmed:true,loadBasis:'machine_stack' as const,loadUnit:'kg' as const};
+ it('requires confirmed equipment, configuration identity, load basis and units',()=>{
+  expect(canonicalComparableExercise(base,{...base})).toBe(true);
+  expect(canonicalComparableExercise(base,{...base,equipment:'מכונה אחרת'})).toBe(false);
+  expect(canonicalComparableExercise(base,{...base,variant:null})).toBe(false);
+  expect(canonicalComparableExercise(base,{...base,loadBasis:'external_load' as const})).toBe(false);
+  expect(canonicalComparableExercise(base,{...base,loadUnit:'lb' as const})).toBe(false);
+ });
+ it('treats unresolved equipment or load basis as not comparable rather than matching by name',()=>{
+  expect(canonicalComparableExercise(base,{...base,equipmentConfirmed:false})).toBe(false);
+  expect(canonicalComparableExercise({...base,loadBasis:'unknown' as const},{...base,loadBasis:'unknown' as const})).toBe(false);
+ });
 });
