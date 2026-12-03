@@ -60,5 +60,12 @@ describe('FoodSearchIndex production relevance behavior',()=>{
   expect(service.barcodeCollisionCount()).toBe(1);
   expect(service.discover('00123456789012')).toMatchObject({status:'no-match',matches:[]});
   expect(service.discover('00123456789011')).toMatchObject({status:'no-match',matches:[]});
+ }); it('penalizes nutritionally incomplete rows without treating unknown values as zero',()=>{
+  const complete=food('complete','Oats, raw',['שיבולת שועל','oats']);
+  const incomplete={...food('incomplete','Oats, raw',['שיבולת שועל','oats']),nutrients:{kcal:100,proteinG:null,carbG:null,fatG:null,fiberG:null}};
+  const service=new FoodDiscoveryService([incomplete,complete]);
+  expect(service.discover('oats').matches[0]?.food.id).toBe('complete');
+  expect(incomplete.nutrients.proteinG).toBeNull();
  });
+
 });

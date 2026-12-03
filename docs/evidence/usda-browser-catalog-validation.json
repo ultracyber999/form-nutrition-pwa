@@ -8,7 +8,7 @@
         "quarantined": 0,
         "rollbackKey": "catalog-rollback-usda-fdc-v1"
       },
-      "activationMs": 1508.6000000238419,
+      "activationMs": 2294,
       "rowCount": 13649,
       "manifestRows": 13649,
       "hummus": {
@@ -21,37 +21,37 @@
           "fiberG": 5.4
         }
       },
-      "entryId": "e2ad4fe2-b7d2-43d6-89bf-9f932f26378f"
+      "entryId": "bcb053dc-bc7d-4814-8d3f-0e7229791ac6"
     },
     "hebrewAndEnglishSearchOperationalInBrowser": {
       "0": {
         "query": "חומוס",
-        "ms": 167.20000004768372,
-        "count": 18,
+        "ms": 123,
+        "count": 4,
         "first": "Hummus, commercial"
       },
       "1": {
         "query": "chicken breast",
-        "ms": 4.099999904632568,
-        "count": 30,
-        "first": "Chicken breast tenders, breaded, cooked, microwaved"
+        "ms": 0.2999999523162842,
+        "count": 26,
+        "first": "Chicken breast, rotisserie, skin not eaten"
       },
       "2": {
         "query": "rice",
-        "ms": 2.700000047683716,
+        "ms": 0.10000002384185791,
         "count": 30,
-        "first": "Rice and vermicelli mix, beef flavor, prepared with 80% margarine"
+        "first": "Rice, black, unenriched, raw"
       },
       "3": {
         "query": "שמן זית",
-        "ms": 4.100000023841858,
+        "ms": 0,
         "count": 4,
-        "first": "Oil, olive, extra virgin"
+        "first": "Olive oil"
       },
       "4": {
         "query": "hummus",
-        "ms": 1.7999999523162842,
-        "count": 5,
+        "ms": 0.10000002384185791,
+        "count": 4,
         "first": "Hummus, commercial"
       },
       "status": "PASS"
@@ -67,7 +67,8 @@
         "restored": 0
       },
       "entries": 1,
-      "foods": 1
+      "stored": 1,
+      "foods": 0
     }
   },
   "summary": {

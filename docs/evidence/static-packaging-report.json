@@ -1,13 +1,23 @@
 {
   "clean": true,
   "forbidden": [],
-  "totalBytes": 899261,
-  "totalGzipBytes": 268942,
+  "totalBytes": 4548142,
+  "totalGzipBytes": 3661374,
   "largestAssets": [
     {
-      "file": "assets/index-CMMp-iFk.js",
-      "bytes": 578569,
-      "gzipBytes": 177786
+      "file": "catalog/usda-fdc-core-2026-01.jsonl.gz",
+      "bytes": 3282666,
+      "gzipBytes": 3281012
+    },
+    {
+      "file": "assets/index-DxfUvxJn.js",
+      "bytes": 612605,
+      "gzipBytes": 189455
+    },
+    {
+      "file": "assets/bundled-catalog.worker-gerwY-Mn.js",
+      "bytes": 310403,
+      "gzipBytes": 92960
     },
     {
       "file": "assets/index-DkqPCF6W.css",
@@ -15,9 +25,9 @@
       "gzipBytes": 11533
     },
     {
-      "file": "assets/Nutrition-Bu7H2p3v.js",
-      "bytes": 38219,
-      "gzipBytes": 11582
+      "file": "assets/Nutrition-CGVHF5K-.js",
+      "bytes": 47593,
+      "gzipBytes": 14142
     },
     {
       "file": "icons/icon-512.png",
@@ -25,44 +35,34 @@
       "gzipBytes": 1030
     },
     {
-      "file": "assets/Live-DbIk07oc.js",
-      "bytes": 27959,
-      "gzipBytes": 8982
+      "file": "assets/Live-C-JJ2maF.js",
+      "bytes": 31696,
+      "gzipBytes": 10204
     },
     {
-      "file": "assets/Training-D1N4GBoR.js",
-      "bytes": 25218,
-      "gzipBytes": 7224
+      "file": "assets/Training-B4l3l2wn.js",
+      "bytes": 25214,
+      "gzipBytes": 7221
     },
     {
-      "file": "assets/Settings-_2F6ODsP.js",
-      "bytes": 22006,
-      "gzipBytes": 6776
+      "file": "assets/Settings--ghRqupX.js",
+      "bytes": 23334,
+      "gzipBytes": 7200
     },
     {
-      "file": "assets/Today-B442UEDF.js",
-      "bytes": 14229,
-      "gzipBytes": 4647
+      "file": "assets/Progress-BfDHCpZq.js",
+      "bytes": 18924,
+      "gzipBytes": 6258
     },
     {
-      "file": "assets/History-C4Ol_mim.js",
-      "bytes": 12564,
-      "gzipBytes": 4145
+      "file": "assets/Coach-skNk0hGC.js",
+      "bytes": 15163,
+      "gzipBytes": 5617
     },
     {
-      "file": "assets/Progress-0VsQCXNx.js",
-      "bytes": 12333,
-      "gzipBytes": 3856
-    },
-    {
-      "file": "assets/Coach-CUBDpPF5.js",
-      "bytes": 9878,
-      "gzipBytes": 3794
-    },
-    {
-      "file": "assets/performance-DUGtkP2j.js",
-      "bytes": 8104,
-      "gzipBytes": 2827
+      "file": "assets/Today-wJSYLoSs.js",
+      "bytes": 14227,
+      "gzipBytes": 4639
     }
   ],
   "privateSourceMapCount": 24

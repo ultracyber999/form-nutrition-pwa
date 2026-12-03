@@ -12,11 +12,11 @@ const expectedDays = 1095;
 const expectedMeals = 7;
 const products = [
   ['Chicken breast roasted', 'חזה עוף צלוי'],
-  ['White rice cooked', 'אורז לבן מבושל'],
-  ['Commercial hummus', 'חומוס'],
+  ['Rice white cooked', 'אורז לבן מבושל'],
+  ['Hummus commercial', 'חומוס'],
   ['Olive oil', 'שמן זית'],
-  ['Salmon raw', 'סלמון נא'],
-  ['Plain yogurt', 'יוגורט']
+  ['Fish salmon raw', 'סלמון נא'],
+  ['Yogurt plain', 'יוגורט']
 ];
 const exerciseNames = ['Bench press', 'Squat', 'Cable row', 'Deadlift', 'Overhead press'];
 const capabilities = {
@@ -74,7 +74,7 @@ function generatedJsonl(size) {
       id: id(i), foodId: id(i + size),
       source: { id: id(i + size * 2), provider: 'synthetic', license: 'synthetic-fixture', attribution: null, externalId: String(i) },
       name: `${name} ${i}`, brand: i % 2 ? `Synthetic brand ${i % 23}` : null,
-      aliases: [`${he} ${i}`, `scalefixture${i}`],
+      aliases: [`${he} ${i}`, he, `scalefixture${i}`],
       preparationState: 'unknown', basis: 'per-100g',
       nutrients: { kcal: 110 + i % 150, proteinG: 6 + i % 19, carbG: 12, fatG: 9, fiberG: 3 },
       servingGrams: 100, createdAt: stamp, updatedAt: stamp, version: 1, sourceVersion: 'synthetic-v1'

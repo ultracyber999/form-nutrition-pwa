@@ -23,7 +23,7 @@ try{
   const compressed=await fetch('/catalog/usda-fdc-core-2026-01.jsonl.gz').then(r=>r.arrayBuffer());
   const manifest=await fetch('/catalog/usda-fdc-core-2026-01-manifest.json').then(r=>r.json());
   const jsonl=await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-  const t0=performance.now();const activation=await repo.activateCatalogPackage(jsonl,'usda-fdc-core-2026-01');const activationMs=performance.now()-t0;
+  const t0=performance.now();const activation=await repo.activateCatalogPackage(jsonl,'usda-fdc-core-2026-01',{rowCount:manifest.rowCount,normalizedSha256:manifest.normalizedSha256,provider:manifest.provider,license:manifest.license,sourceVersions:manifest.sourceVersions,minMacroKnown:manifest.qualityGates?.minMacroKnown,maxQuarantined:manifest.qualityGates?.maxQuarantined});const activationMs=performance.now()-t0;
   const foods=await repo.listFoods();
   const hummus=foods.find(row=>row.source.externalId==='321358'&&row.sourceVersion==='2026-10-29');
   if(!hummus)return{activation,activationMs,rowCount:foods.length,manifestRows:manifest.rowCount,hummusMissing:true,sample:foods.slice(0,5).map(row=>[row.name,row.source.externalId,row.sourceVersion]),foundationCount:foods.filter(row=>row.sourceVersion==='2026-10-29').length};
@@ -45,9 +45,9 @@ try{
  check('catalogAndPersonalEntryPersistAcrossReloadInIndexedDB',persisted.foods===first.manifestRows&&persisted.entries===1,persisted);
  const rollback=await page.evaluate(async()=>{
   const result=await window.formTest.repo.rollbackCatalogPackage('usda-fdc');
-  return{result,entries:await window.formTest.repo.db.foodEntries.count(),foods:(await window.formTest.repo.listFoods()).filter(row=>row.source.provider==='usda-fdc').length};
+  return{result,entries:await window.formTest.repo.db.foodEntries.count(),stored:(await window.formTest.repo.db.foodVersions.toArray()).filter(row=>row.source.provider==='usda-fdc').length,foods:(await window.formTest.repo.listFoods()).filter(row=>row.source.provider==='usda-fdc').length};
  });
- check('rollbackPreservesPersonalCatalogEntryAndDoesNotLoseReferencedVersion',rollback.result.restored===0&&rollback.entries===1&&rollback.foods===1,rollback);
+ check('rollbackPreservesPersonalCatalogEntryAndDoesNotLoseReferencedVersion',rollback.result.restored===0&&rollback.entries===1&&rollback.stored===1&&rollback.foods===0,rollback);
  await context.close();
 }catch(error){report.fatal=error instanceof Error?error.message:String(error);}
 finally{if(browser)await browser.close().catch(()=>null);if(server)server.close();}

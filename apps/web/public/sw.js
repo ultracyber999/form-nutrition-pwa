@@ -4,11 +4,10 @@ const CATALOG_CACHE = 'form-catalog-v1';
 const CATALOG_ASSETS = new Set(__FORM_CATALOG_PRECACHE__);
 
 async function precacheCatalog() {
+  const cacheExists = await caches.has(CATALOG_CACHE);
+  if (cacheExists) return;
   const cache = await caches.open(CATALOG_CACHE);
-  const assets = [...CATALOG_ASSETS];
-  const present = await Promise.all(assets.map((asset) => cache.match(asset)));
-  const missing = assets.filter((_, index) => !present[index]);
-  if (missing.length) await cache.addAll(missing);
+  await cache.addAll([...CATALOG_ASSETS]);
 }
 
 self.addEventListener('install', (event) => {
@@ -20,7 +19,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(caches.keys().then((keys) => Promise.all(keys
-    .filter((key) => key.startsWith('form-shell-') ? key !== CACHE : key.startsWith('form-catalog-') && key !== CATALOG_CACHE)
+    .filter((key) => (key.startsWith('form-shell-') && key !== CACHE) || (key.startsWith('form-catalog-') && key !== CATALOG_CACHE))
     .map((key) => caches.delete(key)))).then(() => self.clients.claim()));
 });
 
