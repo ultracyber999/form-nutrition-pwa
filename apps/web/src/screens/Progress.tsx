@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { assessAdaptivePerformance, canonicalPerformanceIntelligence, compareWeeks, completeDayIntakes, filterRange, goalProgress, preferredDailyMeasurements, sleepPerformanceCorrelation, todayInTimeZone, trailingAverage, unifiedAdaptiveDecision, type RangeKey } from '@form/domain';
+import { assessAdaptivePerformance, canonicalPerformanceIntelligence, generateDeloadProposal, transitionDeload, compareWeeks, completeDayIntakes, filterRange, goalProgress, preferredDailyMeasurements, sleepPerformanceCorrelation, todayInTimeZone, trailingAverage, unifiedAdaptiveDecision, type RangeKey } from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, MetricTile, PageHeader } from '../components/common';
@@ -22,11 +22,12 @@ function MiniPerformanceTrend({ points }: { points: Array<{ loadKg: number; reps
 export function ProgressScreen() {
   const { repo, timezone } = useForm();
   const [range, setRange] = useState<RangeKey>('30d');
+  const [refreshKey, forceRefresh] = useState(0);
   const today = todayInTimeZone(timezone);
   const state = useAsync(async () => {
-    const [measurements, entries, diaryDays, goal, canonicalWorkouts, checkins] = await Promise.all([repo.listMeasurements(), repo.listFoodEntries(), repo.listDiaryDays(), repo.getActiveGoal(), repo.listCanonicalWorkouts(), repo.listCheckins()]);
-    return { measurements, entries, diaryDays, goal, canonicalWorkouts, checkins };
-  }, []);
+    const [measurements, entries, diaryDays, goal, canonicalWorkouts, checkins, adaptiveStore] = await Promise.all([repo.listMeasurements(), repo.listFoodEntries(), repo.listDiaryDays(), repo.getActiveGoal(), repo.listCanonicalWorkouts(), repo.listCheckins(), repo.getAdaptiveStore()]);
+    return { measurements, entries, diaryDays, goal, canonicalWorkouts, checkins, adaptiveStore };
+  }, [refreshKey]);
   if (state.loading) return <PageHeader kicker="04 / EVOLVE" title="התקדמות לאורך זמן" subtitle="טוען נתונים…" />;
   if (state.error || !state.data) return <div className="notice danger" role="alert">{state.error ?? 'שגיאת טעינה'}</div>;
   const weightsAll = preferredDailyMeasurements(state.data.measurements, 'weight');
@@ -44,6 +45,8 @@ export function ProgressScreen() {
   const weeklyComparison = compareWeeks(state.data.canonicalWorkouts, today);
   const adaptiveAssessment = assessAdaptivePerformance(state.data.canonicalWorkouts, { referenceDate: today });
   const adaptiveDecision = unifiedAdaptiveDecision({ referenceDate: today, assessment: adaptiveAssessment });
+  const deloadDraft = adaptiveDecision.deloadProposal.proposed ? generateDeloadProposal(state.data.canonicalWorkouts, { referenceDate: today }) : null;
+  const activeDeload = state.data.adaptiveStore.deloadPlans.find((plan) => plan.state === 'confirmed' || plan.state === 'active') ?? null;
   const measurementCoverage = coverageDays === null ? null : { measured: weights.length, days: coverageDays, percent: Math.round((weights.length / coverageDays) * 100) };
 
   return (
@@ -93,7 +96,38 @@ export function ProgressScreen() {
           const dec = decision?.decision === 'overload' ? 'העלאת עומס' : decision?.decision === 'monitor' ? 'מעקב' : decision?.decision === 'hold' ? 'ללא שינוי' : 'אין מספיק ראיות';
           return <tr key={row.groupKey}><td><small className="card-muted">{row.groupKey.split('|')[0]}</small></td><td>{cls}</td><td><bdi className="num">{row.pctChange === null ? '—' : fmtSigned(row.pctChange, 1) + '%'}</bdi></td><td>{dec}</td><td><details><summary>{row.evidenceDates.recent.length + row.evidenceDates.baseline.length} תאריכים</summary><small className="card-muted">baseline: {row.evidenceDates.baseline.join(', ') || 'אין'} · אחרון: {row.evidenceDates.recent.join(', ') || 'אין'}</small></details></td></tr>;
         })}</tbody></table></div> : <div className="empty-state">אין עדיין תצפיות כשירות לניתוח אדפטיבי. אימונים חלקיים, משקלים משוערים וחזרות לא מדויקות מוחרגים ומוצגים להלן.</div>}
-        {adaptiveDecision.deloadProposal.proposed ? <div className="notice" role="status">זוהתה ירידה מתמשכת רחבה עם ראיות התאוששות — שקול דילואד. פרטים בכלי המאמן. {adaptiveDecision.deloadProposal.reasons.join(' ')}</div> : null}
+        {activeDeload ? <div className="notice" role="status">דילואד {activeDeload.state === 'active' ? 'פעיל' : 'מאושר'} ({activeDeload.policyVersion}): {activeDeload.exercises.length} תרגילים, {activeDeload.durationDays} ימים. ההצעה ייעודית בלבד — לא בוצע שינוי אוטומטי בתוכנית.</div> : null}
+        {!activeDeload && adaptiveDecision.deloadProposal.proposed && deloadDraft ? (
+          <div className="notice" role="status">
+            <p>זוהתה ירידה מתמשכת רחבה עם ראיות התאוששות. הצעת דילואד (טיוטה): {deloadDraft.exercises.length} תרגילים, הפחתת נפח ~40% עם שמירת עצימות למשך {deloadDraft.durationDays} ימים.</p>
+            {deloadDraft.exercises.length > 0 ? <ul className="compact-list">{deloadDraft.exercises.slice(0, 4).map((row) => <li key={row.groupKey}>{row.groupKey.split('|')[0]}: <bdi>{row.referenceLoadKg}→{row.proposedLoadKg} ק״ג</bdi> × {row.proposedSetsPerSession} סטים</li>)}</ul> : null}
+            <div className="row-actions">
+              <button type="button" className="primary-action" onClick={() => {
+                const now = new Date().toISOString();
+                const transition = transitionDeload('draft', 'confirm', now);
+                if ('error' in transition) return;
+                void repo.saveDeloadPlan({
+                  id: crypto.randomUUID(), policyVersion: 'deload-v1', exercises: deloadDraft.exercises,
+                  durationDays: deloadDraft.durationDays, state: 'confirmed', evidenceDates: deloadDraft.evidenceDates,
+                  scheduledStartDate: today, originalProgramSnapshot: null,
+                  lifecycleEvents: [transition.event], createdAt: now, updatedAt: now
+                }).then(() => forceRefresh((value) => value + 1));
+              }}>אשר דילואד</button>
+              <button type="button" onClick={() => {
+                const now = new Date().toISOString();
+                const transition = transitionDeload('draft', 'cancel', now);
+                if ('error' in transition) return;
+                void repo.saveDeloadPlan({
+                  id: crypto.randomUUID(), policyVersion: 'deload-v1', exercises: deloadDraft.exercises,
+                  durationDays: deloadDraft.durationDays, state: 'cancelled', evidenceDates: deloadDraft.evidenceDates,
+                  scheduledStartDate: null, originalProgramSnapshot: null,
+                  lifecycleEvents: [transition.event], createdAt: now, updatedAt: now
+                }).then(() => forceRefresh((value) => value + 1));
+              }}>דחה</button>
+            </div>
+            <small className="card-muted">אישור שומר את ההצעה בלבד — אין שינוי אוטומטי במכובד המשקלים או בתוכנית. ההחלטה הסופית שלך.</small>
+          </div>
+        ) : null}
         {Object.keys(adaptiveAssessment.exclusions).length ? <details className="evidence-disclosure"><summary>החרגות זכאות</summary><ul>{Object.entries(adaptiveAssessment.exclusions).map(([key, count]) => <li key={key}>{key}: <bdi className="num">{count}</bdi></li>)}</ul></details> : null}
       </Card>
       <Card>
