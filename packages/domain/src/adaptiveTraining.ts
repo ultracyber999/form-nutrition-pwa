@@ -48,7 +48,7 @@ function median(values: number[]): number | null {
   if (!values.length) return null;
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+  return sorted.length % 2 ? sorted[mid] ?? null : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
 }
 
 // Eligibility policy (documented): completed sessions only; working sets with status
@@ -86,7 +86,8 @@ export function eligibleExerciseObservations(
       const bySem = new Map<string, typeof candidates>();
       for (const candidate of candidates) bySem.set(candidate.semKey, [...(bySem.get(candidate.semKey) ?? []), candidate]);
       for (const [semKey, group] of bySem) {
-        const best = [...group].sort((a, b) => b.loadKg - a.loadKg || b.reps - a.reps || a.ordinal - b.ordinal)[0]!;
+        const best = [...group].sort((a, b) => b.loadKg - a.loadKg || b.reps - a.reps || a.ordinal - b.ordinal)[0];
+      if (!best) continue;
         observations.push({
           date: session.localDate,
           groupKey: `${exerciseKey}|${semKey}`,
@@ -133,7 +134,7 @@ export function assessAdaptivePerformance(
     // One value per date (median across same-day sessions) — multiple observations per date never double-count.
     const perDate = new Map<string, number[]>();
     for (const row of rows) perDate.set(row.date, [...(perDate.get(row.date) ?? []), row.estimated1RmKg]);
-    const dailyValues = [...perDate.entries()].map(([date, values]) => ({ date, value: median(values)! }));
+    const dailyValues = [...perDate.entries()].flatMap(([date, values]) => { const value = median(values); return value === null ? [] : [{ date, value }]; });
     const baselineRows = dailyValues.filter((row) => row.date >= baselineStart && row.date <= baselineEnd);
     const recentRows = dailyValues.filter((row) => row.date >= recentStart && row.date <= input.referenceDate);
     const baselineMedian = median(baselineRows.map((row) => row.value));

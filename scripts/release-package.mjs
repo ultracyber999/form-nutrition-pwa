@@ -1,3 +1,4 @@
+/* eslint-disable no-undef */
 // RC4 release packaging: reproducible artifact manifest for the static artifact,
 // private source maps and git bundle. Fail-closed: refuses to package when the
 // working tree is dirty, the build fingerprint is missing, or CI evidence is absent.

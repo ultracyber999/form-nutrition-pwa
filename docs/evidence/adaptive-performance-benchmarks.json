@@ -1,0 +1,37 @@
+{
+  "environment": "node vitest, deterministic synthetic history — engineering measurement, not device guarantee",
+  "budgets": {
+    "warmWeeklyReportP95Ms": 100,
+    "progressAnalysisP95Ms": 500,
+    "adaptiveCalculationP95Ms": 100,
+    "note": "measurement targets, not achieved guarantees"
+  },
+  "realistic500sessions10kSets": {
+    "weeklyComparison": {
+      "p50": 0.08,
+      "p95": 0.44
+    },
+    "trend12Weeks": {
+      "p50": 0.17,
+      "p95": 0.24
+    },
+    "adaptiveBaseline": {
+      "p50": 7.35,
+      "p95": 10.31
+    },
+    "deloadProposal": {
+      "p50": 9.02,
+      "p95": 9.12
+    }
+  },
+  "stress2000sessions50kSets": {
+    "weeklyComparison": {
+      "p50": 0.14,
+      "p95": 0.66
+    },
+    "adaptiveBaseline": {
+      "p50": 5.89,
+      "p95": 6.52
+    }
+  }
+}

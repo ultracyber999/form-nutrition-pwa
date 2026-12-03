@@ -124,8 +124,9 @@ export function weeklyTrendSeries(
   }
   const volumes = weeks.map((week) => week.fullRepVolumeKg).filter((value): value is number => value !== null);
   let trend: number | null = null;
-  if (volumes.length >= 2 && volumes[0]! > 0) {
-    trend = ((volumes.at(-1)! - volumes[0]!) / volumes[0]!) * 100 / (volumes.length - 1);
+  const first = volumes[0]; const last = volumes.at(-1);
+  if (volumes.length >= 2 && first !== undefined && last !== undefined && first > 0) {
+    trend = ((last - first) / first) * 100 / (volumes.length - 1);
   }
   return { weeks, lengthWeeks, volumeTrendPctPerWeek: trend };
 }

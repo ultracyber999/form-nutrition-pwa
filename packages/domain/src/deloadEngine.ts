@@ -62,7 +62,8 @@ export function generateDeloadProposal(
   for (const [groupKey, rows] of byGroup) {
     const recent = rows.filter((row) => row.date >= addDaysSimple(recentCutoff, -13));
     if (!recent.length) continue;
-    const best = [...recent].sort((a, b) => b.loadKg - a.loadKg || b.reps - a.reps)[0]!;
+    const best = [...recent].sort((a, b) => b.loadKg - a.loadKg || b.reps - a.reps)[0];
+    if (!best) continue;
     const perDate = new Map<string, number>();
     for (const row of recent) perDate.set(row.date, (perDate.get(row.date) ?? 0) + 1);
     const referenceSets = 3; // documented default; session-set counting refined with program data in later milestones
