@@ -107,6 +107,7 @@ export class FormRepository {
   private timezone = 'Asia/Jerusalem';
   private foodSearchIndex:FoodSearchIndex|null=null;
   private allFoodsCache:FoodVersion[]|null=null;
+  private catalogCacheEpoch = 0;
 
   constructor(
     readonly db: FormDatabase = new FormDatabase(),
@@ -232,10 +233,20 @@ export class FormRepository {
     return plan;
   }
 
+  invalidateCatalogCache(): void {
+    this.catalogCacheEpoch += 1;
+    this.foodSearchIndex = null;
+    this.allFoodsCache = null;
+  }
+
   async listFoods(): Promise<FoodVersion[]> {
     if(this.allFoodsCache)return this.allFoodsCache;
-    const rows=await this.db.foodVersions.orderBy('name').toArray();
-    const activeMaps=(await this.db.meta.toArray()).filter((row)=>row.key.startsWith('catalog-active-version-'));
+    const epoch = this.catalogCacheEpoch;
+    const [rows, activeMaps] = await this.db.transaction('r', [this.db.foodVersions, this.db.meta], () => Promise.all([
+      this.db.foodVersions.orderBy('name').toArray(),
+      this.db.meta.where('key').startsWith('catalog-active-version-').toArray()
+    ]));
+    if (epoch !== this.catalogCacheEpoch) return this.listFoods();
     this.allFoodsCache=rows.filter((food)=>{
       const mapping=activeMaps.find((row)=>row.key===`catalog-active-version-${food.source.provider}`)?.value as Record<string,unknown>|undefined;
       const activeId=mapping?.[food.foodId];
@@ -278,7 +289,7 @@ export class FormRepository {
     const packageHash=await sha256Text(jsonl);
     const semantic=(row:FoodVersion)=>stableStringify({name:row.name,brand:row.brand,aliases:row.aliases,preparationState:row.preparationState,basis:row.basis,nutrients:row.nutrients,servingGrams:row.servingGrams,micronutrients:row.micronutrients,gtin:row.gtin,qualityIssues:row.qualityIssues,householdServings:row.householdServings,sourcePublicationDate:row.sourcePublicationDate,sourceRelease:row.sourceRelease,category:row.category,localizedNames:row.localizedNames,energySelection:row.energySelection,source:row.source,sourceVersion:row.sourceVersion});
     await inTransaction(this.db,[this.db.foodVersions,this.db.foodEntries,this.db.meta],async()=>{
-      const existing=(await this.db.foodVersions.toArray()).filter((row)=>row.source.provider===provider);
+      const existing = await this.db.foodVersions.where('source.provider').equals(provider).toArray();
       const existingParsed=existing.map((row)=>foodVersionSchema.parse(row));
       const existingById=new Map(existingParsed.map((row)=>[row.id,row]));
       for(const row of valid){
@@ -288,9 +299,11 @@ export class FormRepository {
       const activeKey=`catalog-active-version-${provider}`;
       const previousActive=((await this.db.meta.get(activeKey))?.value??{}) as Record<string,unknown>;
       await this.db.meta.put({key:rollbackKey,value:{packageId,packageHash,createdAt:this.now(),rows:existingParsed,activeVersions:previousActive}});
-      const referenced=new Set((await this.db.foodEntries.toArray()).map((row)=>row.foodVersionId).filter((id):id is string=>typeof id==='string'));
-      for(const row of existing)if(!referenced.has(row.id))await this.db.foodVersions.delete(row.id);
-      await this.db.foodVersions.bulkPut(valid);
+      const referenced = new Set(await this.db.foodEntries.orderBy('foodVersionId').uniqueKeys());
+      const toRemove = existing.flatMap((row) => referenced.has(row.id) ? [] : [row.id]);
+      const writeBatchSize = 512;
+      for (let i = 0; i < toRemove.length; i += writeBatchSize) await this.db.foodVersions.bulkDelete(toRemove.slice(i, i + writeBatchSize));
+      for (let i = 0; i < valid.length; i += writeBatchSize) await this.db.foodVersions.bulkPut(valid.slice(i, i + writeBatchSize));
       const nextActive={...previousActive} as Record<string,string>;
       for(const row of valid)nextActive[row.foodId]=row.id;
       await this.db.meta.put({key:activeKey,value:nextActive});
