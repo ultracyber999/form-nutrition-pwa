@@ -114,13 +114,4 @@ export function getMealDraftCommitItems(draft: MealDraft): Array<{ foodVersionId
   return inputs;
 }
 
-export type FoodCorrectionIntent={kind:'latest'}|{kind:'label';label:string};
-export function parseFoodCorrectionIntent(text:string):{target:FoodCorrectionIntent;quantity:number}|null{
- const quantityPattern='(\\d+(?:\\.\\d+)?)\\s*(?:גרם|g|grams?)';
- const latest=text.match(new RegExp(`(?:תקן|תיקון|correct)(?:\\s+את)?(?:\\s+הרישום)?\\s+האחרון\\s+(?:ל|to)\\s*-?\\s*${quantityPattern}`,'i'));
- if(latest?.[1])return {target:{kind:'latest'},quantity:Number(latest[1])};
- const labelled=text.match(new RegExp(`(?:תקן|תיקון|correct)\\s+את\\s+(.+?)\\s+(?:ל|to)\\s*-?\\s*${quantityPattern}`,'i'));
- const label=labelled?.[1]?.trim();
- if(labelled?.[2]&&label)return {target:{kind:'label',label},quantity:Number(labelled[2])};
- return null;
-}
+export { parseFoodCorrectionIntent, type FoodCorrectionIntent } from '@form/domain';
