@@ -151,6 +151,43 @@ describe('real USDA Foundation catalog release gate',()=>{
   }finally{await repo.db.delete();await restore.db.delete();}
  },30000);
 
+ it('RC4-R01 replace-all restore degrades incomplete catalog metadata and reinstall recovers exact state',async()=>{
+  const repo=new FormRepository(new FormDatabase('rc4-r01-restore-consistency'),()=>new Date('2026-01-02T10:00:00Z'));
+  try{
+   const compressed=fs.readFileSync(path.resolve(__dirname,'../../../apps/web/public/catalog/usda-fdc-core-2026-01.jsonl.gz'));
+   const jsonl=gunzipSync(compressed).toString('utf8');
+   const verification={rowCount:13649,provider:'usda-fdc',license:'CC0-1.0',sourceVersions:['2026-10-29','2018-04','2024-10-31']};
+   await repo.activateCatalogPackage(jsonl,'usda-fdc-core-2026-01',verification);
+   const hummus=(await repo.searchFoods('חומוס'))[0];
+   const entry=await repo.addFoodEntry({localDate:'2026-01-02',mealType:'lunch',foodVersionId:hummus!.id,quantity:100,unit:'g'});
+   expect((await repo.db.foodVersions.where('source.provider').equals('usda-fdc').count())).toBe(13649);
+   const exported=await repo.exportBundle();
+   // Reproduce: replace-all restore into the SAME populated database. Unreferenced rows
+   // are cleared; metadata must not keep claiming complete activation.
+   await repo.importBundle(JSON.stringify(exported),'replace-all');
+   const active=(await repo.db.meta.get('catalog-active-usda-fdc'))?.value as Record<string,unknown>;
+   expect(active.status).toBe('degraded');
+   expect(active.missingRows).toBe(13648);
+   expect(await repo.verifiedActiveCatalogPackage('usda-fdc')).toBeNull();
+   expect(await repo.db.meta.get('catalog-rollback-usda-fdc-v1')).toBeUndefined();
+   const remaining=await repo.db.foodVersions.where('source.provider').equals('usda-fdc').count();
+   expect(remaining).toBe(1);
+   // Reinstall the official package: exact rows, references, snapshots and mapping restored.
+   await repo.activateCatalogPackage(jsonl,'usda-fdc-core-2026-01',verification);
+   expect((await repo.db.foodVersions.where('source.provider').equals('usda-fdc').count())).toBe(13649);
+   const restoredActive=(await repo.db.meta.get('catalog-active-usda-fdc'))?.value as Record<string,unknown>;
+   expect(restoredActive.status).toBe('active');
+   expect(typeof restoredActive.activeVersionFingerprint).toBe('string');
+   const mapping=(await repo.db.meta.get('catalog-active-version-usda-fdc'))?.value as Record<string,string>;
+   expect(Object.keys(mapping)).toHaveLength(13649);
+   expect(mapping[hummus!.foodId]).toBe(hummus!.id);
+   const entries=await repo.entriesForDate('2026-01-02');
+   expect(entries).toHaveLength(1);
+   expect(entries[0]?.nutrientSnapshot).toEqual(entry.nutrientSnapshot);
+   expect(await repo.verifiedActiveCatalogPackage('usda-fdc')).toMatchObject({status:'active',rowCount:13649});
+  }finally{await repo.db.delete();}
+ },40000);
+
  it('imports, activates, searches and rolls back the real package in IndexedDB without losing references',async()=>{
   const repo=new FormRepository(new FormDatabase('real-usda-catalog-a'),()=>new Date('2026-01-02T10:00:00Z'));
   try{

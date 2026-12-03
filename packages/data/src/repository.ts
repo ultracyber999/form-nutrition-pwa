@@ -120,6 +120,67 @@ function parseRow<T>(schema: { safeParse: (value: unknown) => { success: boolean
   return row;
 }
 
+type CatalogVerification = {normalizedSha256?:string;gzipSha256?:string;manifestSha256?:string;rowCount?:number;provider?:string;license?:string;sourceVersions?:string[];minMacroKnown?:Partial<Record<keyof NutrientProfile,number>>;maxQuarantined?:number};
+
+// Single-pass streaming scan: lines are consumed one at a time without materializing
+// a lines array, so transient line strings are garbage-collectible during parsing.
+// The jsonl string itself stays scoped to this function and becomes collectible before
+// the database transaction begins.
+async function parseAndValidateCatalogPackage(jsonl: string, verification: CatalogVerification|undefined): Promise<{valid:FoodVersion[];quarantine:Array<Record<string,unknown>>;provider:string;rowCount:number}> {
+  const valid:FoodVersion[]=[];
+  const quarantine:Array<Record<string,unknown>>=[];
+  const seen=new Set<string>();
+  const seenIds=new Set<string>();
+  let rowCount=0;
+  let lineStart=0;
+  let index=0;
+  const flushLine=(line:string)=>{
+    if(!line)return;
+    rowCount+=1;
+    const itemIndex=index++;
+    let raw:unknown;
+    try{raw=JSON.parse(line);}catch{quarantine.push({index:itemIndex,error:'malformed_json'});return;}
+    const parsed=foodVersionSchema.safeParse(raw);
+    if(!parsed.success){quarantine.push({index:itemIndex,error:'schema_invalid'});return;}
+    const food=parsed.data;
+    const duplicateKey=typeof food.source.externalId==='string'&&food.source.externalId.length>0?[food.source.provider,food.sourceVersion??'unversioned',food.source.externalId].join('|'):[food.source.provider,food.sourceVersion??'unversioned','fallback',food.name.toLocaleLowerCase('he-IL'),food.brand??''].join('|');
+    if(seenIds.has(food.id))quarantine.push({index:itemIndex,id:food.id,error:'duplicate_id_in_package'});
+    else if(seen.has(duplicateKey))quarantine.push({index:itemIndex,id:food.id,error:'duplicate_in_package'});
+    else{seen.add(duplicateKey);seenIds.add(food.id);valid.push(food);}
+  };
+  for(;;){
+    const newline=jsonl.indexOf('\n',lineStart);
+    if(newline<0){flushLine(jsonl.slice(lineStart));break;}
+    flushLine(jsonl.slice(lineStart,newline));
+    lineStart=newline+1;
+    if(rowCount>100_000)throw new RepositoryError('catalog-package-too-large','Catalog package exceeds 100000 rows');
+  }
+  if(valid.length===0)throw new RepositoryError('empty-catalog-package','Catalog package contains no valid food rows');
+  const provider=valid[0]?.source.provider;
+  if(!provider||valid.some((row)=>row.source.provider!==provider))throw new RepositoryError('mixed-provider-package','Catalog package must contain one provider per activation');
+  if(verification){
+    if(verification.provider&&provider!==verification.provider)throw new RepositoryError('catalog-provider-mismatch','Catalog package provider does not match its trusted manifest');
+    if(verification.license&&valid.some((row)=>row.source.license!==verification.license))throw new RepositoryError('catalog-license-mismatch','Catalog package license does not match its trusted manifest');
+    if(verification.rowCount!==undefined&&valid.length!==verification.rowCount)throw new RepositoryError('catalog-row-count-mismatch','Catalog package row count does not match its trusted manifest');
+    if(verification.normalizedSha256){
+      const exactText=jsonl.endsWith('\n')?jsonl:`${jsonl}\n`;
+      if(await sha256Text(exactText)!==verification.normalizedSha256)throw new RepositoryError('catalog-content-hash-mismatch','Catalog package content hash does not match its trusted manifest');
+    }
+    if(verification.sourceVersions){
+      const actual=[...new Set(valid.map((row)=>row.sourceVersion??''))].sort();
+      const expected=[...verification.sourceVersions].sort();
+      if(actual.length!==expected.length||actual.some((value,position)=>value!==expected[position]))throw new RepositoryError('catalog-release-mismatch','Catalog package source releases do not match its trusted manifest');
+    }
+    if(verification.minMacroKnown){
+      for(const [key,minimum] of Object.entries(verification.minMacroKnown) as Array<[keyof NutrientProfile,number]>){
+        const actual=valid.filter((row)=>typeof row.nutrients[key]==='number').length;
+        if(actual<minimum)throw new RepositoryError('catalog-catastrophic-macro-loss','Catalog package fails the trusted macro-availability gate');
+      }
+    }
+  }
+  return {valid,quarantine,provider,rowCount};
+}
+
 function compactFoodForSearch(food: FoodVersion): FoodVersion {
   const compact: FoodVersion = {
     id: food.id,
@@ -355,43 +416,10 @@ export class FormRepository {
         };
       }
     }
-    const rows=jsonl.split(/\n/).filter(Boolean).map((line,index)=>{
-      try{return {index,row:JSON.parse(line) as unknown,error:null as string|null};}catch{return {index,row:null,error:'malformed_json'};}
-    });
-    if(rows.length>100_000)throw new RepositoryError('catalog-package-too-large','Catalog package exceeds 100000 rows');
-    const valid:FoodVersion[]=[];const quarantine:Array<Record<string,unknown>>=[];const seen=new Set<string>();const seenIds=new Set<string>();
-    for(const item of rows){
-      const parsed=foodVersionSchema.safeParse(item.row);
-      if(!parsed.success){quarantine.push({index:item.index,error:item.error??'schema_invalid'});continue;}
-      const food=parsed.data;
-      const duplicateKey=typeof food.source.externalId==='string'&&food.source.externalId.length>0?[food.source.provider,food.sourceVersion??'unversioned',food.source.externalId].join('|'):[food.source.provider,food.sourceVersion??'unversioned','fallback',food.name.toLocaleLowerCase('he-IL'),food.brand??''].join('|');
-      if(seenIds.has(food.id))quarantine.push({index:item.index,id:food.id,error:'duplicate_id_in_package'});
-      else if(seen.has(duplicateKey))quarantine.push({index:item.index,id:food.id,error:'duplicate_in_package'});
-      else{seen.add(duplicateKey);seenIds.add(food.id);valid.push(food);}
-    }
-    if(valid.length===0)throw new RepositoryError('empty-catalog-package','Catalog package contains no valid food rows');
-    const provider=valid[0]?.source.provider;
-    if(!provider||valid.some((row)=>row.source.provider!==provider))throw new RepositoryError('mixed-provider-package','Catalog package must contain one provider per activation');
-    if(verification){
-      if(verification.provider&&provider!==verification.provider)throw new RepositoryError('catalog-provider-mismatch','Catalog package provider does not match its trusted manifest');
-      if(verification.license&&valid.some((row)=>row.source.license!==verification.license))throw new RepositoryError('catalog-license-mismatch','Catalog package license does not match its trusted manifest');
-      if(verification.rowCount!==undefined&&valid.length!==verification.rowCount)throw new RepositoryError('catalog-row-count-mismatch','Catalog package row count does not match its trusted manifest');
-      if(verification.normalizedSha256){
-        const exactText=jsonl.endsWith('\n')?jsonl:`${jsonl}\n`;
-        if(await sha256Text(exactText)!==verification.normalizedSha256)throw new RepositoryError('catalog-content-hash-mismatch','Catalog package content hash does not match its trusted manifest');
-      }
-      if(verification.sourceVersions){
-        const actual=[...new Set(valid.map((row)=>row.sourceVersion??''))].sort();
-        const expected=[...verification.sourceVersions].sort();
-        if(actual.length!==expected.length||actual.some((value,index)=>value!==expected[index]))throw new RepositoryError('catalog-release-mismatch','Catalog package source releases do not match its trusted manifest');
-      }
-      if(verification.minMacroKnown){
-        for(const [key,minimum] of Object.entries(verification.minMacroKnown) as Array<[keyof NutrientProfile,number]>){
-          const actual=valid.filter((row)=>typeof row.nutrients[key]==='number').length;
-          if(actual<minimum)throw new RepositoryError('catalog-catastrophic-macro-loss','Catalog package fails the trusted macro-availability gate');
-        }
-      }
-    }
+    const parsedPackage=await parseAndValidateCatalogPackage(jsonl,verification);
+    const valid=parsedPackage.valid;
+    const quarantine=parsedPackage.quarantine;
+    const provider=parsedPackage.provider;
     if(!['synthetic','usda-fdc','builtin-generic'].includes(provider))throw new RepositoryError('provider-not-catalog-managed','User-created, vision-derived or immutable legacy provider rows cannot be replaced by catalog activation');
     if(verification?.maxQuarantined!==undefined&&quarantine.length>verification.maxQuarantined)throw new RepositoryError('catalog-quarantine-threshold-exceeded','Catalog package exceeds the trusted quarantine threshold');
     const nextActive={} as Record<string,string>;
@@ -1419,6 +1447,30 @@ export class FormRepository {
     return { valid: true, errors: [], counts, duplicates, bytes };
   }
 
+  // Invariant: status "active" with a valid fingerprint implies every mapped immutable row
+  // physically exists. A replace-all import can remove unreferenced catalog rows while the
+  // catalog metadata keys survive in the meta table, so reconcile atomically in the same
+  // transaction: incomplete catalogs become degraded (never silently "active"), and stale
+  // rollback snapshots whose rows may no longer exist are discarded.
+  private async reconcileCatalogMetadataAfterReplaceImport(): Promise<void> {
+    const rows = await this.db.meta.where('key').startsWith('catalog-active-').toArray();
+    for (const row of rows) {
+      if (row.key.startsWith('catalog-active-version-')) continue;
+      const active = row.value as Record<string,unknown>|undefined;
+      if (!active || active.status !== 'active') continue;
+      const provider = typeof active.provider === 'string' ? active.provider : row.key.slice('catalog-active-'.length);
+      const mapping = ((await this.db.meta.get(`catalog-active-version-${provider}`))?.value ?? {}) as Record<string,string>;
+      const ids = Object.values(mapping);
+      if (!ids.length) continue;
+      const existing = await this.db.foodVersions.bulkGet(ids);
+      const missing = existing.reduce((count, value) => count + (value === undefined ? 1 : 0), 0);
+      if (missing > 0) {
+        await this.db.meta.put({ key: row.key, value: { ...active, status: 'degraded', degradedAt: this.now(), missingRows: missing, degradationCause: 'replace-all-import' } });
+        await this.db.meta.delete(`catalog-rollback-${provider}-v1`);
+      }
+    }
+  }
+
   async importBundle(text: string, mode: 'merge-skip-duplicates' | 'replace-all'): Promise<{ backup: ExportBundle; counts: Record<string, number> }> {
     const preview = await this.previewImport(text);
     if (!preview.valid) throw new RepositoryError('invalid-import', preview.errors.join('; '));
@@ -1474,6 +1526,7 @@ export class FormRepository {
           await this.db.meta.put({key:'workouts-v1',value:workoutsSchema.parse([...rows,...bundle.workouts.filter(s=>!ids.has(s.id))])});
         }
       }
+      if (mode === 'replace-all') await this.reconcileCatalogMetadataAfterReplaceImport();
     });
     this.invalidateCatalogCache();
     return { backup, counts: preview.counts };

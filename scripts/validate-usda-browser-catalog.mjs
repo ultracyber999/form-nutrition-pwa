@@ -74,10 +74,72 @@ try{
   const repo=window.formTest.repo;
   const stored=await repo.db.foodVersions.where('source.provider').equals('usda-fdc').count();
   const active=(await repo.db.meta.get('catalog-active-usda-fdc'))?.value;
-  const mapping=(await repo.db.meta.get('catalog-active-version-usda-fdc'))?.value;
-  return{stored,rowCount:active?.rowCount,fingerprint:typeof active?.activeVersionFingerprint==='string',mappingEntries:Object.keys(mapping??{}).length,entries:await repo.db.foodEntries.count()};
+  const mapping=((await repo.db.meta.get('catalog-active-version-usda-fdc'))?.value??{});
+  const entries=await repo.entriesForDate('2026-12-03');
+  // Every active mapping must reference a physically existing immutable row.
+  const ids=Object.values(mapping);
+  const found=await repo.db.foodVersions.bulkGet(ids);
+  const missing=found.reduce((n,row)=>n+(row===undefined?1:0),0);
+  // Exact fingerprint equality: recompute SHA-256 of stable-stringified mapping.
+  const stable=(value)=>{
+   if(Array.isArray(value))return `[${value.map(stable).join(',')}]`;
+   if(value&&typeof value==='object')return `{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${stable(value[key])}`).join(',')}}`;
+   return JSON.stringify(value);
+  };
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(stable(mapping)));
+  const recomputed=[...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');
+  // Capture rows/rollback state before a second identical activation to prove no writes.
+  const sampleIds=ids.slice(0,25);
+  const beforeRows=await repo.db.foodVersions.bulkGet(sampleIds);
+  const beforeFingerprint=active?.activeVersionFingerprint;
+  return{stored,rowCount:active?.rowCount,mappingEntries:ids.length,missing,fingerprintEqual:recomputed===active?.activeVersionFingerprint,entries:entries.length,snapshotEqual:entries.length===1&&Math.round(entries[0]?.nutrientSnapshot?.kcal)===229,sampleIds,beforeRows,beforeFingerprint,rollbackBefore:(await repo.db.meta.get('catalog-rollback-usda-fdc-v1'))?.value?.createdAt??null};
  });
- check('concurrentIdenticalActivationAcrossTabsTransactionalNoDuplication',concurrent.every(row=>row.fulfilled&&row.activation.activated===concurrentFinal.rowCount)&&concurrentFinal.stored===concurrentFinal.rowCount&&concurrentFinal.mappingEntries===concurrentFinal.rowCount&&concurrentFinal.fingerprint===true&&concurrentFinal.entries===1,{concurrent,concurrentFinal});
+ const secondIdentical=await page.evaluate(async(sampleIds)=>{
+  const repo=window.formTest.repo;
+  const compressed=await fetch('/catalog/usda-fdc-core-2026-01.jsonl.gz').then(r=>r.arrayBuffer());
+  const manifest=await fetch('/catalog/usda-fdc-core-2026-01-manifest.json').then(r=>r.json());
+  const jsonl=await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  const activation=await repo.activateCatalogPackage(jsonl,'usda-fdc-core-2026-01',{rowCount:manifest.rowCount,normalizedSha256:manifest.normalizedSha256,provider:manifest.provider,license:manifest.license,sourceVersions:manifest.sourceVersions,minMacroKnown:manifest.qualityGates?.minMacroKnown,maxQuarantined:manifest.qualityGates?.maxQuarantined});
+  const afterRows=await repo.db.foodVersions.bulkGet(sampleIds);
+  const active=(await repo.db.meta.get('catalog-active-usda-fdc'))?.value;
+  return{activation,afterRows,afterFingerprint:active?.activeVersionFingerprint,rollbackAfter:(await repo.db.meta.get('catalog-rollback-usda-fdc-v1'))?.value?.createdAt??null};
+ },concurrentFinal.sampleIds);
+ const noWrites=JSON.stringify(secondIdentical.afterRows)===JSON.stringify(concurrentFinal.beforeRows)
+  &&secondIdentical.afterFingerprint===concurrentFinal.beforeFingerprint
+  &&secondIdentical.rollbackAfter===concurrentFinal.rollbackBefore;
+ check('concurrentIdenticalActivationAcrossTabsTransactionalNoDuplication',concurrent.every(row=>row.fulfilled&&row.activation.activated===concurrentFinal.rowCount)&&concurrentFinal.stored===concurrentFinal.rowCount&&concurrentFinal.mappingEntries===concurrentFinal.rowCount&&concurrentFinal.missing===0&&concurrentFinal.fingerprintEqual===true&&concurrentFinal.entries===1&&concurrentFinal.snapshotEqual===true&&noWrites===true,{concurrent:concurrent.map(row=>({fulfilled:row.fulfilled,error:row.error??null,activated:row.activation?.activated})),concurrentFinal:{stored:concurrentFinal.stored,rowCount:concurrentFinal.rowCount,mappingEntries:concurrentFinal.mappingEntries,missing:concurrentFinal.missing,fingerprintEqual:concurrentFinal.fingerprintEqual,entries:concurrentFinal.entries,snapshotEqual:concurrentFinal.snapshotEqual},secondIdenticalNoWrites:noWrites});
+ // Reload during activation: IndexedDB transactions are atomic, so after an
+ // interrupted activation the database must be either fully inactive or fully
+ // active — never a partial row set with inconsistent metadata.
+ const reloadTab=await context.newPage();
+ await reloadTab.goto(`http://localhost:${port}/settings`,{waitUntil:'domcontentloaded'});
+ await reloadTab.addScriptTag({url:'/test-utils.js'});await reloadTab.waitForFunction(()=>window.formTest);
+ await reloadTab.evaluate(async()=>{
+  const repo=window.formTest.repo;await repo.clearLocalData();
+  const compressed=await fetch('/catalog/usda-fdc-core-2026-01.jsonl.gz').then(r=>r.arrayBuffer());
+  const jsonl=await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  window.formTest.interruptedActivation=repo.activateCatalogPackage(jsonl,'usda-fdc-core-2026-01').catch(error=>({error:error instanceof Error?error.message:String(error)}));
+ });
+ // Reload almost immediately — in the middle of parsing/transaction.
+ await reloadTab.reload({waitUntil:'domcontentloaded'});
+ await reloadTab.addScriptTag({url:'/test-utils.js'});await reloadTab.waitForFunction(()=>window.formTest);
+ const afterReload=await reloadTab.evaluate(async()=>{
+  const repo=window.formTest.repo;
+  const stored=await repo.db.foodVersions.where('source.provider').equals('usda-fdc').count();
+  const active=(await repo.db.meta.get('catalog-active-usda-fdc'))?.value;
+  const mapping=((await repo.db.meta.get('catalog-active-version-usda-fdc'))?.value??{});
+  const mappingEntries=Object.keys(mapping).length;
+  const consistent=(stored===0&&active===undefined)||(stored===active?.rowCount&&mappingEntries===stored&&active?.status==='active');
+  // Recovery path: activation must succeed cleanly after the interruption.
+  const compressed=await fetch('/catalog/usda-fdc-core-2026-01.jsonl.gz').then(r=>r.arrayBuffer());
+  const manifest=await fetch('/catalog/usda-fdc-core-2026-01-manifest.json').then(r=>r.json());
+  const jsonl=await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  const recovery=await repo.activateCatalogPackage(jsonl,'usda-fdc-core-2026-01',{rowCount:manifest.rowCount,normalizedSha256:manifest.normalizedSha256,provider:manifest.provider,license:manifest.license,sourceVersions:manifest.sourceVersions});
+  const recoveredCount=await repo.db.foodVersions.where('source.provider').equals('usda-fdc').count();
+  return{stored,activeStatus:active?.status??'none',activeRows:active?.rowCount??0,mappingEntries,consistent,recovery:recovery.activated,recoveredCount};
+ });
+ check('reloadDuringActivationKeepsAtomicStateAndRecovers',afterReload.consistent===true&&afterReload.recovery===13649&&afterReload.recoveredCount===13649,afterReload);
+ await reloadTab.close();
  await context.close();
 }catch(error){report.fatal=error instanceof Error?error.message:String(error);}
 finally{if(browser)await browser.close().catch(()=>null);if(server)server.close();}

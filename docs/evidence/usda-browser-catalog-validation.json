@@ -8,7 +8,7 @@
         "quarantined": 0,
         "rollbackKey": "catalog-rollback-usda-fdc-v1"
       },
-      "activationMs": 2219.600000023842,
+      "activationMs": 2184.7000000476837,
       "rowCount": 13649,
       "manifestRows": 13649,
       "hummus": {
@@ -21,7 +21,7 @@
           "fiberG": 5.4
         }
       },
-      "entryId": "44c4cef2-76ea-4ddc-bb80-08f1a716d575"
+      "entryId": "4a7eaf8d-7a05-4b8e-9851-ff74d40800e4"
     },
     "crossTabCatalogCacheInvalidation": {
       "status": "PASS",
@@ -36,13 +36,13 @@
     "hebrewAndEnglishSearchOperationalInBrowser": {
       "0": {
         "query": "חומוס",
-        "ms": 123.69999992847443,
+        "ms": 115.79999995231628,
         "count": 4,
         "first": "Hummus, commercial"
       },
       "1": {
         "query": "chicken breast",
-        "ms": 0.5,
+        "ms": 0.3999999761581421,
         "count": 26,
         "first": "Chicken breast, rotisserie, skin not eaten"
       },
@@ -85,28 +85,25 @@
       "concurrent": [
         {
           "fulfilled": true,
-          "activation": {
-            "activated": 13649,
-            "quarantined": 0,
-            "rollbackKey": "catalog-rollback-usda-fdc-v1"
-          }
+          "error": null,
+          "activated": 13649
         },
         {
           "fulfilled": true,
-          "activation": {
-            "activated": 13649,
-            "quarantined": 0,
-            "rollbackKey": "catalog-rollback-usda-fdc-v1"
-          }
+          "error": null,
+          "activated": 13649
         }
       ],
       "concurrentFinal": {
         "stored": 13649,
         "rowCount": 13649,
-        "fingerprint": true,
         "mappingEntries": 13649,
-        "entries": 1
-      }
+        "missing": 0,
+        "fingerprintEqual": true,
+        "entries": 1,
+        "snapshotEqual": true
+      },
+      "secondIdenticalNoWrites": true
     }
   },
   "summary": {
