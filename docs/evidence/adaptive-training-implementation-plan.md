@@ -42,5 +42,12 @@ Bell 2023 Delphi, Coleman 2024, Bell 2026 practical — research-informed princi
 - AT-03 COMPLETE: adaptiveCoordinator.ts — overload only via progressionAdvice with prescription context; missing context→hold; active deload blocks; 8/8 tests.
 - AT-04 COMPLETE(core): deloadPlannedDates exclusion; breadth by distinct exercise identity parts 0-3 (names+variant+equipment) — config variants collapse (QA7 regression). canonicalComparableExercise full reuse partially open.
 - AT-07 COMPLETE(engine): compareExerciseWeeks per-exercise direct metrics (same-load reps, same-rep load, working sets, RIR coverage, PR, not-trained states), rolling-7-day mode, exerciseWeeklyTrend uncompressed missing weeks, future-leak fix; 7/7 tests. UI report + heatmap + month/custom ranges + muscle-group coverage PENDING.
-- AT-08/09/10/11/12 PENDING. QA regressions partially covered (1,2,3,4,5,8 in domain tests).
+- AT-09/10 COMPLETE(core): evidenceEpisodeKey stable identity, resolveStaleNotifications auto-resolution, supersession; 5/5 QA tests; Progress consumer wired. Cross-tab consistency + non-Progress triggers (workout completion/app open) PARTIAL-open.
+- AT-08 PENDING: program-based deload planning (remove referenceSets=3 hardcode, derive from active program version, editable side-by-side, snapshot preservation, lifecycle into Live).
+- AT-11 PENDING: post-deload reassessment engine.
+- AT-12 PENDING: remaining assistant routes (exercise-specific weekly, trends, muscle groups, cutting retention, post-deload), extended coach.weeklyReview, Hebrew/English/mixed deload queries, user-facing route validation.
+- SECTION 10 PENDING: M3 context integration (weekly bodyweight averages, protein adherence, cutting boundaries).
+- SECTION 11 QA: regressions 1,2,3,4,5,7,8,9,10,14,15 covered; 6,11,12,13,16,17,18 open.
+- SECTION 12 final acceptance: full CI rerun, visual matrices refresh, SW evidence, journeys, benchmarks, matrix reconciliation, packaging — NOT STARTED for AT build.
+- NEXT STEPS in order: AT-08 deloadEngine program derivation (check packages/contracts program schema + active program version in repo), AT-11 postDeloadAssessment in deloadEngine.ts, AT-12 assistant routes, M3 integration, QA remainder, final acceptance. QA regressions partially covered (1,2,3,4,5,8 in domain tests).
 - Key files: recoveryContext.ts new; adaptiveTraining.ts v2 rewritten; tests rewritten.
