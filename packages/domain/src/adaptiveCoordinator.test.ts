@@ -133,3 +133,30 @@ describe('AT-04 breadth independence — QA regression 7', () => {
     expect(result.decision.deloadProposal.reasons).toContain('deterioration_localized_insufficient_breadth_for_whole_body_fatigue');
   });
 });
+
+describe('AT QA regressions 6/11', () => {
+  it('regression 6: changed equipment or effort context excluded — no false deterioration', () => {
+    // baseline barbell external_load; recent SWITCHED to machine_stack — different comparability
+    // group entirely: the external_load group simply has no recent evidence (insufficient),
+    // never a deterioration reading across incompatible configurations.
+    const sessions = [
+      ...B.map((d) => session(d, 100, 8)),
+      ...R.map((d) => {
+        const s = session(d, 80, 8); // lighter load BUT machine — not comparable
+        s.exercises[0]!.sets[0]!.segments[0]!.loadBasis = 'machine_stack';
+        return s;
+      })
+    ];
+    const result = coordinatedAdaptiveRecommendations(sessions, { referenceDate: REFERENCE });
+    const external = result.assessment.exercises.find((row) => row.groupKey.includes('external_load'));
+    // no recent external_load evidence → insufficient, NOT deteriorating
+    expect(external?.classification ?? 'insufficient-evidence').not.toBe('deteriorating');
+  });
+
+  it('regression 11: volume reporting carries explicit coverage qualification', async () => {
+    const { compareExerciseWeeks } = await import('./weeklyPerformance');
+    const sessions = [session('2026-02-24', 100, 8), session('2026-03-02', 100, 8)];
+    const result = compareExerciseWeeks(sessions, '2026-03-07');
+    expect(result.exercises[0]?.volume.coverageNote).toBe('working-set-observation-subtotal-not-total-session-volume');
+  });
+});
