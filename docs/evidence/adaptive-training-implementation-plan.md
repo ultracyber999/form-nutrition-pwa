@@ -51,3 +51,15 @@ Bell 2023 Delphi, Coleman 2024, Bell 2026 practical — research-informed princi
 - SECTION 12 final acceptance: full CI rerun, visual matrices refresh, SW evidence, journeys, benchmarks, matrix reconciliation, packaging — NOT STARTED for AT build.
 - NEXT STEPS in order: AT-08 deloadEngine program derivation (check packages/contracts program schema + active program version in repo), AT-11 postDeloadAssessment in deloadEngine.ts, AT-12 assistant routes, M3 integration, QA remainder, final acceptance. QA regressions partially covered (1,2,3,4,5,8 in domain tests).
 - Key files: recoveryContext.ts new; adaptiveTraining.ts v2 rewritten; tests rewritten.
+
+
+## Training Program Management directive (pasted-1796341581313.txt) — implementation status
+- §3 COMPLETE: contracts — exercisePrescriptionSchema, trainingDaySchema, trainingProgramVersionSchema, trainingProgramSchema, programAssignmentSchema, temporaryTrainingAdjustmentSchema, trainingProgramStoreSchema (packages/contracts/src/index.ts). Unknown prescription values remain nullable-unknown; no automatic conversion of history into prescriptions.
+- §3/§4 COMPLETE: domain trainingProgram.ts — createProgram/editProgram with immutable versions (byte-identical v1 snapshot regression), duplicateProgram, proposePrescriptionProgression (double progression, equipment-aware increments, unknown context never increases, deload blocks), generateProgramDeloadAdjustment (60% sets, 90% intensity rounded to equipment increment, RIR floor 3, source version preserved), effectivePrescription overlay resolution, weeklyPlannedAdherence. 7/7 domain tests.
+- §11 COMPLETE: persistence — meta key nivne-training-programs-v1, single-active invariant, export/import backward-compatible roundtrip exactness. 2/2 data tests.
+- §10 UI COMPLETE(core): ProgramManager in Training screen — create/activate/archive/duplicate, immutable-version display, add-exercise-as-new-version, deload overlay lifecycle (create/activate/cancel/complete); Live planned-targets card with effective overlay prescriptions, flexible rotation (no rigid weekday forcing); Today next-planned-workout card; Progress planned-vs-actual weekly adherence tile.
+- §7/§8 PARTIAL-COMPLETE: Progress deload confirmation now creates program overlay adjustments when an active program exists (source version preserved, never overwrites); explicitly labeled historical provisional proposal when no active program. Post-deload reassessment engine (AT-11) exists; full overlay activation/cancellation lifecycle wiring in UI is partial (ProgramManager exposes lifecycle buttons).
+- §5 PARTIAL: planned-vs-actual rotation logic implemented in Live/Today; assignment recording on session completion not yet automated (assignments currently manual/store-level).
+- §9 PARTIAL: weekly adherence tile in Progress; heatmap/muscle coverage open.
+- §12 remaining: browser user-facing assistant journeys, cross-tab validation, offline behavior re-validation, fresh visual/SW matrices, benchmarks, packaging.
+- QA 12/13/17/18 open.

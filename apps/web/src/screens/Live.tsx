@@ -243,7 +243,26 @@ export function LiveScreen(){
    const {session:changed,receipt}=applyProposal(session,validated);
    let nextLive:LiveState={...live,pendingProposal:null,undoSnapshot:before,updatedAt:nowIso()};
    if(proposal.intent==='undo_last')nextLive={...nextLive,undoSnapshot:null};
-   if(proposal.intent==='finish_session')nextLive={...nextLive,activeSessionId:null,activeExerciseId:null};
+   if(proposal.intent==='finish_session'){
+     nextLive={...nextLive,activeSessionId:null,activeExerciseId:null};
+     // §5 planned-vs-actual: record program assignment for the completed session.
+     const programStore=await repo.getTrainingProgramStore();
+     const program=programStore.programs.find((row)=>row.id===programStore.activeProgramId)??null;
+     const version=program?program.versions.find((row)=>row.version===program.currentVersion)??null:null;
+     if(program&&version){
+       const completedDayIds=new Set(programStore.assignments.filter((row)=>row.executionState==='completed'&&row.programVersion===program.currentVersion).map((row)=>row.trainingDayId));
+       const rotationDay=version.trainingDays.find((day)=>!completedDayIds.has(day.id))??version.trainingDays[0];
+       if(rotationDay){
+         const alreadyRecorded=programStore.assignments.some((row)=>row.canonicalSessionId===changed.id);
+         if(!alreadyRecorded)await repo.saveProgramAssignment({
+           id:crypto.randomUUID(),programId:program.id,programVersion:program.currentVersion,
+           trainingDayId:rotationDay.id,canonicalSessionId:changed.id,localDate:changed.localDate,
+           executionState:'completed',
+           createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()
+         });
+       }
+     }
+   }
    if(proposal.intent==='select_exercise')nextLive={...nextLive,activeExerciseId:changed.exercises.at(-1)?.id??null};
    nextLive=pushMessages(nextLive,message('assistant',receipt,proposal.proposalId,receipt));
    await repo.saveCanonicalWorkoutAndLiveState(changed,proposal.expectedRevision,nextLive);
