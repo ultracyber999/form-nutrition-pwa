@@ -160,3 +160,27 @@ describe('AT QA regressions 6/11', () => {
     expect(result.exercises[0]?.volume.coverageNote).toBe('working-set-observation-subtotal-not-total-session-volume');
   });
 });
+
+// A3 cross-surface consistency: identical evidence must produce identical decisions
+// through every consumer path — coordinator direct and assistant adaptive-status tool.
+describe('A3 cross-surface consistency', () => {
+  it('assistant adaptive-status decisions equal coordinator decisions for identical evidence', async () => {
+    const sessions = [...B.map((d) => session(d, 100, 6)), ...R.map((d) => session(d, 100, 10))];
+    const checkins = [checkin('2026-02-28', 7.5, 4)];
+    const direct = coordinatedAdaptiveRecommendations(sessions, { referenceDate: REFERENCE, checkins });
+    const { runAssistantTool } = await import('./assistantTools');
+    const result = await runAssistantTool(
+      { tool: 'training.adaptiveStatus', referenceDate: REFERENCE },
+      {
+        readCanonicalWorkouts: async () => sessions,
+        readCheckins: async () => checkins,
+        readCurrentLocalDate: () => REFERENCE
+      } as never
+    );
+    expect(result.kind).toBe('adaptive-status');
+    if (result.kind === 'adaptive-status') {
+      expect(result.decision.exerciseDecisions).toEqual(direct.decision.exerciseDecisions);
+      expect(result.decision.deloadProposal).toEqual(direct.decision.deloadProposal);
+    }
+  });
+});
