@@ -114,8 +114,24 @@ export function proposePrescriptionProgression(
   }
   const latestDate = [...byDate.keys()].sort().pop();
   const latestLoad = latestDate ? byDate.get(latestDate)?.[0]?.loadKg : undefined;
-  const currentLoad = prescription.prescribedLoadValue ?? latestLoad ?? 0;
+  // PE-09/A1: raw prescription values are never mixed with normalized kg observations.
+  // Everything inside the progression analysis is normalized kg; conversion happens
+  // exactly once at each boundary.
+  const bilateral = prescription.loadBasis === 'per_hand' || prescription.loadBasis === 'per_side' || prescription.loadBasis === 'barbell_plates_per_side';
+  const factor = bilateral ? 2 : 1;
+  const LB = 0.45359237;
+  const prescribedNormalizedKg = prescription.prescribedLoadValue !== null && prescription.prescribedLoadValue !== undefined
+    ? (prescription.loadUnit === 'lb' ? prescription.prescribedLoadValue * LB : prescription.prescribedLoadValue) * factor
+    : null;
+  // Missing prescribed load: evidence-derived current load can inform analysis, but the
+  // proposal can never be expressed in prescription semantics — reported honestly.
+  const prescribedLoadMissing = prescription.prescribedLoadValue === null || prescription.prescribedLoadValue === undefined;
+  const currentLoad = prescribedNormalizedKg ?? latestLoad ?? 0;
   if (currentLoad <= 0) return { ...base, kind: 'insufficient-evidence', reasons: ['current_load_unknown'] };
+  // Equipment increments are defined in prescription semantics (per hand / per side /
+  // per plate-side / total). The normalized increment scales by the same factor —
+  // bar mass is additive and cancels in deltas.
+  const normalizedIncrementKg = prescription.equipmentIncrementKg * factor;
   // F-01: a session only qualifies when it contains at least the prescribed number of
   // eligible working sets — a single strong set is never proof the prescription was satisfied.
   const evidenceSessions = sessionRows.map((rows) => ({
@@ -128,7 +144,7 @@ export function proposePrescriptionProgression(
   const advice = progressionAdvice({
     repRangeMin: prescription.repRangeMin,
     repRangeMax: prescription.repRangeMax,
-    smallestIncrementKg: prescription.equipmentIncrementKg,
+    smallestIncrementKg: normalizedIncrementKg,
     targetRir: prescription.targetRir,
     phase: input.phase,
     exerciseIdentity: exerciseKey,
@@ -138,11 +154,17 @@ export function proposePrescriptionProgression(
     sessions: evidenceSessions
   });
   if (advice.decision === 'increase') {
-    // PE-09/A1: return the proposal in the original prescription unit semantics —
-    // a lb prescription never receives a normalized-kg answer.
-    const proposed = advice.proposedLoadKg === null ? null
-      : prescription.loadUnit === 'lb' ? Math.round((advice.proposedLoadKg / 0.45359237) * 10) / 10
-      : advice.proposedLoadKg;
+    if (prescribedLoadMissing) {
+      return { ...base, kind: 'insufficient-evidence', reasons: [...advice.reasons, 'missing_prescribed_load_proposal_not_expressible_in_prescription_semantics'], evidenceDates: advice.evidenceDates };
+    }
+    // PE-09/A1: proposals are returned in original prescription semantics. Because the
+    // increment is defined in prescription units and normalized scaling is linear, the
+    // prescription-semantics proposal is exactly prescribed + one increment (unit-converted).
+    if (prescription.prescribedLoadValue === null || prescription.prescribedLoadValue === undefined || prescription.equipmentIncrementKg === null) {
+      return { ...base, kind: 'insufficient-evidence', reasons: ['prescription_context_unknown_no_automatic_increase'], evidenceDates: advice.evidenceDates };
+    }
+    const incrementInPrescriptionUnit = prescription.loadUnit === 'lb' ? prescription.equipmentIncrementKg / LB : prescription.equipmentIncrementKg;
+    const proposed = Math.round((prescription.prescribedLoadValue + incrementInPrescriptionUnit) * 10) / 10;
     return { prescriptionId: prescription.id, kind: 'increase-load', proposedLoadValue: proposed, reasons: advice.reasons, evidenceDates: advice.evidenceDates };
   }
   if (advice.decision === 'blocked') return { ...base, kind: 'blocked', reasons: advice.reasons, evidenceDates: advice.evidenceDates };

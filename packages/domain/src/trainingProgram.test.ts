@@ -244,14 +244,14 @@ describe('F-01 prescription progression correctness', () => {
       return { ...s, id: `${s.id}-${suffix}`, exercises: s.exercises.map((ex) => ({ ...ex, sets: ex.sets.map((set) => ({ ...set, id: `${set.id}-${suffix}` })) })) };
     };
     const sessions = [mk('a'), mk('b')];
-    const proposal = proposePrescriptionProgression(f01rx(), sessions, { referenceDate: '2026-12-01', phase: 'neutral', recoveryEvidenceSufficient: true, activeDeload: false, requiredComparableSessions: 1 });
+    const proposal = proposePrescriptionProgression(f01rx(), sessions as never, { referenceDate: '2026-12-01', phase: 'neutral', recoveryEvidenceSufficient: true, activeDeload: false, requiredComparableSessions: 1 });
     // merged, the day would show 2 sets of 10/10; per-session, neither reaches targetSets=3
     expect(proposal.kind).not.toBe('increase-load');
   });
   it('pe09 lb prescription receives proposal in lb semantics', () => {
     const rx = { ...f01rx(), loadUnit: 'lb' as const, prescribedLoadValue: 100, equipmentIncrementKg: 2.5 };
     const sessions = [f01session('2026-11-18', [10, 10, 10]), f01session('2026-11-25', [10, 10, 10])];
-    const proposal = proposePrescriptionProgression(rx, sessions, { referenceDate: '2026-12-01', phase: 'neutral', recoveryEvidenceSufficient: true, activeDeload: false, requiredComparableSessions: 2 });
+    const proposal = proposePrescriptionProgression(rx, sessions as never, { referenceDate: '2026-12-01', phase: 'neutral', recoveryEvidenceSufficient: true, activeDeload: false, requiredComparableSessions: 2 });
     if (proposal.kind === 'increase-load') {
       // normalized kg internally; returned value must be lb-scale (not a small kg number)
       expect(proposal.proposedLoadValue).toBeGreaterThan(50);
