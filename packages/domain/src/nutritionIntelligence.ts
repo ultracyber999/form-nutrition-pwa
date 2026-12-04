@@ -231,10 +231,16 @@ export type NutritionReviewInput = {
   observationDays: number;
   currentKcal: number;
   lastTargetChangeDate: string | null;
+  // PE-08: actual recorded intake adherence on complete days (mean kcal ratio vs
+  // the historical effective target). Null when not computable. Complete logging
+  // is never proof of adherence by itself.
+  meanAdherenceRatio?: number | null;
+  // recent goal change suppresses review — a new goal needs observation time.
+  lastGoalChangeDate?: string | null;
 };
 
 export type NutritionReview = {
-  status: 'insufficient-evidence' | 'no-change-indicated' | 'suggest-decrease' | 'suggest-increase' | 'review-cadence-limited';
+  status: 'insufficient-evidence' | 'no-change-indicated' | 'suggest-decrease' | 'suggest-increase' | 'review-cadence-limited' | 'nonadherence-primary' | 'advisory-review-only';
   proposedKcal: number | null;
   reasons: string[];
   missingEvidence: string[];
@@ -261,30 +267,71 @@ export function adaptiveNutritionReview(input: NutritionReviewInput): NutritionR
   if (input.lastTargetChangeDate && daysBetween(input.lastTargetChangeDate, input.referenceDate) < REVIEW_BOUNDS.cadenceDays) {
     return { ...base, status: 'review-cadence-limited', reasons: ['recent_target_change_within_cadence_window'], missingEvidence: [] };
   }
-  // Weight trend: linear slope over the observation window, kg/week.
-  const sorted = [...input.weighIns].sort((a, b) => a.localDate.localeCompare(b.localDate));
-  const first = sorted[0];
-  const last = sorted.at(-1);
+  // PE-08: exclude future-dated or invalid weigh-ins; distinct-day aggregation.
+  const validWeighIns = input.weighIns.filter((row) => /^\d{4}-\d{2}-\d{2}$/.test(row.localDate) && row.localDate <= input.referenceDate);
+  const byDay = new Map<string, number[]>();
+  for (const row of validWeighIns) {
+    const list = byDay.get(row.localDate) ?? [];
+    list.push(row.valueKg);
+    byDay.set(row.localDate, list);
+  }
+  const daily = [...byDay.entries()].map(([localDate, values]) => ({ localDate, valueKg: values.reduce((a, b) => a + b, 0) / values.length })).sort((a, b) => a.localDate.localeCompare(b.localDate));
+  const first = daily[0];
+  const last = daily.at(-1);
   if (!first || !last || first.localDate === last.localDate) {
     return { ...base, status: 'insufficient-evidence', reasons: ['single_weigh_in_never_drives_change'], missingEvidence: ['נדרש טווח שקילות מורחב'] };
   }
-  const windowWeeks = Math.max(1, daysBetween(first.localDate, last.localDate) / 7);
-  const slopeKgPerWeek = (last.valueKg - first.valueKg) / windowWeeks;
+  // PE-08: robust trend — least-squares slope over all distinct daily aggregates,
+  // not endpoint-only inference. Endpoints are noise-sensitive; the regression
+  // uses every observation.
+  const t0 = new Date(`${first.localDate}T00:00:00Z`).getTime();
+  const xs = daily.map((row) => (new Date(`${row.localDate}T00:00:00Z`).getTime() - t0) / 604800000); // weeks
+  const ys = daily.map((row) => row.valueKg);
+  const xMean = xs.reduce((a, b) => a + b, 0) / xs.length;
+  const yMean = ys.reduce((a, b) => a + b, 0) / ys.length;
+  let num = 0, den = 0;
+  for (let i = 0; i < xs.length; i++) { num += ((xs[i] ?? 0) - xMean) * ((ys[i] ?? 0) - yMean); den += ((xs[i] ?? 0) - xMean) ** 2; }
+  const slopeKgPerWeek = den === 0 ? 0 : num / den;
   const threshold = 0.1; // kg/week noise floor — documented product policy
   const moving = Math.abs(slopeKgPerWeek) >= threshold;
-  const direction = slopeKgPerWeek < 0 ? 'losing' : slopeKgPerWeek > 0 ? 'gaining' : 'flat';
-  // Advisory logic: suggest review only when observed trend contradicts the declared goal direction.
-  const wantsLoss = input.goalType === 'weight-loss' || input.goalType === 'recomposition';
+  const direction = slopeKgPerWeek < -threshold ? 'losing' : slopeKgPerWeek > threshold ? 'gaining' : 'flat';
+  // PE-08: adherence is evaluated before any calorie recommendation. Substantial
+  // nonadherence (mean intake outside ±15% of target on complete days) means the
+  // primary observed issue is adherence, not the target — never lower the target
+  // for nonadherence, and never treat logging completeness as proof of adherence.
+  if (input.meanAdherenceRatio != null && (input.meanAdherenceRatio < 0.85 || input.meanAdherenceRatio > 1.15)) {
+    return { ...base, status: 'nonadherence-primary', reasons: ['intake_substantially_deviates_from_target_adherence_is_primary_issue'], missingEvidence: [] };
+  }
+  const wantsLoss = input.goalType === 'weight-loss';
+  const recomposition = input.goalType === 'recomposition';
   const wantsGain = input.goalType === 'weight-gain';
-  const maxStep = Math.round(input.currentKcal * (REVIEW_BOUNDS.maxAdjustmentPct / 100) / 10) * 10;
-  if (wantsLoss && (direction === 'flat' || direction === 'gaining') && moving) {
-    return { ...base, status: 'suggest-decrease', proposedKcal: Math.max(800, input.currentKcal - Math.max(100, maxStep)), reasons: ['weight_trend_flat_or_rising_despite_loss_goal_under_logged_coverage'], missingEvidence: [] };
+  // Rounding-safe bounded step: the ±10% bound must remain valid AFTER rounding
+  // and the minimum-step rule. If the minimum step would exceed the bound, no
+  // numerical proposal is safe — recommend review without a number.
+  const rawStep = input.currentKcal * (REVIEW_BOUNDS.maxAdjustmentPct / 100);
+  const stepped = Math.max(100, Math.round(rawStep / 10) * 10);
+  const boundValidAfterRounding = stepped / input.currentKcal <= REVIEW_BOUNDS.maxAdjustmentPct / 100 + 1e-9;
+  const propose = (sign: -1 | 1): number | null => {
+    if (!boundValidAfterRounding) return null;
+    const value = input.currentKcal + sign * stepped;
+    // The 800 kcal floor is never evidence a change is appropriate — if the
+    // bounded proposal would cross the conservative floor, no number is proposed.
+    if (value < 800) return null;
+    return value;
+  };
+  const numericOrReview = (status: 'suggest-decrease' | 'suggest-increase', sign: -1 | 1, reason: string) => {
+    const value = propose(sign);
+    if (value === null) return { ...base, status: 'advisory-review-only' as const, reasons: [reason, 'numeric_proposal_outside_conservative_bounds_review_target_without_number'], missingEvidence: [] };
+    return { ...base, status, proposedKcal: value, reasons: [reason], missingEvidence: [] };
+  };
+  if (wantsLoss && (direction === 'gaining' || (direction === 'flat' && moving === false))) {
+    return numericOrReview('suggest-decrease', -1, direction === 'gaining' ? 'weight_trend_rising_despite_loss_goal_under_adherent_coverage' : 'weight_stable_despite_loss_goal_sustained_window');
   }
-  if (wantsLoss && direction === 'flat' && !moving) {
-    return { ...base, status: 'suggest-decrease', proposedKcal: Math.max(800, input.currentKcal - Math.max(100, maxStep)), reasons: ['weight_stable_despite_loss_goal_sustained_window'], missingEvidence: [] };
-  }
+  // recomposition: flat or slow-moving weight is consistent with the goal — body
+  // composition change is not inferable from scale weight alone.
   if (wantsGain && direction !== 'gaining') {
-    return { ...base, status: 'suggest-increase', proposedKcal: input.currentKcal + Math.max(100, maxStep), reasons: ['weight_not_rising_despite_gain_goal_under_logged_coverage'], missingEvidence: [] };
+    return numericOrReview('suggest-increase', 1, 'weight_not_rising_despite_gain_goal_under_adherent_coverage');
   }
+  void recomposition;
   return { ...base, status: 'no-change-indicated', reasons: ['weight_trend_consistent_with_goal'], missingEvidence: [] };
 }

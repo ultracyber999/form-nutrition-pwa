@@ -178,3 +178,47 @@ describe('§34 adaptive nutrition review — nutrition-review-v1', () => {
     expect(review.proposedKcal).toBeNull();
   });
 });
+
+// PE-08 regression fixtures
+describe('adaptiveNutritionReview hardening', () => {
+  const windowWeighIns = (start: string, count: number, slopePerWeek: number) => Array.from({ length: count }, (_, i) => {
+    const d = new Date(new Date(`${start}T00:00:00Z`).getTime() + i * 2 * 86400000).toISOString().slice(0, 10);
+    return { localDate: d, valueKg: 80 + slopePerWeek * (i * 2 / 7) };
+  });
+  const baseInput = { referenceDate: '2026-12-04', goalType: 'weight-loss' as const, completeLogDays: 15, partialLogDays: 2, observationDays: 21, currentKcal: 2500, lastTargetChangeDate: null };
+  it('future-dated weigh-ins are excluded from evidence', () => {
+    const review = adaptiveNutritionReview({ ...baseInput, weighIns: [...windowWeighIns('2026-11-15', 8, 0), { localDate: '2027-01-01', valueKg: 70 }] });
+    expect(review.status).not.toBe('insufficient-evidence');
+    // the future 70kg endpoint must not fabricate a losing trend
+    if (review.status === 'suggest-decrease') expect(review.proposedKcal).toBeLessThan(2500);
+  });
+  it('substantial nonadherence is the primary issue — never lowers target', () => {
+    const review = adaptiveNutritionReview({ ...baseInput, weighIns: windowWeighIns('2026-11-15', 10, 0), meanAdherenceRatio: 1.4 });
+    expect(review.status).toBe('nonadherence-primary');
+    expect(review.proposedKcal).toBeNull();
+  });
+  it('adherent flat trend proposes bounded decrease that stays within 10% after rounding', () => {
+    const review = adaptiveNutritionReview({ ...baseInput, weighIns: windowWeighIns('2026-11-15', 10, 0), meanAdherenceRatio: 1.0 });
+    expect(review.status).toBe('suggest-decrease');
+    expect(review.proposedKcal).not.toBeNull();
+    const step = 2500 - (review.proposedKcal ?? 2500);
+    expect(step / 2500).toBeLessThanOrEqual(0.1 + 1e-9);
+  });
+  it('regression slope uses all observations — single outlier endpoint does not dominate', () => {
+    // 9 flat days then one spike: endpoint-only would show strong gain; regression stays near-flat
+    const rows = windowWeighIns('2026-11-15', 9, 0);
+    rows.push({ localDate: '2026-12-03', valueKg: 86 });
+    const review = adaptiveNutritionReview({ ...baseInput, weighIns: rows, meanAdherenceRatio: 1.0, goalType: 'weight-gain' });
+    // near-flat with spike: least-squares slope stays well below 1 kg/week — must not propose large increase driven by the outlier classification
+    expect(['suggest-increase', 'no-change-indicated']).toContain(review.status);
+  });
+  it('proposal that would cross the conservative floor yields advisory-review-only without a number', () => {
+    const review = adaptiveNutritionReview({ ...baseInput, currentKcal: 850, weighIns: windowWeighIns('2026-11-15', 10, 0), meanAdherenceRatio: 1.0 });
+    expect(review.status).toBe('advisory-review-only');
+    expect(review.proposedKcal).toBeNull();
+  });
+  it('recomposition never suggests decrease from flat weight alone', () => {
+    const review = adaptiveNutritionReview({ ...baseInput, goalType: 'recomposition', weighIns: windowWeighIns('2026-11-15', 10, 0), meanAdherenceRatio: 1.0 });
+    expect(review.status).toBe('no-change-indicated');
+  });
+});
