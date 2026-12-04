@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { TrainingProgram, TrainingDay, ExercisePrescription } from '@form/contracts';
-import { createProgram, editProgram, duplicateProgram, currentProgramVersion, generateProgramDeloadAdjustment, effectivePrescription, exerciseLibrary } from '@form/domain';
+import { createProgram, editProgram, duplicateProgram, currentProgramVersion, generateProgramDeloadAdjustment, effectivePrescription, exerciseLibrary, proposePrescriptionProgression, resolveRecoveryContext } from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card } from '../components/common';
@@ -51,7 +51,7 @@ function validateDays(days: TrainingDay[]): string | null {
 // library selection, day/weekday management, validated input, immutable versioning.
 export function ProgramManager() {
   const { repo, currentDate, refresh, setAnnounce } = useForm();
-  const state = useAsync(async () => ({ store: await repo.getTrainingProgramStore(), templates: await repo.listWorkoutTemplates() }), []);
+  const state = useAsync(async () => ({ store: await repo.getTrainingProgramStore(), templates: await repo.listWorkoutTemplates(), sessions: await repo.listCanonicalWorkouts(), checkins: await repo.listCheckins() }), []);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -59,7 +59,9 @@ export function ProgramManager() {
   const [draftPhase, setDraftPhase] = useState<TrainingProgram['phase']>('neutral');
   const [draftDays, setDraftDays] = useState<TrainingDay[]>([]);
   if (state.loading || !state.data) return null;
-  const { store, templates } = state.data;
+  const { store, templates, sessions, checkins } = state.data;
+  const recoveryContext = resolveRecoveryContext(checkins, currentDate);
+  const activeDeloadOverlay = store.adjustments.some((row) => (row.state === 'active' || row.state === 'scheduled') && row.startDate <= currentDate && row.endDate >= currentDate);
   const active = store.programs.find((row) => row.id === store.activeProgramId) ?? null;
 
   async function persist(program: TrainingProgram) {
@@ -239,6 +241,40 @@ export function ProgramManager() {
           </div>
         );
       })}
+      {active ? (() => {
+        const version = currentProgramVersion(active);
+        if (!version) return null;
+        const proposals = version.trainingDays.flatMap((day) => day.prescriptions.map((rx) => ({ day, rx, proposal: proposePrescriptionProgression(rx, sessions, { referenceDate: currentDate, phase: active.phase, recoveryEvidenceSufficient: recoveryContext.evidenceSufficient, activeDeload: activeDeloadOverlay }) })));
+        const actionable = proposals.filter((row) => row.proposal.kind === 'increase-load');
+        if (!proposals.length) return null;
+        return (
+          <div className="notice" style={{ textAlign: 'start' }}>
+            <div className="split"><b>הצעות התקדמות (אישור מפורש בלבד)</b><span className="pill">{actionable.length} להעלאה</span></div>
+            <ul className="compact-list">
+              {proposals.slice(0, 12).map(({ rx, proposal }) => (
+                <li key={rx.id}>
+                  {rx.displayNameHe}: {proposal.kind === 'increase-load' ? <bdi>העלאת עומס מוצעת {rx.prescribedLoadValue ?? '?'}→{proposal.proposedLoadValue} {rx.loadUnit}</bdi> : proposal.kind === 'progress-reps' ? 'התקדמות בחזרות בטווח — העומס נשמר' : proposal.kind === 'hold' ? 'ללא שינוי' : proposal.kind === 'blocked' ? `חסום: ${proposal.reasons[0] ?? ''}` : `אין מספיק ראיות — ${proposal.reasons[0] ?? 'הקשר לא ידוע'}`}
+                  {proposal.kind === 'increase-load' && proposal.proposedLoadValue !== null ? <button type="button" style={{ marginInlineStart: 8 }} disabled={busy} onClick={() => {
+                    // Confirmation writes a new immutable program version — never an in-place edit.
+                    const versionNow = currentProgramVersion(active);
+                    if (!versionNow) return;
+                    const days = structuredClone(versionNow.trainingDays);
+                    for (const day of days) {
+                      const index = day.prescriptions.findIndex((row) => row.id === rx.id);
+                      if (index >= 0) {
+                        const current = day.prescriptions[index];
+                        if (current) day.prescriptions[index] = { ...current, prescribedLoadValue: proposal.proposedLoadValue };
+                      }
+                    }
+                    void persist(editProgram(active, days, new Date().toISOString(), `progression-confirmed:${rx.id}`).program);
+                  }}>אשר העלאה (גרסה חדשה)</button> : null}
+                </li>
+              ))}
+            </ul>
+            <small className="card-muted">כל הסטים הכשירים חייבים להשלים את יעד החזרות — לא רק הסט הטוב ביותר. החלטות מבוססות progressionAdvice בלבד; דילואד פעיל חוסם.</small>
+          </div>
+        );
+      })() : null}
       {store.adjustments.filter((row) => row.state === 'scheduled' || row.state === 'active').map((adjustment) => (
         <div key={adjustment.id} className="notice" role="status">
           <div className="split"><span>שכבת דילואד {adjustment.state === 'active' ? 'פעילה' : 'מתוזמנת'}: <bdi>{adjustment.startDate}→{adjustment.endDate}</bdi> (מקור גרסה {adjustment.sourceProgramVersion} — התוכנית לא שונתה)</span>
