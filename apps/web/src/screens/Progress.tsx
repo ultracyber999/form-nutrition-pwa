@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { generateProgramDeloadAdjustment, weeklyPlannedAdherence, currentProgramVersion, resolveRecoveryContext, adaptiveSourceFingerprint, evidenceEpisodeKey, resolveStaleNotifications, applyNotificationAction, assessAdaptivePerformance, canonicalPerformanceIntelligence, evaluateNotification, generateDeloadProposal, transitionDeload, compareWeeks, completeDayIntakes, filterRange, goalProgress, preferredDailyMeasurements, sleepPerformanceCorrelation, todayInTimeZone, trailingAverage, unifiedAdaptiveDecision, resolveDateRange, type RangeSelection} from '@form/domain';
+import { generateProgramDeloadAdjustment, weeklyPlannedAdherence, currentProgramVersion, adaptiveSourceFingerprint, evidenceEpisodeKey, resolveStaleNotifications, applyNotificationAction, assessAdaptivePerformance, canonicalPerformanceIntelligence, evaluateNotification, generateDeloadProposal, transitionDeload, compareWeeks, completeDayIntakes, filterRange, goalProgress, preferredDailyMeasurements, sleepPerformanceCorrelation, todayInTimeZone, trailingAverage, coordinatedAdaptiveRecommendations, resolveDateRange, type RangeSelection} from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, MetricTile, PageHeader } from '../components/common';
@@ -40,9 +40,11 @@ export function ProgressScreen() {
     // because duplicate/cooldown logic in the domain layer suppresses repeat writes.
     const nowIso = new Date().toISOString();
     const referenceDate = todayInTimeZone(timezone);
-    const assessment = assessAdaptivePerformance(canonicalWorkouts, { referenceDate });
-    const recoveryContext = resolveRecoveryContext(checkins, referenceDate);
-    const decision = unifiedAdaptiveDecision({ referenceDate, assessment, recoveryEvidenceSufficient: recoveryContext.evidenceSufficient === true, recoveryImpaired: recoveryContext.impairedRecovery, painOrRecoveryConcern: recoveryContext.explicitConcern || undefined });
+    // A3: notifications derive from the same coordinator as every other surface —
+    // identical evidence can never produce contradictory cross-surface advice.
+    const coordinatedNotif = coordinatedAdaptiveRecommendations(canonicalWorkouts, { referenceDate, checkins });
+    const assessment = coordinatedNotif.assessment;
+    const decision = coordinatedNotif.decision;
     const fingerprint = adaptiveSourceFingerprint(canonicalWorkouts);
     const evaluations: Array<[Parameters<typeof evaluateNotification>[0], string, string[]]> = [];
     // AT-09/10: episode identity derives from the supporting evidence, never today's date —
@@ -97,8 +99,9 @@ export function ProgressScreen() {
   const recovery = sleepPerformanceCorrelation(state.data.checkins, state.data.canonicalWorkouts);
   const weeklyComparison = compareWeeks(state.data.canonicalWorkouts, today);
   const adaptiveAssessment = assessAdaptivePerformance(state.data.canonicalWorkouts, { referenceDate: today });
-  const adaptiveRecoveryContext = resolveRecoveryContext(state.data.checkins, today);
-  const adaptiveDecision = unifiedAdaptiveDecision({ referenceDate: today, assessment: adaptiveAssessment, recoveryEvidenceSufficient: adaptiveRecoveryContext.evidenceSufficient === true, recoveryImpaired: adaptiveRecoveryContext.impairedRecovery, painOrRecoveryConcern: adaptiveRecoveryContext.explicitConcern || undefined });
+  // A3: one authoritative coordinator — identical evidence yields identical advice everywhere.
+  const coordinated = coordinatedAdaptiveRecommendations(state.data.canonicalWorkouts, { referenceDate: today, checkins: state.data.checkins, activeDeload: state.data.adaptiveStore.deloadPlans.some((plan) => plan.state === 'active' || plan.state === 'confirmed') });
+  const adaptiveDecision = coordinated.decision;
   const deloadDraft = adaptiveDecision.deloadProposal.proposed ? generateDeloadProposal(state.data.canonicalWorkouts, { referenceDate: today }) : null;
   const activeDeload = state.data.adaptiveStore.deloadPlans.find((plan) => plan.state === 'confirmed' || plan.state === 'active') ?? null;
   const programStoreData = state.data.programStore;

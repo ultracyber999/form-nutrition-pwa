@@ -10,6 +10,7 @@ import { preferredDailyMeasurements, trailingAverage } from './analytics';
 import { addDays } from './dates';
 import { parseQuantityAndName, splitMealItems } from './mealParsing';
 import { assessAdaptivePerformance, assessCuttingStrengthRetention, unifiedAdaptiveDecision } from './adaptiveTraining';
+import { coordinatedAdaptiveRecommendations } from './adaptiveCoordinator';
 import { resolveRecoveryContext } from './recoveryContext';
 import { compareWeeks, compareExerciseWeeks, exerciseWeeklyTrend } from './weeklyPerformance';
 import { generateDeloadProposal, assessPostDeload } from './deloadEngine';
@@ -300,12 +301,11 @@ export async function runAssistantTool(call: unknown, context: AssistantContext)
     const intelligence = canonicalPerformanceIntelligence(sessions, { referenceDate, days: 'days' in intent ? intent.days : 90 });
     if (intent.tool === 'training.getConsistency') return { kind: 'consistency', consistency: intelligence.consistency };
     const checkins = context.readCheckins ? await context.readCheckins() : [];
-    const recovery = resolveRecoveryContext(checkins, referenceDate);
     if (intent.tool === 'training.adaptiveStatus') {
-      const assessment = assessAdaptivePerformance(sessions, { referenceDate });
-      // AT-01: shared recovery context passed into every adaptive decision consumer.
-      const decision = unifiedAdaptiveDecision({ referenceDate, assessment, recoveryEvidenceSufficient: recovery.evidenceSufficient === true, recoveryImpaired: recovery.impairedRecovery, painOrRecoveryConcern: recovery.explicitConcern || undefined });
-      return { kind: 'adaptive-status', assessment, decision, recovery };
+      // A3: the shared coordinator is the single recommendation authority — every
+      // consumer surfaces identical decisions for identical evidence.
+      const coordinated = coordinatedAdaptiveRecommendations(sessions, { referenceDate, checkins });
+      return { kind: 'adaptive-status', assessment: coordinated.assessment, decision: coordinated.decision, recovery: coordinated.recovery };
     }
     if (intent.tool === 'training.weeklyComparison') {
       return { kind: 'weekly-comparison', comparison: compareWeeks(sessions, referenceDate) };
