@@ -36,13 +36,25 @@ export function trailingAverage(points: DailyWeightPoint[], endDate: string, len
   };
 }
 
-export type RangeKey = '7d' | '30d' | '90d' | 'all';
+export type RangeKey = '7d' | '30d' | '90d' | 'all' | 'week' | 'prev-week' | '180d' | '365d';
 
 export function filterRange<T extends { localDate: string }>(rows: T[], endDate: string, range: RangeKey): T[] {
   if (range === 'all') return rows;
-  const days = range === '7d' ? 7 : range === '30d' ? 30 : 90;
-  const start = addDays(endDate, -(days - 1));
-  return rows.filter((row) => compareDates(row.localDate, start) >= 0 && compareDates(row.localDate, endDate) <= 0);
+  if (range === 'week' || range === 'prev-week') {
+    // Sunday-start calendar week (Israeli locale), computed on the owner's local dates.
+    const end = new Date(`${endDate}T00:00:00Z`);
+    const dow = end.getUTCDay(); // 0 = Sunday
+    const weekStart = new Date(end);
+    weekStart.setUTCDate(end.getUTCDate() - dow - (range === 'prev-week' ? 7 : 0));
+    const weekEnd = new Date(weekStart);
+    weekEnd.setUTCDate(weekStart.getUTCDate() + 6);
+    const start = weekStart.toISOString().slice(0, 10);
+    const finish = weekEnd.toISOString().slice(0, 10);
+    return rows.filter((row) => row.localDate >= start && row.localDate <= finish);
+  }
+  const days = range === '7d' ? 7 : range === '30d' ? 30 : range === '90d' ? 90 : range === '180d' ? 180 : 365;
+  const start = new Date(new Date(`${endDate}T00:00:00Z`).getTime() - (days - 1) * 86400000).toISOString().slice(0, 10);
+  return rows.filter((row) => row.localDate >= start && row.localDate <= endDate);
 }
 
 export function completeDayIntakes(entries: FoodEntry[], diaryDays: DiaryDay[]): Array<{ localDate: string; kcal: number; proteinG: number; completeEnergy: boolean }> {

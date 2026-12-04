@@ -753,3 +753,39 @@ button, a { -webkit-tap-highlight-color: transparent; }
 @media (max-width: 430px) {
   .proposal-facts { max-height: 20vh; overflow-y: auto; overscroll-behavior: contain; }
 }
+
+/* ——— Part V Performance Lab ——— */
+.performance-lab{display:flex;flex-direction:column;gap:1rem}
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.6rem}
+.kpi-card{background:var(--surface-2,var(--card));border:1px solid var(--border);border-radius:.8rem;padding:.7rem .8rem;display:flex;flex-direction:column;gap:.15rem}
+.kpi-card b{font-size:1.35rem;font-variant-numeric:tabular-nums}
+.kpi-card.deload{border-color:var(--warn,#c90)}
+.overview-chart-wrap{margin-top:.8rem}
+.overview-chart{width:100%;height:auto;display:block}
+.volume-bar{fill:var(--accent,#4a7)}
+.volume-bar.deload{fill:var(--warn,#ca3);opacity:.75}
+.deload-marker{font-size:9px;fill:var(--warn,#ca3)}
+.axis{stroke:var(--border);stroke-width:1}
+.gridline{stroke:var(--border);stroke-width:.5;opacity:.5}
+.axis-label{font-size:9px;fill:var(--muted)}
+.axis-units{font-size:10px;fill:var(--muted)}
+.observation-link{stroke:var(--accent,#4a7);stroke-width:1.5;opacity:.6}
+.observation-dot{fill:var(--accent,#4a7)}
+.chart-caption{display:block;margin-bottom:.3rem;color:var(--muted)}
+.lab-controls{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+.lab-controls .input{max-width:220px}
+.exercise-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:.7rem}
+.exercise-card{background:var(--surface-2,var(--card));border:1px solid var(--border);border-radius:.8rem;padding:.7rem}
+.exercise-card-header{display:flex;justify-content:space-between;align-items:flex-start;width:100%;background:none;border:none;text-align:start;cursor:pointer;padding:0;color:inherit;font:inherit}
+.exercise-card-body{margin-top:.5rem;display:flex;flex-direction:column;gap:.3rem}
+.rep-comparison{display:flex;align-items:center;gap:.7rem}
+.rep-comparison b{font-size:1.2rem;font-variant-numeric:tabular-nums}
+.rep-comparison .arrow{color:var(--muted)}
+.delta.positive{color:var(--good,#2a5)}
+.delta.negative{color:var(--danger,#c33)}
+.pill.trend-progressing{background:color-mix(in srgb,var(--good,#2a5) 18%,transparent)}
+.pill.trend-deteriorating{background:color-mix(in srgb,var(--danger,#c33) 18%,transparent)}
+.sparkline polyline{stroke:var(--accent,#4a7)}
+.sparkline-dot{fill:var(--accent,#4a7)}
+.exercise-detail{margin-top:.7rem;border-top:1px solid var(--border);padding-top:.6rem}
+.lab-chart{width:100%;height:auto}

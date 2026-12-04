@@ -4,6 +4,7 @@ import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, MetricTile, PageHeader } from '../components/common';
 import { TrendChart } from '../components/TrendChart';
+import { PerformanceLab } from '../components/PerformanceLab';
 import { fmt, fmtSigned, shortDateLabel } from '../utils';
 
 function MiniPerformanceTrend({ points }: { points: Array<{ loadKg: number; reps: number; date: string }> }) {
@@ -81,7 +82,7 @@ export function ProgressScreen() {
   const trailing = trailingAverage(weightsAll, today, 7, 4);
   const latestWeight = weightsAll.at(-1)?.valueKg ?? null;
   const progress = goalProgress(state.data.goal, latestWeight);
-  const coverageDays = range === '7d' ? 7 : range === '30d' ? 30 : range === '90d' ? 90 : null;
+  const coverageDays = range === '7d' || range === 'week' ? 7 : range === 'prev-week' ? 14 : range === '30d' ? 30 : range === '90d' ? 90 : range === '180d' ? 180 : range === '365d' ? 365 : null;
   const intelligenceDays = coverageDays ?? 3650;
   const performance = canonicalPerformanceIntelligence(state.data.canonicalWorkouts, { referenceDate: today, days: intelligenceDays });
   const recovery = sleepPerformanceCorrelation(state.data.checkins, state.data.canonicalWorkouts);
@@ -102,7 +103,8 @@ export function ProgressScreen() {
   return (
     <div className="stack-lg">
       <PageHeader kicker="04 / EVOLVE" title="התקדמות לאורך זמן" subtitle="נקודות אמיתיות בלבד, פערים גלויים, וטבלה נגישה לכל גרף." />
-      <div className="segmented" role="group" aria-label="טווח תאריכים">{(['7d','30d','90d','all'] as RangeKey[]).map((key) => <button key={key} type="button" aria-pressed={range === key} onClick={() => setRange(key)}>{key === 'all' ? 'הכול' : key.replace('d', ' ימים')}</button>)}</div>
+      <div className="segmented" role="group" aria-label="טווח תאריכים">{(['week','prev-week','30d','90d','180d','365d','all'] as RangeKey[]).map((key) => <button key={key} type="button" aria-pressed={range === key} onClick={() => setRange(key)}>{key === 'all' ? 'הכול' : key === 'week' ? 'שבוע נוכחי' : key === 'prev-week' ? 'שבוע קודם' : key === '30d' ? 'חודש' : key === '90d' ? '3 חודשים' : key === '180d' ? '6 חודשים' : key === '365d' ? 'שנה' : key}</button>)}</div>
+      <PerformanceLab sessions={state.data.canonicalWorkouts} programStore={state.data.programStore} adaptiveStore={state.data.adaptiveStore} referenceDate={today} days={range === 'all' ? 3650 : range === 'week' || range === 'prev-week' ? 14 : range === '30d' ? 30 : range === '90d' ? 90 : range === '180d' ? 180 : 365} />
       <div className="grid grid-4">
         <MetricTile label="משקל אחרון" value={latestWeight} digits={1} unit="ק״ג" context={weightsAll.at(-1) ? `מדידה ${weightsAll.at(-1)?.localDate}` : 'אין מדידות'} icon="▣" />
         <MetricTile label="ממוצע 7 ימים" value={trailing.average} digits={1} unit="ק״ג" context={trailing.average === null ? 'אין מספיק מדידות להצגת ממוצע' : `כיסוי ${trailing.coverage}/7`} icon="⌁" />
