@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { CanonicalWorkoutSession, TrainingProgramStore, AdaptiveStore } from '@form/contracts';
-import { canonicalPerformanceIntelligence, assessAdaptivePerformance, weeklyPlannedAdherence, type ExercisePerformanceTimeline } from '@form/domain';
+import { canonicalPerformanceIntelligence, assessAdaptivePerformance, weeklyPlannedAdherence, type ExercisePerformanceTimeline, canonicalWorkoutMetrics} from '@form/domain';
 import { fmt, fmtSigned } from '../utils';
 
 // Part V — Performance Lab: hero overview → per-exercise progression → evidence drill-down.
@@ -144,23 +144,20 @@ export function PerformanceLab({ sessions, programStore, adaptiveStore, referenc
     return { eligible, progressing, stable, deteriorating, insufficient, reconciles: progressing + stable + deteriorating + insufficient === eligible };
   }, [assessment]);
 
-  // Dominant overview: weekly full-repetition volume load — discrete weekly bars, deload weeks annotated.
+  // Dominant overview: weekly full-repetition volume — PE-01: authoritative
+  // canonicalWorkoutMetrics handles bar mass, per-hand/per-side, machine stacks,
+  // mixed units and drop sets; no component-level volume arithmetic. A week is
+  // flagged incomplete when any session reports incomplete coverage — the chart
+  // never presents a known subtotal as complete volume.
   const weeklyVolume = useMemo(() => {
-    const byWeek = new Map<string, { volume: number; sessions: number }>();
+    const byWeek = new Map<string, { volume: number; sessions: number; incomplete: boolean }>();
     for (const session of sessions) {
       if (session.status !== 'completed' || session.localDate < startDate || session.localDate > referenceDate) continue;
       const key = weekKey(session.localDate);
-      const entry = byWeek.get(key) ?? { volume: 0, sessions: 0 };
-      for (const exercise of session.exercises) {
-        for (const set of exercise.sets) {
-          if (set.kind !== 'working' || set.status !== 'complete') continue;
-          for (const segment of set.segments) {
-            if (segment.role !== 'primary' || segment.repStatus !== 'exact' || segment.fullReps === null || segment.loadApproximate || segment.loadValue === null) continue;
-            const kg = segment.loadUnit === 'lb' ? segment.loadValue * 0.45359237 : segment.loadValue;
-            entry.volume += kg * segment.fullReps * (segment.sidesPerformed === 2 ? 2 : 1);
-          }
-        }
-      }
+      const entry = byWeek.get(key) ?? { volume: 0, sessions: 0, incomplete: false };
+      const metrics = canonicalWorkoutMetrics(session);
+      entry.volume += metrics.fullVolumeKg ?? 0;
+      if (!metrics.complete) entry.incomplete = true;
       entry.sessions += 1;
       byWeek.set(key, entry);
     }
@@ -296,8 +293,8 @@ export function PerformanceLab({ sessions, programStore, adaptiveStore, referenc
             const height = (row.volume / maxVolume) * 100;
             const isDeload = deloadWeeks.has(row.week);
             return <g key={row.week}>
-              <rect x={x} y={110 - height} width={width} height={height} className={isDeload ? 'volume-bar deload' : 'volume-bar'}>
-                <title>שבוע {row.week}: {fmt(row.volume, 0)} ק״ג×חזרות · {row.sessions} אימונים{isDeload ? ' · דילואד מתוכנן' : ''}</title>
+              <rect x={x} y={110 - height} width={width} height={height} className={isDeload ? 'volume-bar deload' : 'volume-bar'} fill-opacity={row.incomplete ? 0.55 : 1}>
+                <title>שבוע {row.week}: {fmt(row.volume, 0)} ק״ג×חזרות · {row.sessions} אימונים{isDeload ? ' · דילואד מתוכנן' : ''}{row.incomplete ? ' · כיסוי חלקי — סכום חלקי ידוע, לא נפח מלא' : ''}</title>
               </rect>
               {isDeload ? <text x={x + width / 2} y={104 - height} className="deload-marker" textAnchor="middle">ד</text> : null}
               <text x={x + width / 2} y={124} className="axis-label" textAnchor="middle">{row.week.slice(5)}</text>

@@ -274,3 +274,11 @@ describe('strict historical exact-evidence eligibility',()=>{
   expect(selectComparableHistoricalExercise(active,'current',[historical('valid',makeSegment({}))])?.exercise.sets).toHaveLength(1);
  });
 });
+
+// PE-01 regression: independent fixture — 40 kg plates per side + 20 kg bar × 8 repetitions
+// must equal 800 kg·reps through authoritative domain quantification.
+it('pe01 barbell plates per side volume is authoritative 800 kg·reps', () => {
+  const seg = segment({ loadBasis: 'barbell_plates_per_side', loadValue: 40, sidesPerformed: 2, barMassKg: 20, fullReps: 8, repStatus: 'exact' });
+  const q = quantifySegment(seg);
+  expect(q.fullVolumeKg).toBe(800);
+});
