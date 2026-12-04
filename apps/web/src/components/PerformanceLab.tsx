@@ -334,7 +334,6 @@ export function PerformanceLab({ sessions, programStore, adaptiveStore, referenc
   ), [intelligence, referenceDate, heatmapWeeks, deloadWeeks]);
 
   const activeDeload = adaptiveStore.deloadPlans.find((row) => row.state === 'active' || row.state === 'confirmed') ?? null;
-  const maxVolume = Math.max(1, ...weeklyVolume.map((row) => row.volume));
   const overviewValue = (row: { volume: number; sessions: number }) => overviewMetric === 'volume' ? row.volume : row.sessions;
   const overviewMax = Math.max(1, ...weeklyVolume.map(overviewValue));
 
