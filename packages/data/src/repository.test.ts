@@ -37,7 +37,7 @@ async function onboarded(repo: FormRepository): Promise<void> {
       sleepMinutesMin: syntheticPlan.sleepMinutesMin,
       sleepMinutesMax: syntheticPlan.sleepMinutesMax,
       strengthSessionsPerWeek: syntheticPlan.strengthSessionsPerWeek,
-      reason: 'test'
+      reason: 'test', policyVersion: 'test-v1'
     }
   });
 }
@@ -505,4 +505,30 @@ describe('catalog package activation quarantine and rollback',()=>{
   await expect(second.activateCatalogPackage(jsonl,'pkg-macro',{...verification,minMacroKnown:{proteinG:1}})).rejects.toThrow('macro-availability');
  });
 
+});
+
+describe('A2 plan revision atomicity', () => {
+  it('rejects stale proposals when the latest plan changed since review', async () => {
+    const repo = repository();
+    await onboarded(repo);
+    const plans = await repo.listPlans();
+    const latest = plans.at(-1);
+    expect(latest).toBeTruthy();
+    const revision = { effectiveFrom: '2026-12-05', kcal: 2300, proteinG: 150, fatG: 70, fiberG: 30, steps: 8000, waterMl: 2500, sleepMinutesMin: 420, sleepMinutesMax: 540, strengthSessionsPerWeek: 4, reason: 'test', policyVersion: 'test-v1' };
+    // correct expected id succeeds
+    const created = await repo.createPlanRevision({ ...revision, effectiveFrom: '2026-12-05' }, { expectedLatestPlanId: latest?.id ?? '' });
+    expect(created.kcal).toBe(2300);
+    // stale expected id rejected — nothing written
+    await expect(repo.createPlanRevision({ ...revision, effectiveFrom: '2026-12-06' }, { expectedLatestPlanId: 'wrong-id' })).rejects.toThrow(/stale|target changed/);
+    expect((await repo.listPlans()).filter((row) => row.effectiveFrom === '2026-12-06')).toHaveLength(0);
+  });
+  it('idempotent reconfirmation returns the existing plan without duplication', async () => {
+    const repo = repository();
+    await onboarded(repo);
+    const revision = { effectiveFrom: '2026-12-07', kcal: 2400, proteinG: 150, fatG: 70, fiberG: 30, steps: 8000, waterMl: 2500, sleepMinutesMin: 420, sleepMinutesMax: 540, strengthSessionsPerWeek: 4, reason: 'adaptive-review idem-1 test', policyVersion: 'nutrition-review-v1' };
+    const first = await repo.createPlanRevision(revision, { idempotencyKey: 'idem-1' });
+    const again = await repo.createPlanRevision(revision, { idempotencyKey: 'idem-1' });
+    expect(again.id).toBe(first.id);
+    expect((await repo.listPlans()).filter((row) => row.effectiveFrom === '2026-12-07')).toHaveLength(1);
+  });
 });

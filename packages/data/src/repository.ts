@@ -315,7 +315,7 @@ export class FormRepository {
     return this.db.nutritionPlans.orderBy('effectiveFrom').toArray();
   }
 
-  async createPlanRevision(input: Omit<NutritionPlan, 'id' | 'createdAt' | 'carbG'> & { carbG?: number }, options: { allowHistoricalCorrection?: boolean } = {}): Promise<NutritionPlan> {
+  async createPlanRevision(input: Omit<NutritionPlan, 'id' | 'createdAt' | 'carbG'> & { carbG?: number }, options: { allowHistoricalCorrection?: boolean; expectedLatestPlanId?: string; idempotencyKey?: string } = {}): Promise<NutritionPlan> {
     const now = this.now();
     const plan: NutritionPlan = {
       ...input,
@@ -335,14 +335,31 @@ export class FormRepository {
     if (options.allowHistoricalCorrection && !plan.reason?.startsWith('historical-correction:')) {
       throw new RepositoryError('historical-correction-reason-required', 'Historical corrections require a reason beginning with historical-correction:');
     }
+    let idempotentExisting: NutritionPlan | null = null;
     await inTransaction(this.db, [this.db.nutritionPlans, this.db.outbox], async () => {
       if ((await this.db.nutritionPlans.where('effectiveFrom').equals(plan.effectiveFrom).count()) > 0) {
+        // A2 idempotency: an identical reconfirmation for the same effective date and
+        // targets is a no-op returning the existing plan, never a duplicate error.
+        const existing = await this.db.nutritionPlans.where('effectiveFrom').equals(plan.effectiveFrom).first();
+        if (existing && options.idempotencyKey && existing.reason?.includes(options.idempotencyKey) && existing.kcal === plan.kcal) {
+          idempotentExisting = existing;
+          return;
+        }
         throw new RepositoryError('duplicate-plan-date', 'A plan already exists for this effective date');
+      }
+      // A2 atomic expected-revision: the proposal basis must still be the latest plan —
+      // a stale proposal (target changed in another tab/session since review) is rejected
+      // inside the same transaction that would write the revision.
+      if (options.expectedLatestPlanId) {
+        const latest = (await this.db.nutritionPlans.orderBy('effectiveFrom').toArray()).at(-1);
+        if (!latest || latest.id !== options.expectedLatestPlanId) {
+          throw new RepositoryError('stale-plan-proposal', 'The nutrition target changed since this proposal was computed — review must be recomputed');
+        }
       }
       await this.db.nutritionPlans.add(plan);
       await this.queueOutbox({ entityType: 'nutritionPlan', entityId: plan.id, operation: 'create', baseVersion: 0, schemaVersion: 1, payloadJson: JSON.stringify(plan) });
     });
-    return plan;
+    return idempotentExisting ?? plan;
   }
 
   invalidateCatalogCache(broadcast = true): void {
