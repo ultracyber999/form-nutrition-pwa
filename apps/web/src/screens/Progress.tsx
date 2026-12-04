@@ -167,19 +167,19 @@ export function ProgressScreen() {
                 const now = new Date().toISOString();
                 const transition = transitionDeload('draft', 'confirm', now);
                 if ('error' in transition) return;
-                void repo.saveDeloadPlan({
+                // F-03: plan + overlay commit atomically — no partial confirmation is possible.
+                const endDate = new Date(new Date(today + 'T00:00:00Z').getTime() + (deloadDraft.durationDays - 1) * 86400000).toISOString().slice(0, 10);
+                const adjustment = activeProgram
+                  ? generateProgramDeloadAdjustment(activeProgram, { id: crypto.randomUUID(), startDate: today, endDate }, now)
+                  : null;
+                if (adjustment && 'error' in adjustment) return;
+                void repo.confirmDeloadAtomically({
                   id: crypto.randomUUID(), policyVersion: 'deload-v1', exercises: deloadDraft.exercises,
                   durationDays: deloadDraft.durationDays, state: 'confirmed', evidenceDates: deloadDraft.evidenceDates,
-                  scheduledStartDate: today, originalProgramSnapshot: null,
+                  scheduledStartDate: today,
+                  originalProgramSnapshot: activeProgram ? { programId: activeProgram.id, sourceVersion: activeProgram.currentVersion, capturedAt: now } : null,
                   lifecycleEvents: [transition.event], createdAt: now, updatedAt: now
-                }).then(async () => {
-                  if (activeProgram) {
-                    const endDate = new Date(new Date(today + 'T00:00:00Z').getTime() + (deloadDraft.durationDays - 1) * 86400000).toISOString().slice(0, 10);
-                    const adjustment = generateProgramDeloadAdjustment(activeProgram, { id: crypto.randomUUID(), startDate: today, endDate }, new Date().toISOString());
-                    if (adjustment && !('error' in adjustment)) await repo.saveTemporaryAdjustment(adjustment);
-                  }
-                  forceRefresh((value) => value + 1);
-                });
+                }, adjustment && !('error' in adjustment) ? adjustment : null).then(() => forceRefresh((value) => value + 1));
               }}>אשר דילואד</button>
               <button type="button" onClick={() => {
                 const now = new Date().toISOString();

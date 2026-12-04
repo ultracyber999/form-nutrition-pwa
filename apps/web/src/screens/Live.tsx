@@ -318,19 +318,38 @@ export function LiveScreen(){
  return <div className="stack-lg live-page"><PageHeader kicker="02 / NIVNE LIVE" title="לייב אימון" subtitle="רישום שיחתי מקומי: הצעה, אישור, קבלת שמירה. אין AI מוסמך ואין כתיבה אוטומטית."/>
  {(() => {
    const store = state.data?.programStore;
-   const program = store?.programs.find((row) => row.id === store.activeProgramId) ?? null;
-   const version = program ? currentProgramVersion(program) : null;
-   if (!program || !version || !store) return null;
+   if (!store) return null;
+   // F-02: while a session is active its targets come from the immutable association
+   // captured at session start — never from the current program/rotation/overlay state.
+   const activeAssignment = session ? store.assignments.find((row) => row.canonicalSessionId === session.id) ?? null : null;
+   const program = activeAssignment
+     ? store.programs.find((row) => row.id === activeAssignment.programId) ?? null
+     : store.programs.find((row) => row.id === store.activeProgramId) ?? null;
+   if (!program) return null;
+   const version = activeAssignment
+     ? program.versions.find((row) => row.version === activeAssignment.programVersion) ?? null
+     : currentProgramVersion(program);
+   if (!version) return null;
    const today = new Date().toISOString().slice(0, 10);
-   // Flexible rotation: next planned day is the first training day without a completed
-   // assignment in the current rotation cycle — never a forced rigid weekday.
-   const cursor = resolveRotationCursor(program, store.assignments);
-   const nextDay = version.trainingDays.find((day) => day.id === cursor.nextTrainingDayId) ?? null;
-   if (!nextDay) return null;
-   return <Card><div className="split"><div><p className="route-kicker">PLANNED</p><h2>אימון מתוכנן: {nextDay.label}</h2></div><span className="pill">{program.name} · גרסה {program.currentVersion}</span></div>
-     <ul className="compact-list">{nextDay.prescriptions.map((prescription) => {
-       const effective = effectivePrescription(prescription, store.adjustments, today, program.id);
-       return <li key={prescription.id}>{prescription.displayNameHe}: <bdi>{effective.targetSets}×{prescription.repRangeMin ?? '?'}-{prescription.repRangeMax ?? '?'}</bdi>{effective.prescribedLoadValue !== null ? ` · ${effective.prescribedLoadValue} ${prescription.loadUnit}` : ''}{effective.targetRir !== null ? ` · RIR ${effective.targetRir}` : ''}{effective.overlaid ? ' · דילואד' : ''}</li>;
+   let day = null as (typeof version.trainingDays)[number] | null;
+   let versionLabel = program.currentVersion;
+   if (activeAssignment?.trainingDayId) {
+     day = version.trainingDays.find((row) => row.id === activeAssignment.trainingDayId) ?? null;
+     versionLabel = activeAssignment.programVersion;
+   } else if (!session) {
+     const cursor = resolveRotationCursor(program, store.assignments);
+     day = version.trainingDays.find((row) => row.id === cursor.nextTrainingDayId) ?? null;
+   }
+   if (!day) return null;
+   const snapshotDate = activeAssignment?.localDate ?? today;
+   return <Card><div className="split"><div><p className="route-kicker">PLANNED</p><h2>אימון מתוכנן: {day.label}</h2></div><span className="pill">{program.name} · גרסה {versionLabel}{activeAssignment ? ' · נלכד בתחילת האימון' : ''}</span></div>
+     <ul className="compact-list">{day.prescriptions.map((prescription) => {
+       const snap = activeAssignment?.prescriptionSnapshot?.find((row) => row.prescriptionId === prescription.id);
+       const effective = snap ?? effectivePrescription(prescription, store.adjustments, snapshotDate, program.id);
+       const repMin = snap ? snap.repRangeMin : prescription.repRangeMin;
+       const repMax = snap ? snap.repRangeMax : prescription.repRangeMax;
+       const overlaid = snap ? snap.overlaid : effective.overlaid;
+       return <li key={prescription.id}>{prescription.displayNameHe}: <bdi>{effective.targetSets}×{repMin ?? '?'}-{repMax ?? '?'}</bdi>{effective.prescribedLoadValue !== null ? ` · ${effective.prescribedLoadValue} ${prescription.loadUnit}` : ''}{effective.targetRir !== null ? ` · RIR ${effective.targetRir}` : ''}{overlaid ? ' · דילואד' : ''}</li>;
      })}</ul>
      <small className="card-muted">רישום בפועל עצמאי מהתוכנית — סטים בפועל נרשמים כמין שהם; דילוג/החלפה/תוספת אינם שוברים את התוכנית.</small>
    </Card>;

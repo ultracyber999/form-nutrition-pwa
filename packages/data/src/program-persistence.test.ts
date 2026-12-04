@@ -124,3 +124,42 @@ describe('TP-06 persistence invariants', () => {
     } finally { await a.db.delete(); }
   });
 });
+
+describe('F-03 atomic deload confirmation', () => {
+  it('plan and overlay commit atomically; reconfirmation is idempotent; missing program rejects without partial state', async () => {
+    const a = repo('f03-atomic');
+    try {
+      await a.saveTrainingProgram(program);
+      const now = '2026-03-01T10:00:00.000Z';
+      const adjustment = {
+        id: crypto.randomUUID(), programId: program.id, sourceProgramVersion: 1, kind: 'deload' as const,
+        startDate: '2026-03-01', endDate: '2026-03-06',
+        adjustments: [], state: 'active' as const, createdAt: now, updatedAt: now
+      };
+      const plan = {
+        id: crypto.randomUUID(), policyVersion: 'deload-v1' as const, exercises: [], durationDays: 6, state: 'confirmed' as const,
+        evidenceDates: ['2026-02-20'], scheduledStartDate: '2026-03-01',
+        originalProgramSnapshot: { programId: program.id, sourceVersion: 1, capturedAt: now },
+        lifecycleEvents: [{ transition: 'confirm' as const, at: now, from: 'draft' as const, to: 'confirmed' as const, actor: 'owner' as const }],
+        createdAt: now, updatedAt: now
+      };
+      const first = await a.confirmDeloadAtomically(plan as never, adjustment);
+      expect(first.idempotent).toBe(false);
+      const store = await a.getTrainingProgramStore();
+      const adaptive = await a.getAdaptiveStore();
+      expect(store.adjustments.length).toBe(1);
+      expect(adaptive.deloadPlans.length).toBe(1);
+      // idempotent reconfirmation — no duplicates
+      const second = await a.confirmDeloadAtomically(plan as never, adjustment);
+      expect(second.idempotent).toBe(true);
+      expect((await a.getTrainingProgramStore()).adjustments.length).toBe(1);
+      expect((await a.getAdaptiveStore()).deloadPlans.length).toBe(1);
+      // missing program: adjustment rejected, no partial state
+      const badAdjustment = { ...adjustment, id: crypto.randomUUID(), programId: crypto.randomUUID() };
+      const badPlan = { ...plan, id: crypto.randomUUID() };
+      await expect(a.confirmDeloadAtomically(badPlan as never, badAdjustment)).rejects.toThrow(/missing program|deload-program-missing/);
+      expect((await a.getAdaptiveStore()).deloadPlans.length).toBe(1);
+      expect((await a.getTrainingProgramStore()).adjustments.length).toBe(1);
+    } finally { await a.db.delete(); }
+  });
+});

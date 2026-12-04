@@ -24,7 +24,7 @@ import type {
   WorkoutTemplate,
   WorkoutTemplateExercise
 } from '@form/contracts';
-import { adaptiveStoreSchema, trainingProgramSchema, trainingProgramStoreSchema, type TrainingProgramStore, type TrainingProgram, type ProgramAssignment, type TemporaryTrainingAdjustment, type AdaptiveStore, type DeloadPlan, type AdaptiveNotificationRecord, historyArchiveSchema, localIdentitySchema, workoutsSchema, workoutSessionSchema, workoutTemplateSchema, exportBundleSchema, foodEntrySchema, measurementSchema, dailyCheckinSchema, diaryDaySchema, nutritionPlanSchema, profileSchema, goalSchema, foodVersionSchema, mealTemplateSchema, recipeSchema, coachReviewSchema, canonicalWorkoutStoreSchema, canonicalWorkoutSessionSchema, liveStateSchema } from '@form/contracts';
+import { adaptiveStoreSchema, deloadPlanSchema, temporaryTrainingAdjustmentSchema, trainingProgramSchema, trainingProgramStoreSchema, type TrainingProgramStore, type TrainingProgram, type ProgramAssignment, type TemporaryTrainingAdjustment, type AdaptiveStore, type DeloadPlan, type AdaptiveNotificationRecord, historyArchiveSchema, localIdentitySchema, workoutsSchema, workoutSessionSchema, workoutTemplateSchema, exportBundleSchema, foodEntrySchema, measurementSchema, dailyCheckinSchema, diaryDaySchema, nutritionPlanSchema, profileSchema, goalSchema, foodVersionSchema, mealTemplateSchema, recipeSchema, coachReviewSchema, canonicalWorkoutStoreSchema, canonicalWorkoutSessionSchema, liveStateSchema } from '@form/contracts';
 import { calculateConsumed, compareDates, deriveCarbTargetG, todayInTimeZone, validatePlanTargets, canonicalFromLegacyWorkout, canonicalFromArchiveSession, legacyFromCanonicalWorkout, repairCanonicalWorkoutInvariants, repairCanonicalBarMassInvariantDeep } from '@form/domain';
 import { canCorrectEntryPortion, dateRange, foodMicronutrientsPerBasis, foodPortionMicronutrients, latestRecipeVersions, nutritionInsights, recipePortionSnapshot } from '@form/domain';
 import { builtinFoods } from '@form/test-data';
@@ -1467,6 +1467,33 @@ export class FormRepository {
         await this.db.meta.put({ key: 'nivne-training-programs-v1', value: trainingProgramStoreSchema.parse({ ...programStore, assignments }) });
       }
       return next;
+    });
+  }
+
+  // F-03: atomic deload confirmation — plan, overlay and lifecycle evidence commit
+  // together or not at all. Idempotent by plan id: re-confirming the same decision is a no-op.
+  async confirmDeloadAtomically(
+    plan: DeloadPlan,
+    adjustment: TemporaryTrainingAdjustment | null
+  ): Promise<{ idempotent: boolean }> {
+    return inTransaction(this.db, [this.db.meta], async () => {
+      const adaptiveStore = await this.getAdaptiveStore();
+      if (adaptiveStore.deloadPlans.some((row) => row.id === plan.id)) return { idempotent: true };
+      const validatedPlan = deloadPlanSchema.parse(plan);
+      const programStore = await this.getTrainingProgramStore();
+      if (adjustment) {
+        const validatedAdjustment = temporaryTrainingAdjustmentSchema.parse(adjustment);
+        const program = programStore.programs.find((row) => row.id === validatedAdjustment.programId);
+        if (!program) throw new RepositoryError('deload-program-missing', 'deload overlay references a missing program');
+        if (program.currentVersion !== validatedAdjustment.sourceProgramVersion && !program.versions.some((row) => row.version === validatedAdjustment.sourceProgramVersion)) {
+          throw new RepositoryError('deload-version-missing', 'deload overlay references a program version that does not exist');
+        }
+        const nextStore = trainingProgramStoreSchema.parse({ ...programStore, adjustments: [...programStore.adjustments, validatedAdjustment] });
+        await this.db.meta.put({ key: 'nivne-training-programs-v1', value: nextStore });
+      }
+      const nextAdaptive = adaptiveStoreSchema.parse({ ...adaptiveStore, deloadPlans: [...adaptiveStore.deloadPlans, validatedPlan] });
+      await this.db.meta.put({ key: 'nivne-adaptive-store-v1', value: nextAdaptive });
+      return { idempotent: false };
     });
   }
 
