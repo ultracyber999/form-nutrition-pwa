@@ -30,7 +30,7 @@ function Sparkline({ points, metric }: { points: Array<{ date: string; value: nu
     {points.map((point, index) => {
       const x = pad + (index / (points.length - 1)) * (width - pad * 2);
       const y = height - pad - ((point.value - min) / span) * (height - pad * 2);
-      return <circle key={point.date + index} cx={x} cy={y} r="2" className="sparkline-dot"><title>{point.date}: {point.value}</title></circle>;
+      return <circle key={`${point.date}-${index}`} cx={x} cy={y} r="2" className="sparkline-dot"><title>{point.date}: {point.value}</title></circle>;
     })}
   </svg>;
 }
@@ -54,7 +54,7 @@ function RepProgressionChart({ timeline }: { timeline: ExercisePerformanceTimeli
       const x = padX + (index / (points.length - 1)) * (width - padX * 2);
       const y = height - padY - ((point.reps - min) / span) * (height - padY * 2);
       const next = points[index + 1];
-      return <g key={point.date + point.setOrdinal}>
+      return <g key={`${point.date}-${point.setOrdinal}`}>
         {next ? <line x1={x} y1={y} x2={padX + ((index + 1) / (points.length - 1)) * (width - padX * 2)} y2={height - padY - ((next.reps - min) / span) * (height - padY * 2)} className="observation-link" /> : null}
         <circle cx={x} cy={y} r="4" className="observation-dot"><title>{point.date} · {point.reps} חזרות מלאות ב־{point.loadKg} ק״ג · סט {point.setOrdinal}</title></circle>
         <text x={x} y={height - padY + 14} className="axis-label" textAnchor="middle">{point.date.slice(5)}</text>
@@ -224,7 +224,7 @@ export function PerformanceLab({ sessions, programStore, adaptiveStore, referenc
             {timeline.loadProgression ? <p><small>משקל בחזרות קבועות ({timeline.loadProgression.reps} חזרות):</small> <bdi>{fmt(timeline.loadProgression.firstLoadKg, 1)} → {fmt(timeline.loadProgression.latestLoadKg, 1)} ק״ג ({fmtSigned(timeline.loadProgression.deltaKg, 1)})</bdi></p> : null}
             {timeline.cutRetention ? <p><small>שימור בחיתוך במשקל {fmt(timeline.cutRetention.loadKg, 1)}:</small> <bdi>{timeline.cutRetention.baselineReps} → {timeline.cutRetention.cutReps} חזרות ({fmtSigned(timeline.cutRetention.deltaReps, 0)})</bdi></p> : null}
             <details><summary>תצפיות גולמיות ({timeline.points.length})</summary>
-              <ul className="compact-list">{timeline.points.slice(-20).map((point) => <li key={point.date + point.sessionId + point.setOrdinal}>{point.date} · סט {point.setOrdinal}: <bdi>{fmt(point.loadKg, 1)} ק״ג × {point.reps}</bdi></li>)}</ul>
+              <ul className="compact-list">{timeline.points.slice(-20).map((point) => <li key={`${point.date}-${point.sessionId}-${point.setOrdinal}`}>{point.date} · סט {point.setOrdinal}: <bdi>{fmt(point.loadKg, 1)} ק״ג × {point.reps}</bdi></li>)}</ul>
             </details>
           </div> : null}
         </article>;
