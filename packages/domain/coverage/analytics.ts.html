@@ -23,16 +23,16 @@
         <div class='clearfix'>
             
             <div class='fl pad1y space-right2'>
-                <span class="strong">100% </span>
+                <span class="strong">88.23% </span>
                 <span class="quiet">Statements</span>
-                <span class='fraction'>74/74</span>
+                <span class='fraction'>75/85</span>
             </div>
         
             
             <div class='fl pad1y space-right2'>
-                <span class="strong">94.54% </span>
+                <span class="strong">92.98% </span>
                 <span class="quiet">Branches</span>
-                <span class='fraction'>52/55</span>
+                <span class='fraction'>53/57</span>
             </div>
         
             
@@ -44,9 +44,9 @@
         
             
             <div class='fl pad1y space-right2'>
-                <span class="strong">100% </span>
+                <span class="strong">88.23% </span>
                 <span class="quiet">Lines</span>
-                <span class='fraction'>74/74</span>
+                <span class='fraction'>75/85</span>
             </div>
         
             
@@ -161,7 +161,19 @@
 <a name='L96'></a><a href='#L96'>96</a>
 <a name='L97'></a><a href='#L97'>97</a>
 <a name='L98'></a><a href='#L98'>98</a>
-<a name='L99'></a><a href='#L99'>99</a></td><td class="line-coverage quiet"><span class="cline-any cline-neutral">&nbsp;</span>
+<a name='L99'></a><a href='#L99'>99</a>
+<a name='L100'></a><a href='#L100'>100</a>
+<a name='L101'></a><a href='#L101'>101</a>
+<a name='L102'></a><a href='#L102'>102</a>
+<a name='L103'></a><a href='#L103'>103</a>
+<a name='L104'></a><a href='#L104'>104</a>
+<a name='L105'></a><a href='#L105'>105</a>
+<a name='L106'></a><a href='#L106'>106</a>
+<a name='L107'></a><a href='#L107'>107</a>
+<a name='L108'></a><a href='#L108'>108</a>
+<a name='L109'></a><a href='#L109'>109</a>
+<a name='L110'></a><a href='#L110'>110</a>
+<a name='L111'></a><a href='#L111'>111</a></td><td class="line-coverage quiet"><span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
@@ -203,6 +215,18 @@
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-yes">1x</span>
 <span class="cline-any cline-yes">2x</span>
+<span class="cline-any cline-yes">2x</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-yes">2x</span>
 <span class="cline-any cline-yes">2x</span>
 <span class="cline-any cline-yes">2x</span>
@@ -297,13 +321,25 @@ export function trailingAverage(points: DailyWeightPoint[], endDate: string, len
   };
 }
 &nbsp;
-export type RangeKey = '7d' | '30d' | '90d' | 'all';
+export type RangeKey = '7d' | '30d' | '90d' | 'all' | 'week' | 'prev-week' | '180d' | '365d';
 &nbsp;
 export function filterRange&lt;T extends { localDate: string }&gt;(rows: T[], endDate: string, range: RangeKey): T[] {
   if (range === 'all') return rows;
-  const days = range === '7d' ? <span class="branch-0 cbranch-no" title="branch not covered" >7 : range === '30d' ? 30 : 90;</span>
-  const start = addDays(endDate, -(days - 1));
-  return rows.filter((row) =&gt; compareDates(row.localDate, start) &gt;= 0 &amp;&amp; compareDates(row.localDate, endDate) &lt;= 0);
+  if (range === 'week' || range === 'prev-week') <span class="branch-0 cbranch-no" title="branch not covered" >{</span>
+    // Sunday-start calendar week (Israeli locale), computed on the owner's local dates.
+<span class="cstat-no" title="statement not covered" >    const end = new Date(`${endDate}T00:00:00Z`);</span>
+<span class="cstat-no" title="statement not covered" >    const dow = end.getUTCDay(); // 0 = Sunday</span>
+<span class="cstat-no" title="statement not covered" >    const weekStart = new Date(end);</span>
+<span class="cstat-no" title="statement not covered" >    weekStart.setUTCDate(end.getUTCDate() - dow - (range === 'prev-week' ? 7 : 0));</span>
+<span class="cstat-no" title="statement not covered" >    const weekEnd = new Date(weekStart);</span>
+<span class="cstat-no" title="statement not covered" >    weekEnd.setUTCDate(weekStart.getUTCDate() + 6);</span>
+<span class="cstat-no" title="statement not covered" >    const start = weekStart.toISOString().slice(0, 10);</span>
+<span class="cstat-no" title="statement not covered" >    const finish = weekEnd.toISOString().slice(0, 10);</span>
+<span class="cstat-no" title="statement not covered" >    return rows.filter((row) =&gt; row.localDate &gt;= start &amp;&amp; row.localDate &lt;= finish);</span>
+<span class="cstat-no" title="statement not covered" >  }</span>
+  const days = range === '7d' ? <span class="branch-0 cbranch-no" title="branch not covered" >7 : range === '30d' ? 30 : range === '90d' ? 90 : range === '180d' ? 180 : 365;</span>
+  const start = new Date(new Date(`${endDate}T00:00:00Z`).getTime() - (days - 1) * 86400000).toISOString().slice(0, 10);
+  return rows.filter((row) =&gt; row.localDate &gt;= start &amp;&amp; row.localDate &lt;= endDate);
 }
 &nbsp;
 export function completeDayIntakes(entries: FoodEntry[], diaryDays: DiaryDay[]): Array&lt;{ localDate: string; kcal: number; proteinG: number; completeEnergy: boolean }&gt; {
@@ -364,7 +400,7 @@ export function daysSince(latestDate: string | null, asOfDate: string): number |
             <div class='footer quiet pad2 space-top1 center small'>
                 Code coverage generated by
                 <a href="https://istanbul.js.org/" target="_blank" rel="noopener noreferrer">istanbul</a>
-                at 2026-12-04T01:09:31.935Z
+                at 2026-12-04T04:06:38.786Z
             </div>
         <script src="prettify.js"></script>
         <script>

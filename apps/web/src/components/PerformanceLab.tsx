@@ -64,6 +64,54 @@ function RepProgressionChart({ timeline }: { timeline: ExercisePerformanceTimeli
   </svg>;
 }
 
+function LoadProgressionBlock({ timeline }: { timeline: ExercisePerformanceTimeline }) {
+  const progression = timeline.loadProgression;
+  if (!progression) return null;
+  const points = timeline.points.filter((point) => point.reps === progression.reps).sort((a, b) => a.date.localeCompare(b.date));
+  if (points.length < 2) return null;
+  const width = 560, height = 150, padX = 46, padY = 24;
+  const loads = points.map((point) => point.loadKg);
+  const min = Math.min(...loads) * 0.95, max = Math.max(...loads) * 1.05, span = max - min || 1;
+  return <div><h4>משקל בחזרות קבועות ({progression.reps} חזרות) — {fmt(progression.firstLoadKg, 1)} → {fmt(progression.latestLoadKg, 1)} ק״ג ({fmtSigned(progression.deltaKg, 1)})</h4>
+    <svg className="lab-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="מגמת משקל בחזרות קבועות">
+      <line x1={padX} y1={height - padY} x2={width - padX} y2={height - padY} className="axis" />
+      {points.map((point, index) => {
+        const x = padX + (index / (points.length - 1)) * (width - padX * 2);
+        const y = height - padY - ((point.loadKg - min) / span) * (height - padY * 2);
+        const next = points[index + 1];
+        return <g key={`lp-${point.date}-${point.setOrdinal}`}>
+          {next ? <line x1={x} y1={y} x2={padX + ((index + 1) / (points.length - 1)) * (width - padX * 2)} y2={height - padY - ((next.loadKg - min) / span) * (height - padY * 2)} className="observation-link" /> : null}
+          <circle cx={x} cy={y} r="4" className="observation-dot"><title>{point.date} · {fmt(point.loadKg, 1)} ק״ג × {point.reps} · סט {point.setOrdinal}</title></circle>
+          <text x={x} y={height - padY + 13} className="axis-label" textAnchor="middle">{point.date.slice(5)}</text>
+        </g>;
+      })}
+      <text x={padX - 34} y={padY - 6} className="axis-units">ק״ג</text>
+    </svg></div>;
+}
+
+function VolumeBlock({ timeline }: { timeline: ExercisePerformanceTimeline }) {
+  // Working-set volume per date: exact full-repetition volume only, weekly granularity not needed here.
+  const byDate = new Map<string, number>();
+  for (const point of timeline.points) byDate.set(point.date, (byDate.get(point.date) ?? 0) + point.loadKg * point.reps);
+  const rows = [...byDate.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  if (rows.length < 2) return null;
+  const max = Math.max(...rows.map((row) => row[1])) || 1;
+  return <div><h4>נפח מתצפיות ערך-שיא להשוואה בלבד (ק״ג × חזרות מלאות)</h4>
+    <svg className="lab-chart" viewBox={`0 0 ${Math.max(300, rows.length * 30)} 130`} role="img" aria-label="נפח לפי תאריך">
+      {rows.map(([date, volume], index) => {
+        const width = 18, gap = 10;
+        const x = index * (width + gap) + 8;
+        const height = (volume / max) * 90;
+        return <g key={`vol-${date}`}>
+          <rect x={x} y={100 - height} width={width} height={height} className="volume-bar"><title>{date}: {fmt(volume, 0)}</title></rect>
+          <text x={x + width / 2} y={113} className="axis-label" textAnchor="middle">{date.slice(5)}</text>
+        </g>;
+      })}
+      <line x1="4" y1="100" x2={rows.length * 28 + 8} y2="100" className="axis" />
+    </svg>
+    <small className="card-muted">נפח בלבד — אינו ״כוח״. לרכיב זה נספרות רק התצפיות ההשוואתיות הטובות בכל משקל, לא כל הסטים — אין לפרש כסכום מלא של נפח האימון.</small></div>;
+}
+
 export function PerformanceLab({ sessions, programStore, adaptiveStore, referenceDate, days }: {
   sessions: CanonicalWorkoutSession[];
   programStore: TrainingProgramStore;
@@ -221,7 +269,8 @@ export function PerformanceLab({ sessions, programStore, adaptiveStore, referenc
           {expanded ? <div className="exercise-detail">
             <h4>חזרות במשקל קבוע — כל תצפית ניתנת למעקב (תאריך · סט)</h4>
             <RepProgressionChart timeline={timeline} />
-            {timeline.loadProgression ? <p><small>משקל בחזרות קבועות ({timeline.loadProgression.reps} חזרות):</small> <bdi>{fmt(timeline.loadProgression.firstLoadKg, 1)} → {fmt(timeline.loadProgression.latestLoadKg, 1)} ק״ג ({fmtSigned(timeline.loadProgression.deltaKg, 1)})</bdi></p> : null}
+            <LoadProgressionBlock timeline={timeline} />
+            <VolumeBlock timeline={timeline} />
             {timeline.cutRetention ? <p><small>שימור בחיתוך במשקל {fmt(timeline.cutRetention.loadKg, 1)}:</small> <bdi>{timeline.cutRetention.baselineReps} → {timeline.cutRetention.cutReps} חזרות ({fmtSigned(timeline.cutRetention.deltaReps, 0)})</bdi></p> : null}
             <details><summary>תצפיות גולמיות ({timeline.points.length})</summary>
               <ul className="compact-list">{timeline.points.slice(-20).map((point) => <li key={`${point.date}-${point.sessionId}-${point.setOrdinal}`}>{point.date} · סט {point.setOrdinal}: <bdi>{fmt(point.loadKg, 1)} ק״ג × {point.reps}</bdi></li>)}</ul>
