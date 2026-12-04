@@ -293,7 +293,6 @@ export function adaptiveNutritionReview(input: NutritionReviewInput): NutritionR
   for (let i = 0; i < xs.length; i++) { num += ((xs[i] ?? 0) - xMean) * ((ys[i] ?? 0) - yMean); den += ((xs[i] ?? 0) - xMean) ** 2; }
   const slopeKgPerWeek = den === 0 ? 0 : num / den;
   const threshold = 0.1; // kg/week noise floor — documented product policy
-  const moving = Math.abs(slopeKgPerWeek) >= threshold;
   const direction = slopeKgPerWeek < -threshold ? 'losing' : slopeKgPerWeek > threshold ? 'gaining' : 'flat';
   // PE-08: adherence is evaluated before any calorie recommendation. Substantial
   // nonadherence (mean intake outside ±15% of target on complete days) means the
@@ -324,7 +323,7 @@ export function adaptiveNutritionReview(input: NutritionReviewInput): NutritionR
     if (value === null) return { ...base, status: 'advisory-review-only' as const, reasons: [reason, 'numeric_proposal_outside_conservative_bounds_review_target_without_number'], missingEvidence: [] };
     return { ...base, status, proposedKcal: value, reasons: [reason], missingEvidence: [] };
   };
-  if (wantsLoss && (direction === 'gaining' || (direction === 'flat' && moving === false))) {
+  if (wantsLoss && (direction === 'gaining' || direction === 'flat')) {
     return numericOrReview('suggest-decrease', -1, direction === 'gaining' ? 'weight_trend_rising_despite_loss_goal_under_adherent_coverage' : 'weight_stable_despite_loss_goal_sustained_window');
   }
   // recomposition: flat or slow-moving weight is consistent with the goal — body
