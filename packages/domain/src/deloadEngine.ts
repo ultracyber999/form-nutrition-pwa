@@ -31,6 +31,7 @@ export type DeloadProposalExercise = {
   proposedLoadKg: number;
   proposedSetsPerSession: number;
   roundingAppliedKg: number;
+  referenceRepsAtLoad: number | null;
 };
 
 export type DeloadProposal = {
@@ -90,9 +91,14 @@ export function generateDeloadProposal(
     const proposedLoad = roundToIncrement(rawLoad, increment);
     const proposedSets = Math.max(1, Math.round(referenceSets * (1 - policy.volumeReductionPct / 100)));
     for (const row of recent) evidence.add(row.date);
+    // Frozen baseline: best exact reps at the reference load across all eligible
+    // observations — the post-deload comparison anchor. Never estimated.
+    const atReferenceLoad = rows.filter((row) => row.loadKg === best.loadKg);
+    const bestRepsAtLoad = atReferenceLoad.length ? Math.max(...atReferenceLoad.map((row) => row.reps)) : null;
     exercises.push({
       groupKey,
       referenceLoadKg: best.loadKg,
+      referenceRepsAtLoad: bestRepsAtLoad,
       referenceSetsPerSession: referenceSets,
       proposedLoadKg: proposedLoad,
       proposedSetsPerSession: proposedSets,

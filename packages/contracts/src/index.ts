@@ -796,7 +796,10 @@ export const deloadPlanSchema = z.object({
     referenceSetsPerSession: z.number().int().positive(),
     proposedLoadKg: z.number().nonnegative(),
     proposedSetsPerSession: z.number().int().positive(),
-    roundingAppliedKg: z.number()
+    roundingAppliedKg: z.number(),
+    // TP-07/08: frozen performance baseline — best exact reps at the reference load,
+    // captured when the plan is confirmed. Null when no exact observation exists.
+    referenceRepsAtLoad: z.number().int().positive().nullable().optional()
   }).strict()).max(100),
   durationDays: z.number().int().min(1).max(21),
   state: z.enum(['draft', 'confirmed', 'active', 'completed', 'cancelled']),

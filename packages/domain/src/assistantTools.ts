@@ -1,6 +1,6 @@
 import {
   foodEntrySchema, foodVersionSchema, isoDateSchema, mealTypeSchema, nutrientProfileSchema, uuidSchema,
-  type CanonicalWorkoutSession, type DailyCheckin, type DiaryDay, type FoodEntry, type FoodVersion, type MealType, type Measurement, type NutritionPlan, type Recipe, type TrainingProgramStore
+  type CanonicalWorkoutSession, type DailyCheckin, type DiaryDay, type FoodEntry, type FoodVersion, type MealType, type Measurement, type NutritionPlan, type Recipe, type TrainingProgramStore, type AdaptiveStore
 } from '@form/contracts';
 import { z } from 'zod';
 import { canonicalWorkoutMetrics } from './canonicalTraining';
@@ -12,7 +12,7 @@ import { parseQuantityAndName, splitMealItems } from './mealParsing';
 import { assessAdaptivePerformance, assessCuttingStrengthRetention, unifiedAdaptiveDecision } from './adaptiveTraining';
 import { resolveRecoveryContext } from './recoveryContext';
 import { compareWeeks, compareExerciseWeeks, exerciseWeeklyTrend } from './weeklyPerformance';
-import { generateDeloadProposal } from './deloadEngine';
+import { generateDeloadProposal, assessPostDeload } from './deloadEngine';
 import { weeklyPlannedAdherence } from './trainingProgram';
 import { calculateConsumed, sumEntryNutrients } from './nutrition';
 
@@ -74,6 +74,7 @@ export interface AssistantContext {
   readCheckins?(): Promise<DailyCheckin[]>;
   readMeasurements?(): Promise<Measurement[]>;
   readTrainingProgramStore?(): Promise<TrainingProgramStore>;
+  readAdaptiveStore?(): Promise<AdaptiveStore>;
 }
 
 const foodCandidateSchema = foodVersionSchema.pick({
@@ -118,6 +119,7 @@ export type AssistantResult =
   | { kind: 'exercise-trends'; trend: ReturnType<typeof exerciseWeeklyTrend>; exerciseQuery: string }
   | { kind: 'cutting-retention'; retention: ReturnType<typeof assessCuttingStrengthRetention> }
   | { kind: 'post-deload-unavailable'; reason: string; note: string }
+  | { kind: 'post-deload-assessment'; assessment: ReturnType<typeof assessPostDeload>; deloadWindow: { startDate: string; endDate: string } }
   | { kind: 'adaptive-status'; assessment: ReturnType<typeof assessAdaptivePerformance>; decision: ReturnType<typeof unifiedAdaptiveDecision>; recovery: ReturnType<typeof resolveRecoveryContext> }
   | { kind: 'weekly-comparison'; comparison: ReturnType<typeof compareWeeks> }
   | { kind: 'deload-proposal-result'; proposal: ReturnType<typeof generateDeloadProposal> }
@@ -327,7 +329,22 @@ export async function runAssistantTool(call: unknown, context: AssistantContext)
       return { kind: 'cutting-retention', retention: assessCuttingStrengthRetention(sessions, { referenceDate, cutStartDate: cutStart }) };
     }
     if (intent.tool === 'training.postDeloadAssessment') {
-      return { kind: 'post-deload-unavailable', reason: 'requires-confirmed-deload-plan-from-store', note: 'post-deload assessment requires the persisted deload plan; use the Progress surface which has store access' };
+      // TP-08: connect the actual persisted deload record, frozen baseline and eligible
+      // subsequent sessions. Honest insufficient-data states are preserved.
+      const adaptiveStore = context.readAdaptiveStore ? await context.readAdaptiveStore() : null;
+      const latestEventAt = (row: { lifecycleEvents: { at: string }[] }) => row.lifecycleEvents.map((event) => event.at).sort().at(-1) ?? '';
+      const plan = adaptiveStore?.deloadPlans
+        .filter((row) => row.state === 'completed' || row.state === 'active' || row.state === 'confirmed')
+        .sort((a, b) => latestEventAt(b).localeCompare(latestEventAt(a)))[0] ?? null;
+      if (!plan || !plan.scheduledStartDate) return { kind: 'post-deload-unavailable', reason: 'no-confirmed-deload-plan', note: 'אין תוכנית דילואד מאושרת עם תאריך התחלה — ההערכה מחייבת תוכנית קיימת ואינה מומצאת' };
+      const endDate = new Date(Date.parse(`${plan.scheduledStartDate}T00:00:00Z`) + (plan.durationDays - 1) * 86400000).toISOString().slice(0, 10);
+      const frozenBaseline: Record<string, { loadKg: number; reps: number }> = {};
+      for (const exercise of plan.exercises) {
+        if (exercise.referenceRepsAtLoad != null) frozenBaseline[exercise.groupKey] = { loadKg: exercise.referenceLoadKg, reps: exercise.referenceRepsAtLoad };
+      }
+      if (!Object.keys(frozenBaseline).length) return { kind: 'post-deload-unavailable', reason: 'frozen-baseline-missing', note: 'תוכנית הדילואד נוצרה לפני שיבוץ בסיס קפוא — אין עוגן להשוואה ולא מומצאים נתונים' };
+      const assessment = assessPostDeload(sessions, { referenceDate, deloadStartDate: plan.scheduledStartDate, deloadEndDate: endDate, frozenBaseline });
+      return { kind: 'post-deload-assessment', assessment, deloadWindow: { startDate: plan.scheduledStartDate, endDate } };
     }
     if (intent.tool === 'training.getPersonalRecords') return { kind: 'personal-records', records: intelligence.qualifiedPRs, exclusions: intelligence.exclusions };
     const query = intent.exerciseQuery.trim().toLowerCase();

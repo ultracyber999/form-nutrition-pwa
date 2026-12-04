@@ -72,6 +72,14 @@ function Answer({ result }: { result: AssistantResult }) {
     }
     case 'post-deload-unavailable':
       return <p>הערכת post-deload דורשת תוכנית דילואד מאושרת — זמינה במסך ההתקדמות.</p>;
+    case 'post-deload-assessment': {
+      const statusText = { 'returned-toward-baseline': 'חזרה לעבר הבסיס', 'performance-restored': 'הביצועים שוחזרו', 'partial-improvement': 'שיפור חלקי', 'persistent-deterioration': 'ירידה מתמשכת', 'insufficient-evidence': 'אין מספיק ראיות' } as const;
+      return <div>
+        <p>הערכת חזרה מדילואד ({result.deloadWindow.startDate}→{result.deloadWindow.endDate}): <b>{statusText[result.assessment.status]}</b> · {result.assessment.postDeloadDistinctDates} ימי תצפית לאחר הדילואד.</p>
+        <ul>{result.assessment.groups.slice(0, 6).map((row) => <li key={row.groupKey}>{row.groupKey.split('|')[0]}: {row.repChangeAtMatchedLoad !== null ? `שינוי חזרות ${row.repChangeAtMatchedLoad > 0 ? '+' : ''}${row.repChangeAtMatchedLoad} באותו משקל` : 'אין תצפית במשקל תואם'}</li>)}</ul>
+        <small className="card-muted">השוואה במשקל תואם בלבד מול הבסיס הקפוא; תצפיות בתקופת הדילואד מוחרגות. ייעוץ בלבד — אין שחזור או העלאה אוטומטיים.</small>
+      </div>;
+    }
     case 'weight-trend':
       return <p>{result.points.length} נקודות שקילה. ממוצע שבועי נייד: <bdi>{result.weeklyAverage === null ? 'אין כיסוי מספיק' : `${fmt(result.weeklyAverage, 1)} ק״ג`}</bdi>{result.weeklyAverage !== null ? ` (כיסוי ${result.coverage} ימים)` : ''}.</p>;
     case 'recovery':
@@ -142,7 +150,8 @@ export function CoachAssistant() {
         readCanonicalWorkouts: () => repo.listCanonicalWorkouts(),
         readMeasurements: () => repo.listMeasurements(),
         readCheckins: () => repo.listCheckins(),
-        readTrainingProgramStore: () => repo.getTrainingProgramStore()
+        readTrainingProgramStore: () => repo.getTrainingProgramStore(),
+        readAdaptiveStore: () => repo.getAdaptiveStore()
       };
       if (discoveryRepo.discoverFoods) context.foodDiscovery = { discover: discoveryRepo.discoverFoods.bind(discoveryRepo) };
       setResult(await askAssistant(text, todayInTimeZone(timezone), context));
