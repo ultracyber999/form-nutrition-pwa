@@ -1399,6 +1399,40 @@ export class FormRepository {
     });
   }
 
+  // TP-03/04: workout completion and assignment completion persist atomically in one
+  // transaction. If the workout write fails (revision conflict, validation), the
+  // assignment is never marked completed — no torn state.
+  async completeCanonicalWorkoutWithAssignment(
+    session: CanonicalWorkoutSession,
+    expectedRevision: number,
+    liveState: LiveState,
+    assignmentUpdate: ProgramAssignment | null
+  ): Promise<CanonicalWorkoutSession> {
+    return inTransaction(this.db, [this.db.meta], async () => {
+      await this.migrateLegacyWorkoutsToCanonical();
+      const store = await this.readCanonicalStore();
+      const index = store.sessions.findIndex((row) => row.id === session.id);
+      if (index < 0) throw new RepositoryError('workout-not-found', 'canonical workout not found');
+      const existing = store.sessions[index];
+      if (!existing) throw new RepositoryError('workout-not-found', 'canonical workout not found');
+      if (existing.revision !== expectedRevision) throw new RepositoryError('stale-workout-revision', `expected revision ${expectedRevision}, current revision ${existing.revision}`);
+      const next = canonicalWorkoutSessionSchema.parse(repairCanonicalWorkoutInvariants(repairCanonicalBarMassInvariantDeep({ ...session, revision: existing.revision + 1, createdAt: existing.createdAt, updatedAt: this.now() })));
+      const sessions = store.sessions.slice();
+      sessions[index] = next;
+      await this.db.meta.put({ key: 'nivne-canonical-workouts-v1', value: { ...store, sessions } });
+      await this.db.meta.put({ key: 'nivne-live-state-v1', value: liveStateSchema.parse({ ...liveState, updatedAt: this.now() }) });
+      if (assignmentUpdate) {
+        const programStore = await this.getTrainingProgramStore();
+        const existingAssignment = programStore.assignments.find((row) => row.id === assignmentUpdate.id);
+        if (!existingAssignment) throw new RepositoryError('assignment-not-found', 'program assignment not found — refusing to invent associations');
+        if (existingAssignment.canonicalSessionId !== session.id) throw new RepositoryError('assignment-session-mismatch', 'assignment does not belong to this session');
+        const assignments = programStore.assignments.map((row) => row.id === assignmentUpdate.id ? assignmentUpdate : row);
+        await this.db.meta.put({ key: 'nivne-training-programs-v1', value: trainingProgramStoreSchema.parse({ ...programStore, assignments }) });
+      }
+      return next;
+    });
+  }
+
   async exportBundle(): Promise<ExportBundle> {
     await this.migrateLegacyWorkoutsToCanonical();
     // Transactionally consistent snapshot: every table is read inside one Dexie

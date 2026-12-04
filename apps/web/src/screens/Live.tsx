@@ -111,10 +111,26 @@ export function LiveScreen(){
  useEffect(()=>{void authConfig().then((config)=>setVisionEnabled(config.visionEnabled===true));},[]);
  async function persistLive(next:LiveState){ await repo.saveLiveState({...next,updatedAt:nowIso()}); refresh(); }
  function pushMessages(base:LiveState,...rows:LiveMessage[]):LiveState{return {...base,messages:[...base.messages,...rows].slice(-500),updatedAt:nowIso()};}
- async function startWorkout(){
+ async function startWorkout(choice?:{kind:'planned'|'other'|'unplanned';trainingDayId?:string}){
   if(busy)return;setBusy(true);setError('');
   try{
    const created=await repo.createCanonicalWorkout({legacySourceId:null,localDate:currentDate,timezone,title:'אימון פעיל',phase:'unknown',status:'active',startedAt:nowIso(),completedAt:null,exercises:[],notes:'',provenance:prov});
+   // TP-03: the program-version/training-day association is captured once at session
+   // start and cannot change retroactively, even if the program is edited mid-workout.
+   const store=await repo.getTrainingProgramStore();
+   const program=store.programs.find((row)=>row.id===store.activeProgramId)??null;
+   if(program&&choice){
+     const already=store.assignments.find((row)=>row.canonicalSessionId===created.id);
+     if(!already){
+       await repo.saveProgramAssignment({
+         id:crypto.randomUUID(),programId:program.id,programVersion:program.currentVersion,
+         trainingDayId:choice.kind==='unplanned'?null:(choice.trainingDayId??null),
+         canonicalSessionId:created.id,localDate:currentDate,
+         executionState:choice.kind==='unplanned'?'unplanned':'started',
+         createdAt:nowIso(),updatedAt:nowIso()
+       });
+     }
+   }
    await persistLive(pushMessages({...live,activeSessionId:created.id,activeExerciseId:null,pendingProposal:null,undoSnapshot:null},message('assistant','אימון חדש נפתח. בחרו תרגיל או כתבו דיווח סט — שום דבר לא נשמר בלי אישור.')));
    setAnnounce('אימון פעיל נפתח');
   }catch(e){setError(recoveryError(e,'פתיחת אימון נכשלה. נסו שוב.'));}finally{setBusy(false);}
@@ -245,23 +261,20 @@ export function LiveScreen(){
    if(proposal.intent==='undo_last')nextLive={...nextLive,undoSnapshot:null};
    if(proposal.intent==='finish_session'){
      nextLive={...nextLive,activeSessionId:null,activeExerciseId:null};
-     // §5 planned-vs-actual: record program assignment for the completed session.
+     // TP-04: completion of the workout and its assignment is atomic — if the workout
+     // write fails on revision conflict the assignment is never marked completed.
      const programStore=await repo.getTrainingProgramStore();
-     const program=programStore.programs.find((row)=>row.id===programStore.activeProgramId)??null;
-     const version=program?program.versions.find((row)=>row.version===program.currentVersion)??null:null;
-     if(program&&version){
-       const completedDayIds=new Set(programStore.assignments.filter((row)=>row.executionState==='completed'&&row.programVersion===program.currentVersion).map((row)=>row.trainingDayId));
-       const rotationDay=version.trainingDays.find((day)=>!completedDayIds.has(day.id))??version.trainingDays[0];
-       if(rotationDay){
-         const alreadyRecorded=programStore.assignments.some((row)=>row.canonicalSessionId===changed.id);
-         if(!alreadyRecorded)await repo.saveProgramAssignment({
-           id:crypto.randomUUID(),programId:program.id,programVersion:program.currentVersion,
-           trainingDayId:rotationDay.id,canonicalSessionId:changed.id,localDate:changed.localDate,
-           executionState:'completed',
-           createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()
-         });
-       }
+     const startedAssignment=programStore.assignments.find((row)=>row.canonicalSessionId===changed.id&&row.executionState==='started')??null;
+     const unplannedAssignment=programStore.assignments.find((row)=>row.canonicalSessionId===changed.id&&row.executionState==='unplanned')??null;
+     const completion=startedAssignment?{...startedAssignment,executionState:'completed' as const,updatedAt:new Date().toISOString()}:null;
+     if(unplannedAssignment){
+       await repo.saveCanonicalWorkoutAndLiveState(changed,proposal.expectedRevision,nextLive);
+       setAnnounce(receipt);refresh();setBusy(false);
+       return;
      }
+     await repo.completeCanonicalWorkoutWithAssignment(changed,proposal.expectedRevision,nextLive,completion);
+     setAnnounce(receipt);refresh();setBusy(false);
+     return;
    }
    if(proposal.intent==='select_exercise')nextLive={...nextLive,activeExerciseId:changed.exercises.at(-1)?.id??null};
    nextLive=pushMessages(nextLive,message('assistant',receipt,proposal.proposalId,receipt));
@@ -318,7 +331,20 @@ export function LiveScreen(){
  })()}
  <div className="button-row"><Link className="secondary-button" to="/training">אימונים</Link><Link className="secondary-button" to="/history">היסטוריה</Link></div>
  {state.error?<p className="notice danger" role="alert">{state.error}</p>:null}{error?<p className="notice danger" role="alert">{error}</p>:null}
- {!session?<Card className="training-hero"><p className="route-kicker">LOCAL-FIRST / OFFLINE</p><h2>אין אימון פעיל</h2><p>התחילו אימון מקומי. תמונות ונתונים לא יישלחו לספק; ניתוח תמונה מוצג ככבוי עד לאישור ואימות ספק.</p><button className="primary-button" type="button" disabled={busy} onClick={()=>void startWorkout()}>התחל אימון</button></Card>:<>
+ {!session?<Card className="training-hero"><p className="route-kicker">LOCAL-FIRST / OFFLINE</p><h2>אין אימון פעיל</h2><p>התחילו אימון מקומי. תמונות ונתונים לא יישלחו לספק; ניתוח תמונה מוצג ככבוי עד לאישור ואימות ספק.</p>{(() => {
+ const store = state.data?.programStore;
+ const program = store?.programs.find((row) => row.id === store.activeProgramId) ?? null;
+ const version = program ? currentProgramVersion(program) : null;
+ if (!program || !version || !store) return <button className="primary-button" type="button" disabled={busy} onClick={()=>void startWorkout()}>התחל אימון</button>;
+ const cursor = resolveRotationCursor(program, store.assignments);
+ const plannedDay = version.trainingDays.find((day) => day.id === cursor.nextTrainingDayId) ?? null;
+ return <div className="stack">
+  {plannedDay ? <button className="primary-button" type="button" disabled={busy} onClick={()=>void startWorkout({kind:'planned',trainingDayId:plannedDay.id})}>התחל אימון מתוכנן: {plannedDay.label}</button> : null}
+  {version.trainingDays.filter((day) => day.id !== plannedDay?.id).map((day) => <button key={day.id} className="secondary-button" type="button" disabled={busy} onClick={()=>void startWorkout({kind:'other',trainingDayId:day.id})}>אימון אחר מהתוכנית: {day.label}</button>)}
+  <button className="secondary-button" type="button" disabled={busy} onClick={()=>void startWorkout({kind:'unplanned'})}>אימון לא מתוכנן</button>
+  <small className="card-muted">השיוך לתוכנית נקבע בפתיחת האימון ולא משתנה בדיעבד — גם אם התוכנית נערכת במקביל.</small>
+ </div>;
+})()}</Card>:<>
  <Card className="live-context"><div className="live-session-top"><div><p className="route-kicker">ACTIVE SESSION</p><h2>{session.title}</h2><p className="card-muted">{session.localDate} · {completedSetCount} סטים נרשמו</p></div><div className="live-metrics"><strong><bdi>{fmt(metrics?.countedVolumeKg,1)}</bdi></strong><small>ק״ג×חזרות{metrics?.complete?'':' · חלקי'}</small></div></div>
  <div className="live-status-grid"><div><span>זמן אימון</span><strong className="num">{clockText(elapsedSeconds)}</strong></div><div><span>מנוחה</span><strong className="num">{restSeconds===null?'—':clockText(restSeconds)}</strong></div><div><span>תרגילים</span><strong className="num">{session.exercises.length}</strong></div></div>
  {activeExercise?<div className="active-exercise-panel"><div className="split"><strong>{activeExercise.displayNameHe}</strong><small>{activeExercise.equipment||'ציוד לא צוין'}</small></div>{activeExercise.sets.length?<div className="set-strip">{activeExercise.sets.slice(-6).map(set=><span key={set.id} className={set.kind==='drop'?'drop':''}>סט {set.ordinal} · {setSummary(set)}</span>)}</div>:<small className="card-muted">עדיין אין סטים בתרגיל זה.</small>}{previousComparable?<details className="previous-sets"><summary>השוואה לאימון קודם · {previousComparable.date}</summary>{previousComparable.exercise.sets.slice(-4).map(set=><span key={set.id}>סט {set.ordinal}: {setSummary(set)}</span>)}</details>:<small className="card-muted">אין ביצוע קודם בר-השוואה מאומת לפי זהות, תצורה, ציוד, בסיס משקל ויחידות.</small>}</div>:<p className="notice warn">בחרו תרגיל כדי להתחיל — בלי ניחוש ציוד או בסיס משקל.</p>}
