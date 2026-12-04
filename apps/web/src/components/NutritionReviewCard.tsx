@@ -56,7 +56,7 @@ export function NutritionReviewCard() {
           fiberG: currentPlan.fiberG, steps: currentPlan.steps, waterMl: currentPlan.waterMl, sleepMinutesMin: currentPlan.sleepMinutesMin,
           sleepMinutesMax: currentPlan.sleepMinutesMax, strengthSessionsPerWeek: currentPlan.strengthSessionsPerWeek,
           reason: `adaptive-review ${review.policyVersion}: ${review.reasons.join(',')}`, policyVersion: review.policyVersion
-        }).then(() => { setConfirmed(true); refresh(); }).catch((cause) => setError(cause instanceof Error ? cause.message : 'שמירה נכשלה')).finally(() => setBusy(false));
+        }).then(() => { setConfirmed(true); refresh(); }).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'שמירה נכשלה')).finally(() => setBusy(false));
       }}>אשר וצור גרסת תוכנית חדשה</button>}
     </div> : null}
     {error ? <p className="notice danger" role="alert">{error}</p> : null}
