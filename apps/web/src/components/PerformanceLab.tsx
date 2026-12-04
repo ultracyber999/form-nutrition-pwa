@@ -257,7 +257,7 @@ export function PerformanceLab({ sessions, programStore, adaptiveStore, referenc
   const latestCoverage = muscleCoverage.weeks.get(latestWeekKey) ?? new Map<string, { direct: number; secondary: number }>();
 
   // ——— §27 exercise × week heatmap ———
-  const [heatmapWeeks, setHeatmapWeeks] = useState<4 | 8 | 12>(8);
+  const [heatmapWeeks, setHeatmapWeeks] = useState<4 | 8 | 12 | 24>(8);
   const [heatmapCell, setHeatmapCell] = useState<string | null>(null);
   const heatmap = useMemo(() => {
     const weekKeys: string[] = [];
@@ -267,23 +267,55 @@ export function PerformanceLab({ sessions, programStore, adaptiveStore, referenc
       weekKeys.unshift(cursor.toISOString().slice(0, 10));
       cursor.setUTCDate(cursor.getUTCDate() - 7);
     }
-    const rows = intelligence.timelines.slice(0, 24).map((timeline) => {
+    const rows = intelligence.timelines.map((timeline) => {
       const cells = weekKeys.map((week) => {
         const weekEnd = new Date(new Date(`${week}T00:00:00Z`).getTime() + 6 * 86400000).toISOString().slice(0, 10);
         const inWeek = timeline.points.filter((point) => point.date >= week && point.date <= weekEnd);
+        const prevWeekStart = new Date(new Date(`${week}T00:00:00Z`).getTime() - 7 * 86400000).toISOString().slice(0, 10);
         const prevWeekEnd = new Date(new Date(`${week}T00:00:00Z`).getTime() - 86400000).toISOString().slice(0, 10);
-        const prior = timeline.points.filter((point) => point.date < week).at(-1) ?? null;
+        const inPrevWeek = timeline.points.filter((point) => point.date >= prevWeekStart && point.date <= prevWeekEnd);
         const isDeloadWeek = deloadWeeks.has(week);
         if (inWeek.length === 0) return { week, state: 'not-trained' as const, detail: 'לא תואמן השבוע', reps: null as number | null, priorReps: null as number | null };
-        const best = [...inWeek].sort((a, b) => b.reps - a.reps || a.date.localeCompare(b.date))[0];
-        if (!best) return { week, state: 'not-trained' as const, detail: 'לא תואמן השבוע', reps: null, priorReps: null };
-        // comparison at matched load only — the honest comparable unit
-        const priorAtLoad = prior && prior.loadKg === best.loadKg ? prior : timeline.points.filter((point) => point.loadKg === best.loadKg && point.date < week).at(-1) ?? null;
-        void prevWeekEnd;
-        if (!priorAtLoad) return { week, state: isDeloadWeek ? 'deload' as const : 'insufficient' as const, detail: `אין תצפית קודמת במשקל ${fmt(best.loadKg, 1)} להשוואה`, reps: best.reps, priorReps: null };
-        const delta = best.reps - priorAtLoad.reps;
+        // PE-05: same-load comparison only. Choose the load with the week's best full-rep
+        // performance among loads that have a comparison candidate — never compare across loads.
+        const bestAtLoad = (rows: typeof inWeek) => {
+          const byLoad = new Map<number, number>();
+          for (const point of rows) byLoad.set(point.loadKg, Math.max(byLoad.get(point.loadKg) ?? 0, point.reps));
+          return byLoad;
+        };
+        const curLoads = bestAtLoad(inWeek);
+        const prevLoads = bestAtLoad(inPrevWeek);
+        // prefer strict week-over-week at matched load
+        const wowCandidates = [...curLoads.keys()].filter((load) => prevLoads.has(load));
+        let load: number | null = null;
+        let basis: 'week-over-week' | 'last-available' | 'none' = 'none';
+        if (wowCandidates.length) {
+          load = wowCandidates.sort((a, b) => (curLoads.get(b) ?? 0) - (curLoads.get(a) ?? 0))[0] ?? null;
+          basis = 'week-over-week';
+        } else {
+          // fall back to last available historical observation at matched load, labeled distinctly
+          const histCandidates = [...curLoads.keys()].filter((l) => timeline.points.some((point) => point.loadKg === l && point.date < week));
+          if (histCandidates.length) {
+            load = histCandidates.sort((a, b) => (curLoads.get(b) ?? 0) - (curLoads.get(a) ?? 0))[0] ?? null;
+            basis = 'last-available';
+          } else {
+            load = [...curLoads.keys()].sort((a, b) => (curLoads.get(b) ?? 0) - (curLoads.get(a) ?? 0))[0] ?? null;
+          }
+        }
+        if (load === null) return { week, state: 'not-trained' as const, detail: 'לא תואמן השבוע', reps: null, priorReps: null };
+        const reps = curLoads.get(load) ?? null;
+        if (basis === 'none') {
+          return { week, state: isDeloadWeek ? 'deload' as const : 'insufficient' as const, detail: `אין תצפית קודמת במשקל ${fmt(load, 1)} להשוואה`, reps, priorReps: null };
+        }
+        const priorPoint = basis === 'week-over-week'
+          ? { date: prevWeekStart, reps: prevLoads.get(load) ?? 0 }
+          : timeline.points.filter((point) => point.loadKg === load && point.date < week).at(-1) ?? null;
+        if (!priorPoint) return { week, state: 'insufficient' as const, detail: 'אין השוואה זמינה', reps, priorReps: null };
+        const delta = (reps ?? 0) - priorPoint.reps;
         const state = isDeloadWeek ? 'deload' as const : delta > 0 ? 'improved' as const : delta < 0 ? 'declined' as const : 'stable' as const;
-        return { week, state, detail: `${priorAtLoad.date}: ${priorAtLoad.reps} → ${best.date}: ${best.reps} חזרות ב־${fmt(best.loadKg, 1)} ק״ג`, reps: best.reps, priorReps: priorAtLoad.reps };
+        const basisLabel = basis === 'week-over-week' ? 'שבוע-מול-שבוע' : `השוואה לתצפית אחרונה ${priorPoint.date}`;
+        const curDate = inWeek.filter((point) => point.loadKg === load).sort((a, b) => b.reps - a.reps)[0]?.date ?? week;
+        return { week, state, detail: `${basisLabel} · ${priorPoint.date}: ${priorPoint.reps} → ${curDate}: ${reps} חזרות ב־${fmt(load, 1)} ק״ג`, reps, priorReps: priorPoint.reps };
       });
       return { key: timeline.key, name: timeline.exerciseName, cells };
     });
@@ -378,7 +410,7 @@ export function PerformanceLab({ sessions, programStore, adaptiveStore, referenc
 
     <details className="heatmap-section">
       <summary><b>מטריצת תרגיל × שבוע</b><small className="card-muted"> כל תא חושף את ההשוואה בפועל — לא צבע בלבד</small></summary>
-      <div className="segmented">{([4, 8, 12] as const).map((count) => <button key={count} type="button" aria-pressed={heatmapWeeks === count} onClick={() => setHeatmapWeeks(count)}>{count} שבועות</button>)}</div>
+      <div className="segmented">{([4, 8, 12, 24] as const).map((count) => <button key={count} type="button" aria-pressed={heatmapWeeks === count} onClick={() => setHeatmapWeeks(count)}>{count} שבועות</button>)}</div>
       <div className="heatmap-scroll" role="region" aria-label="מטריצת שבועות" tabIndex={0}>
         <table className="heatmap-table">
           <thead><tr><th>תרגיל</th>{heatmap.weekKeys.map((week) => <th key={week}>{week.slice(5)}</th>)}</tr></thead>
