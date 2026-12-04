@@ -135,7 +135,7 @@ try {
     });
     check('j7-unplanned-workout-choice', unplanned.unplannedAssignments >= 1, unplanned);
     // abandon it — reset live state so it doesn't interfere
-    await page.evaluate(async () => { await window.formTest.repo.saveLiveState({ activeSessionId: null, pendingProposal: null, undoSnapshot: null, updatedAt: new Date().toISOString() }); }).catch(() => null);
+    await page.evaluate(async () => { await window.formTest.repo.saveLiveState({ format: 'nivne-live-state', schemaVersion: 1, activeSessionId: null, activeExerciseId: null, messages: [], pendingProposal: null, undoSnapshot: null, updatedAt: new Date().toISOString() }); }).catch(() => null);
   } else check('j7-unplanned-workout-choice', false, { note: 'no unplanned button' });
 
   // ——— journey 8: rotation cursor exposes next planned day in Today ———
@@ -175,6 +175,58 @@ try {
     const answer = await page.evaluate(() => [...document.querySelectorAll('[aria-live=polite]')].map((row) => row.textContent ?? '').filter((t) => t.trim()).pop() ?? '');
     check('j10-assistant-hebrew-adaptive', answer.length > 20, { answer: answer.slice(0, 120) });
   } catch (error) { check('j10-assistant-hebrew-adaptive', false, { error: String(error).slice(0, 120) }); }
+
+  // ——— F-02 browser regression: mid-workout program edit must not change active targets ———
+  try {
+    await page.goto(`http://localhost:${port}/live`, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(900);
+    await ensureTestUtils();
+    // clear any lingering active session from earlier journeys, then reload for a clean start card
+    await page.evaluate(async () => { await window.formTest.repo.saveLiveState({ format: 'nivne-live-state', schemaVersion: 1, activeSessionId: null, activeExerciseId: null, messages: [], pendingProposal: null, undoSnapshot: null, updatedAt: new Date().toISOString() }); }).catch(() => null);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1000);
+    await ensureTestUtils();
+    // start a planned workout
+    const plannedBtn2 = page.locator('button', { hasText: 'התחל אימון מתוכנן' });
+    if (await plannedBtn2.count()) await plannedBtn2.first().click();
+    await page.waitForTimeout(900);
+    const before = await page.evaluate(() => { const cards = [...document.querySelectorAll('li')].map((row) => row.textContent ?? '').filter((t) => t.includes('\u00d7')); return cards.join('|') || null; });
+    // edit the program externally (new version) while the workout is active
+    await page.evaluate(async () => {
+      const repo = window.formTest.repo;
+      const store = await repo.getTrainingProgramStore();
+      const program = store.programs.find((row) => row.id === store.activeProgramId);
+      if (!program) return;
+      const version = program.versions.find((row) => row.version === program.currentVersion);
+      if (!version) return;
+      const edited = structuredClone(program);
+      edited.currentVersion = program.currentVersion + 1;
+      edited.versions = [...program.versions, { version: edited.currentVersion, trainingDays: version.trainingDays.map((day) => ({ ...day, prescriptions: day.prescriptions.map((rx) => ({ ...rx, targetSets: 9 })) })), createdAt: new Date().toISOString(), changeNote: 'mid-workout-edit' }];
+      edited.updatedAt = new Date().toISOString();
+      await repo.saveTrainingProgram(edited);
+    });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1200);
+    await ensureTestUtils();
+    const after = await page.evaluate(() => { const cards = [...document.querySelectorAll('li')].map((row) => row.textContent ?? '').filter((t) => t.includes('\u00d7')); return cards.join('|') || null; });
+    const capturedPill = await page.evaluate(() => document.body.innerText.includes('נלכד בתחילת האימון'));
+    check('f02-midworkout-edit-targets-immutable', before !== null && before === after && !before.includes('9×'), { before, after, capturedPill });
+    // cleanup: reset live state
+    await ensureTestUtils();
+    await page.evaluate(async () => { await window.formTest.repo.saveLiveState({ format: 'nivne-live-state', schemaVersion: 1, activeSessionId: null, activeExerciseId: null, messages: [], pendingProposal: null, undoSnapshot: null, updatedAt: new Date().toISOString() }); }).catch(() => null);
+  } catch (error) { check('f02-midworkout-edit-targets-immutable', false, { error: String(error).slice(0, 140) }); }
+
+  // ——— F-04-A browser regression: unplanned completion counts as one unplanned session ———
+  try {
+    const adherence = await page.evaluate(async () => {
+      const repo = window.formTest.repo;
+      const store = await repo.getTrainingProgramStore();
+      const sessions = await repo.listCanonicalWorkouts();
+      const unplannedAssignments = store.assignments.filter((row) => row.executionState === 'unplanned');
+      return { unplannedAssignments: unplannedAssignments.length, sessions: sessions.filter((row) => row.status === 'completed').length };
+    });
+    check('f04a-unplanned-assignment-exists', adherence.unplannedAssignments >= 1, adherence);
+  } catch (error) { check('f04a-unplanned-assignment-exists', false, { error: String(error).slice(0, 140) }); }
 
   const passed = Object.values(report.checks).filter((row) => row.status === 'PASS').length;
   const total = Object.keys(report.checks).length;

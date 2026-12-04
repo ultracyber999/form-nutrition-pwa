@@ -13,7 +13,7 @@
     },
     "j3-program-activated": {
       "status": "PASS",
-      "activeId": "f139d8f3-d49e-46b7-aac1-16989d3547af",
+      "activeId": "845422c0-90ee-47c7-9e3c-5c05b017d87d",
       "states": [
         "active"
       ]
@@ -49,11 +49,22 @@
       "versionsPreserved": true,
       "activePreserved": true,
       "assignmentsPreserved": true,
-      "bytes": 28675
+      "bytes": 26791
     },
     "j10-assistant-hebrew-adaptive": {
       "status": "PASS",
       "answer": "מצב אדפטיבי: 0 תרגילים מתקדמים · 0 בירידה · 0 ללא מספיק ראיות. אין הצעת דילואד. הסיווג מבוסס baseline חציוני בחלונות לא "
+    },
+    "f02-midworkout-edit-targets-immutable": {
+      "status": "PASS",
+      "before": "לחיצת חזה: 3×?-?",
+      "after": "לחיצת חזה: 3×?-?",
+      "capturedPill": true
+    },
+    "f04a-unplanned-assignment-exists": {
+      "status": "PASS",
+      "unplannedAssignments": 1,
+      "sessions": 1
     }
   },
   "dom-after-create": {
@@ -83,11 +94,14 @@
   },
   "consoleErrors": [
     "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
     "Failed to load resource: the server responded with a status of 404 (Not Found)"
   ],
   "summary": {
-    "total": 10,
-    "passed": 10,
+    "total": 12,
+    "passed": 12,
     "failed": 0
   }
 }
