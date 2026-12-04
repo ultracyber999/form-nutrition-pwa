@@ -17,7 +17,7 @@ const STRATEGIES: { value: ExercisePrescription['progressionStrategy']; label: s
 
 function emptyPrescription(ordinal: number): ExercisePrescription {
   return {
-    id: crypto.randomUUID(), displayNameHe: '', displayNameEn: null, equipment: '', variant: null,
+    id: crypto.randomUUID(), displayNameHe: 'תרגיל חדש', displayNameEn: null, equipment: '', variant: null,
     loadBasis: 'unknown', loadUnit: 'kg', ordinal, targetSets: 3, repRangeMin: null, repRangeMax: null,
     prescribedLoadValue: null, targetRir: null, restSeconds: null, equipmentIncrementKg: null,
     progressionStrategy: 'double-progression', techniqueNotes: null
@@ -77,7 +77,7 @@ export function ProgramManager() {
   function newProgram() {
     const now = new Date().toISOString();
     const program = createProgram({ id: crypto.randomUUID(), name: `תוכנית ${store.programs.length + 1}`, trainingDays: [emptyDay(1)], effectiveFromDate: currentDate }, now);
-    void persist(program);
+    void persist(program).then(() => startEdit(program));
   }
   function startEdit(program: TrainingProgram) {
     const version = currentProgramVersion(program);

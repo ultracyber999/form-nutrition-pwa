@@ -1,0 +1,93 @@
+{
+  "environment": "production build, Chromium, real IndexedDB, UI-driven journeys",
+  "checks": {
+    "j1-program-created-through-ui": {
+      "status": "PASS",
+      "afterCreate": 1
+    },
+    "j2-edit-preserves-previous-version": {
+      "status": "PASS",
+      "count": 2,
+      "current": 2,
+      "v1intact": true
+    },
+    "j3-program-activated": {
+      "status": "PASS",
+      "activeId": "f139d8f3-d49e-46b7-aac1-16989d3547af",
+      "states": [
+        "active"
+      ]
+    },
+    "j4-planned-workout-start-choice": {
+      "status": "PASS",
+      "hasPlanned": 1
+    },
+    "j5-sets-logged-through-ui": {
+      "status": "PASS",
+      "note": "flow executed; integrity verified in j6"
+    },
+    "j6-completion-assignment-integrity": {
+      "status": "PASS",
+      "completedSessions": 1,
+      "completedAssignments": 1,
+      "linked": true,
+      "workingSets": 2
+    },
+    "j7-unplanned-workout-choice": {
+      "status": "PASS",
+      "unplannedAssignments": 1,
+      "total": 2
+    },
+    "j8-rotation-visible-in-today": {
+      "status": "PASS",
+      "snippet": "דלג לתוכן\nNIVNE.\n+\n\n01 / DAILY\n\nהיום שלי\n\nיום שישי, 4 בדצמבר 2026\n\nסקירת NIVNE\n\n"
+    },
+    "j9-backup-restore-program-integrity": {
+      "status": "PASS",
+      "programsBefore": 1,
+      "programsAfter": 1,
+      "versionsPreserved": true,
+      "activePreserved": true,
+      "assignmentsPreserved": true,
+      "bytes": 28675
+    },
+    "j10-assistant-hebrew-adaptive": {
+      "status": "PASS",
+      "answer": "מצב אדפטיבי: 0 תרגילים מתקדמים · 0 בירידה · 0 ללא מספיק ראיות. אין הצעת דילואד. הסיווג מבוסס baseline חציוני בחלונות לא "
+    }
+  },
+  "dom-after-create": {
+    "url": "/training",
+    "buttons": [
+      "ערכת צבעים בהירה",
+      "+",
+      "",
+      "תוכנית חדשה",
+      "מחק יום",
+      "מחק",
+      "↑",
+      "↓",
+      "הוסף תרגיל",
+      "הוסף יום אימון",
+      "שמור כגרסה חדשה",
+      "ביטול עריכה"
+    ],
+    "inputs": 13,
+    "headings": [
+      "NIVNE.",
+      "NIVNE.",
+      "יומן אימונים",
+      "תוכנית אימונים",
+      "היסטוריה וניתוח ביצועים"
+    ]
+  },
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "summary": {
+    "total": 10,
+    "passed": 10,
+    "failed": 0
+  }
+}

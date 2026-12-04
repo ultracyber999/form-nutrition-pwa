@@ -108,11 +108,14 @@ describe('TP-06 persistence invariants', () => {
     try {
       await a.saveTrainingProgram(program);
       const bundle = await a.exportBundle();
-      const parsed = JSON.parse(JSON.stringify(bundle));
-      const second = structuredClone(parsed.trainingProgramStore.programs[0]);
+      const parsed = JSON.parse(JSON.stringify(bundle)) as typeof bundle;
+      const corruptStore = parsed.trainingProgramStore;
+      const firstProgram = corruptStore?.programs[0];
+      if (!corruptStore || !firstProgram) throw new Error('test setup: missing program store');
+      const second = structuredClone(firstProgram);
       second.id = stableUuid('pp-corrupt');
       second.state = 'active';
-      parsed.trainingProgramStore.programs.push(second);
+      corruptStore.programs.push(second);
       const b = repo('tp06-imp-corrupt');
       try {
         await expect(b.importBundle(JSON.stringify(parsed), 'replace-all')).rejects.toThrow(/multiple active/);
