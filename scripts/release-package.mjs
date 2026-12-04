@@ -19,7 +19,8 @@ const commit = execSync('git rev-parse HEAD', { cwd: root }).toString().trim();
 const sw = fs.readFileSync(path.join(dist, 'sw.js'), 'utf8');
 const fingerprint = sw.match(/form-shell-build-[0-9a-f]+/)?.[0];
 if (!fingerprint) fail('build fingerprint missing from service worker — not a production build');
-if (!fs.existsSync(path.join(root, 'docs/evidence/rc4-final-ci.log'))) fail('raw CI evidence missing');
+const ciLogs = fs.readdirSync(path.join(root, 'docs/evidence')).filter((f) => f.endsWith('-ci.log'));
+if (!ciLogs.length) fail('raw CI evidence missing');
 
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const run = (cmd) => execSync(cmd, { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
@@ -33,23 +34,23 @@ const maps = [];
 for (const file of execSync(`find ${stage}/dist -name '*.map'`).toString().trim().split('\n').filter(Boolean)) {
   maps.push(path.relative(`${stage}/dist`, file));
 }
-const mapsTar = path.join(outDir, 'form-rc4-final-sourcemaps.tar.gz');
+const mapsTar = path.join(outDir, 'form-release-sourcemaps.tar.gz');
 if (maps.length) {
   fs.writeFileSync(`${stage}/maps.list`, maps.join('\n'));
   run(`cd ${stage}/dist && tar -czf ${mapsTar} -T ${stage}/maps.list`);
   run(`find ${stage}/dist -name '*.map' -delete`);
 }
-const staticTar = path.join(outDir, 'form-rc4-final-static.tar.gz');
+const staticTar = path.join(outDir, 'form-release-static.tar.gz');
 run(`tar -czf ${staticTar} -C ${stage} dist`);
 fs.rmSync(stage, { recursive: true, force: true });
 
-const bundle = path.join(outDir, 'form-rc4-final-source.bundle');
+const bundle = path.join(outDir, 'form-release-source.bundle');
 run(`git bundle create ${bundle} HEAD`);
 
 // Reproducible manifest: every artifact with sha256, byte size and content inventory.
 const inventory = execSync(`tar -tzf ${staticTar} | sort`).toString().trim().split('\n');
 const manifest = {
-  release: 'rc4-final',
+  release: process.env.FORM_RELEASE_NAME ?? 'pe-final',
   commit,
   buildFingerprint: fingerprint,
   createdFrom: 'clean working tree, verified production build, raw CI log present',
@@ -66,5 +67,8 @@ const manifest = {
   }
 };
 if (manifest.hygiene.sourceMapsInStatic !== 0) fail('source maps leaked into static artifact');
-fs.writeFileSync(path.join(outDir, 'form-rc4-final-release-manifest.json'), JSON.stringify(manifest, null, 2));
+if (manifest.hygiene.testUtilsInStatic !== 0) fail('test utilities leaked into static artifact');
+if (manifest.hygiene.serverlessApiInStatic !== 0) fail('server API implementation leaked into static artifact');
+if (inventory.some((entry) => /secret|credential|\.env/i.test(entry))) fail('credential-like path in static artifact');
+fs.writeFileSync(path.join(outDir, 'form-release-manifest.json'), JSON.stringify(manifest, null, 2));
 console.log(JSON.stringify({ commit, fingerprint, static: manifest.artifacts.static.sha256, maps: manifest.artifacts.sourcemaps?.sha256 ?? null, bundle: manifest.artifacts.gitBundle.sha256 }));

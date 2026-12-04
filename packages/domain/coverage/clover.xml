@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<coverage generated="1796357198800" clover="3.2.0">
-  <project timestamp="1796357198800" name="All files">
-    <metrics statements="3301" coveredstatements="3007" conditionals="2118" coveredconditionals="1773" methods="219" coveredmethods="204" elements="5638" coveredelements="4984" complexity="0" loc="3301" ncloc="3301" packages="1" files="29" classes="29"/>
+<coverage generated="1796357715805" clover="3.2.0">
+  <project timestamp="1796357715805" name="All files">
+    <metrics statements="3342" coveredstatements="3044" conditionals="2149" coveredconditionals="1800" methods="221" coveredmethods="206" elements="5712" coveredelements="5050" complexity="0" loc="3342" ncloc="3342" packages="1" files="29" classes="29"/>
     <file name="adaptiveCoordinator.ts" path="/home/ubuntu/repos/form/packages/domain/src/adaptiveCoordinator.ts">
       <metrics statements="74" coveredstatements="74" conditionals="26" coveredconditionals="22" methods="1" coveredmethods="1"/>
       <line num="2" count="1" type="stmt"/>
@@ -153,7 +153,7 @@
       <line num="121" count="2" type="stmt"/>
     </file>
     <file name="adaptiveTraining.ts" path="/home/ubuntu/repos/form/packages/domain/src/adaptiveTraining.ts">
-      <metrics statements="321" coveredstatements="312" conditionals="193" coveredconditionals="161" methods="10" coveredmethods="9"/>
+      <metrics statements="321" coveredstatements="312" conditionals="194" coveredconditionals="162" methods="10" coveredmethods="9"/>
       <line num="2" count="1" type="stmt"/>
       <line num="22" count="1" type="stmt"/>
       <line num="23" count="1" type="stmt"/>
@@ -375,11 +375,11 @@
       <line num="379" count="2" type="stmt"/>
       <line num="380" count="2" type="stmt"/>
       <line num="381" count="2" type="cond" truecount="1" falsecount="0"/>
-      <line num="382" count="27" type="cond" truecount="1" falsecount="0"/>
+      <line num="382" count="27" type="cond" truecount="2" falsecount="0"/>
       <line num="383" count="18" type="stmt"/>
       <line num="384" count="18" type="stmt"/>
       <line num="385" count="18" type="stmt"/>
-      <line num="386" count="18" type="cond" truecount="3" falsecount="0"/>
+      <line num="386" count="18" type="cond" truecount="2" falsecount="0"/>
       <line num="387" count="14" type="cond" truecount="1" falsecount="0"/>
       <line num="388" count="5" type="cond" truecount="1" falsecount="0"/>
       <line num="389" count="1" type="stmt"/>
@@ -409,7 +409,7 @@
       <line num="424" count="19" type="stmt"/>
       <line num="425" count="19" type="cond" truecount="2" falsecount="0"/>
       <line num="426" count="19" type="stmt"/>
-      <line num="427" count="19" type="cond" truecount="4" falsecount="0"/>
+      <line num="427" count="19" type="cond" truecount="5" falsecount="0"/>
       <line num="428" count="6" type="cond" truecount="2" falsecount="1"/>
       <line num="429" count="5" type="cond" truecount="4" falsecount="0"/>
       <line num="430" count="3" type="stmt"/>
@@ -967,14 +967,14 @@
       <line num="493" count="29" type="stmt"/>
     </file>
     <file name="canonicalTraining.ts" path="/home/ubuntu/repos/form/packages/domain/src/canonicalTraining.ts">
-      <metrics statements="415" coveredstatements="336" conditionals="349" coveredconditionals="301" methods="36" coveredmethods="32"/>
+      <metrics statements="415" coveredstatements="336" conditionals="350" coveredconditionals="302" methods="36" coveredmethods="32"/>
       <line num="3" count="1" type="stmt"/>
       <line num="5" count="1" type="cond" truecount="1" falsecount="0"/>
       <line num="6" count="126611" type="stmt"/>
       <line num="7" count="126611" type="cond" truecount="1" falsecount="0"/>
-      <line num="8" count="1252886" type="stmt"/>
-      <line num="9" count="1252886" type="stmt"/>
-      <line num="10" count="1252886" type="stmt"/>
+      <line num="8" count="1252884" type="stmt"/>
+      <line num="9" count="1252884" type="stmt"/>
+      <line num="10" count="1252884" type="stmt"/>
       <line num="11" count="126611" type="cond" truecount="1" falsecount="0"/>
       <line num="12" count="126611" type="stmt"/>
       <line num="13" count="126611" type="stmt"/>
@@ -1324,7 +1324,7 @@
       <line num="411" count="46" type="cond" truecount="2" falsecount="0"/>
       <line num="412" count="46" type="cond" truecount="0" falsecount="1"/>
       <line num="413" count="46" type="cond" truecount="1" falsecount="1"/>
-      <line num="414" count="46" type="cond" truecount="1" falsecount="1"/>
+      <line num="414" count="46" type="cond" truecount="2" falsecount="1"/>
       <line num="415" count="4" type="stmt"/>
       <line num="416" count="4" type="stmt"/>
       <line num="417" count="4" type="cond" truecount="0" falsecount="1"/>
@@ -2023,7 +2023,7 @@
       <line num="80" count="8" type="stmt"/>
     </file>
     <file name="nutrition.ts" path="/home/ubuntu/repos/form/packages/domain/src/nutrition.ts">
-      <metrics statements="124" coveredstatements="124" conditionals="110" coveredconditionals="106" methods="16" coveredmethods="16"/>
+      <metrics statements="124" coveredstatements="124" conditionals="109" coveredconditionals="105" methods="16" coveredmethods="16"/>
       <line num="2" count="1" type="stmt"/>
       <line num="5" count="1" type="stmt"/>
       <line num="7" count="1" type="cond" truecount="1" falsecount="0"/>
@@ -2120,7 +2120,7 @@
       <line num="117" count="20" type="cond" truecount="1" falsecount="1"/>
       <line num="118" count="20" type="cond" truecount="4" falsecount="0"/>
       <line num="119" count="20" type="cond" truecount="2" falsecount="0"/>
-      <line num="120" count="20" type="cond" truecount="5" falsecount="0"/>
+      <line num="120" count="20" type="cond" truecount="4" falsecount="0"/>
       <line num="121" count="10" type="stmt"/>
       <line num="122" count="20" type="cond" truecount="1" falsecount="1"/>
       <line num="123" count="10" type="stmt"/>
@@ -2185,7 +2185,7 @@
       <line num="42" count="2" type="stmt"/>
     </file>
     <file name="nutritionIntelligence.ts" path="/home/ubuntu/repos/form/packages/domain/src/nutritionIntelligence.ts">
-      <metrics statements="192" coveredstatements="165" conditionals="109" coveredconditionals="96" methods="17" coveredmethods="14"/>
+      <metrics statements="233" coveredstatements="202" conditionals="139" coveredconditionals="122" methods="19" coveredmethods="16"/>
       <line num="4" count="1" type="stmt"/>
       <line num="5" count="1" type="stmt"/>
       <line num="6" count="1" type="stmt"/>
@@ -2378,6 +2378,47 @@
       <line num="216" count="1" type="cond" truecount="1" falsecount="1"/>
       <line num="217" count="1" type="cond" truecount="1" falsecount="1"/>
       <line num="218" count="1" type="stmt"/>
+      <line num="245" count="1" type="stmt"/>
+      <line num="247" count="4" type="cond" truecount="1" falsecount="0"/>
+      <line num="248" count="4" type="stmt"/>
+      <line num="249" count="4" type="stmt"/>
+      <line num="251" count="1" type="cond" truecount="1" falsecount="0"/>
+      <line num="252" count="6" type="stmt"/>
+      <line num="253" count="6" type="stmt"/>
+      <line num="254" count="6" type="cond" truecount="0" falsecount="1"/>
+      <line num="255" count="6" type="cond" truecount="1" falsecount="0"/>
+      <line num="256" count="6" type="cond" truecount="1" falsecount="0"/>
+      <line num="257" count="6" type="stmt"/>
+      <line num="258" count="6" type="cond" truecount="1" falsecount="0"/>
+      <line num="259" count="6" type="cond" truecount="2" falsecount="0"/>
+      <line num="261" count="6" type="cond" truecount="2" falsecount="0"/>
+      <line num="262" count="1" type="stmt"/>
+      <line num="263" count="1" type="cond" truecount="1" falsecount="0"/>
+      <line num="265" count="3" type="cond" truecount="1" falsecount="0"/>
+      <line num="266" count="3" type="stmt"/>
+      <line num="267" count="3" type="stmt"/>
+      <line num="268" count="6" type="cond" truecount="1" falsecount="1"/>
+      <line num="269" count="0" type="stmt"/>
+      <line num="270" count="0" type="cond" truecount="1" falsecount="0"/>
+      <line num="271" count="3" type="stmt"/>
+      <line num="272" count="3" type="stmt"/>
+      <line num="273" count="3" type="stmt"/>
+      <line num="274" count="3" type="stmt"/>
+      <line num="275" count="6" type="cond" truecount="2" falsecount="1"/>
+      <line num="277" count="6" type="cond" truecount="1" falsecount="0"/>
+      <line num="278" count="6" type="stmt"/>
+      <line num="279" count="6" type="stmt"/>
+      <line num="280" count="6" type="cond" truecount="3" falsecount="1"/>
+      <line num="281" count="0" type="stmt"/>
+      <line num="282" count="0" type="cond" truecount="1" falsecount="0"/>
+      <line num="283" count="6" type="cond" truecount="3" falsecount="0"/>
+      <line num="284" count="1" type="stmt"/>
+      <line num="285" count="1" type="cond" truecount="1" falsecount="0"/>
+      <line num="286" count="6" type="cond" truecount="2" falsecount="0"/>
+      <line num="287" count="1" type="stmt"/>
+      <line num="288" count="1" type="stmt"/>
+      <line num="289" count="1" type="stmt"/>
+      <line num="290" count="1" type="stmt"/>
     </file>
     <file name="performance.ts" path="/home/ubuntu/repos/form/packages/domain/src/performance.ts">
       <metrics statements="72" coveredstatements="72" conditionals="53" coveredconditionals="43" methods="9" coveredmethods="9"/>
@@ -2633,8 +2674,8 @@
       <line num="73" count="0" type="cond" truecount="2" falsecount="0"/>
       <line num="74" count="19" type="cond" truecount="2" falsecount="0"/>
       <line num="75" count="1" type="stmt"/>
-      <line num="76" count="1" type="cond" truecount="2" falsecount="0"/>
-      <line num="77" count="18" type="cond" truecount="1" falsecount="0"/>
+      <line num="76" count="1" type="cond" truecount="1" falsecount="0"/>
+      <line num="77" count="19" type="cond" truecount="2" falsecount="0"/>
       <line num="78" count="2" type="stmt"/>
       <line num="79" count="2" type="cond" truecount="1" falsecount="0"/>
       <line num="80" count="19" type="cond" truecount="1" falsecount="0"/>
