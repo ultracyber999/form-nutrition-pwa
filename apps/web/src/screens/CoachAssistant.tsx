@@ -83,6 +83,7 @@ function Answer({ result }: { result: AssistantResult }) {
           <li>תזונה: {result.nutrition ? `${result.nutrition.weekly.loggedDays} ימים מתועדים, ${result.nutrition.weekly.confirmedDays} שלמים` : 'אין נתונים'}</li>
           <li>אימונים: {result.training ? `${result.training.consistency.completedSessions} הושלמו מתוך ${result.training.consistency.totalSessions}` : 'אין נתונים'}</li>
           <li>משקל: {result.weight?.weeklyAverage != null ? `${fmt(result.weight.weeklyAverage, 1)} ק״ג ממוצע שבועי` : 'אין כיסוי מספיק'}</li>
+          {result.adherence ? <li>תוכנית: {result.adherence.completed}/{result.adherence.planned} אימונים מתוכננים הושלמו · {result.adherence.skipped} דולגו · {result.adherence.unplanned} נוספים</li> : null}
         </ul>
       </>;
     case 'foods':
@@ -140,7 +141,8 @@ export function CoachAssistant() {
         readCurrentLocalDate: () => todayInTimeZone(timezone),
         readCanonicalWorkouts: () => repo.listCanonicalWorkouts(),
         readMeasurements: () => repo.listMeasurements(),
-        readCheckins: () => repo.listCheckins()
+        readCheckins: () => repo.listCheckins(),
+        readTrainingProgramStore: () => repo.getTrainingProgramStore()
       };
       if (discoveryRepo.discoverFoods) context.foodDiscovery = { discover: discoveryRepo.discoverFoods.bind(discoveryRepo) };
       setResult(await askAssistant(text, todayInTimeZone(timezone), context));

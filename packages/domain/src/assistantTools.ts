@@ -1,6 +1,6 @@
 import {
   foodEntrySchema, foodVersionSchema, isoDateSchema, mealTypeSchema, nutrientProfileSchema, uuidSchema,
-  type CanonicalWorkoutSession, type DailyCheckin, type DiaryDay, type FoodEntry, type FoodVersion, type MealType, type Measurement, type NutritionPlan, type Recipe
+  type CanonicalWorkoutSession, type DailyCheckin, type DiaryDay, type FoodEntry, type FoodVersion, type MealType, type Measurement, type NutritionPlan, type Recipe, type TrainingProgramStore
 } from '@form/contracts';
 import { z } from 'zod';
 import { canonicalWorkoutMetrics } from './canonicalTraining';
@@ -13,6 +13,7 @@ import { assessAdaptivePerformance, assessCuttingStrengthRetention, unifiedAdapt
 import { resolveRecoveryContext } from './recoveryContext';
 import { compareWeeks, compareExerciseWeeks, exerciseWeeklyTrend } from './weeklyPerformance';
 import { generateDeloadProposal } from './deloadEngine';
+import { weeklyPlannedAdherence } from './trainingProgram';
 import { calculateConsumed, sumEntryNutrients } from './nutrition';
 
 export const MAX_ASSISTANT_TEXT = 600;
@@ -72,7 +73,7 @@ export interface AssistantContext {
   readCanonicalWorkouts?(): Promise<CanonicalWorkoutSession[]>;
   readCheckins?(): Promise<DailyCheckin[]>;
   readMeasurements?(): Promise<Measurement[]>;
-  readCheckins?(): Promise<DailyCheckin[]>;
+  readTrainingProgramStore?(): Promise<TrainingProgramStore>;
 }
 
 const foodCandidateSchema = foodVersionSchema.pick({
@@ -112,7 +113,7 @@ export type AssistantResult =
   | { kind: 'consistency'; consistency: ReturnType<typeof canonicalPerformanceIntelligence>['consistency'] }
   | { kind: 'weight-trend'; points: Array<{ localDate: string; weightKg: number }>; weeklyAverage: number | null; coverage: number }
   | { kind: 'recovery'; observations: string[]; evidenceDays: number }
-  | { kind: 'weekly-review'; nutrition: ReturnType<typeof nutritionInsights> | null; training: ReturnType<typeof canonicalPerformanceIntelligence> | null; weight: { weeklyAverage: number | null; coverage: number } | null }
+  | { kind: 'weekly-review'; nutrition: ReturnType<typeof nutritionInsights> | null; training: ReturnType<typeof canonicalPerformanceIntelligence> | null; weight: { weeklyAverage: number | null; coverage: number } | null; adherence?: { planned: number; completed: number; skipped: number; unplanned: number } }
   | { kind: 'exercise-weekly-comparison'; exercises: ReturnType<typeof compareExerciseWeeks>['exercises']; window: ReturnType<typeof compareExerciseWeeks>['window'] }
   | { kind: 'exercise-trends'; trend: ReturnType<typeof exerciseWeeklyTrend>; exerciseQuery: string }
   | { kind: 'cutting-retention'; retention: ReturnType<typeof assessCuttingStrengthRetention> }
@@ -387,7 +388,16 @@ export async function runAssistantTool(call: unknown, context: AssistantContext)
       const trailing = trailingAverage(points, intent.referenceDate, 7, 4);
       weight = { weeklyAverage: trailing.average, coverage: trailing.coverage };
     }
-    return { kind: 'weekly-review', nutrition, training, weight };
+    let adherence: { planned: number; completed: number; skipped: number; unplanned: number } | null = null;
+    if (context.readTrainingProgramStore && context.readCanonicalWorkouts) {
+      const programStore = await context.readTrainingProgramStore();
+      if (programStore.activeProgramId) {
+        const allSessions = await context.readCanonicalWorkouts();
+        const adherenceResult = weeklyPlannedAdherence(programStore, allSessions, { weekStartDate: weekStart, weekEndDate: intent.referenceDate });
+        adherence = { planned: adherenceResult.plannedSessions, completed: adherenceResult.completedPlanned, skipped: adherenceResult.skipped, unplanned: adherenceResult.unplannedSessions };
+      }
+    }
+    return { kind: 'weekly-review', nutrition, training, weight, ...(adherence ? { adherence } : {}) };
   }
   const service = context.foodDiscovery;
   if (!service) return { kind: 'unavailable', reason: 'food-discovery' };

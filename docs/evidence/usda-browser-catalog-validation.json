@@ -8,7 +8,7 @@
         "quarantined": 0,
         "rollbackKey": "catalog-rollback-usda-fdc-v1"
       },
-      "activationMs": 2593.899999976158,
+      "activationMs": 2269,
       "rowCount": 13649,
       "manifestRows": 13649,
       "hummus": {
@@ -21,7 +21,7 @@
           "fiberG": 5.4
         }
       },
-      "entryId": "482f77ac-f1f6-422c-96ac-8f3fe94576b4"
+      "entryId": "9bdc0bfc-11f5-411c-8f6f-cb499a629dd9"
     },
     "crossTabCatalogCacheInvalidation": {
       "status": "PASS",
@@ -36,7 +36,7 @@
     "hebrewAndEnglishSearchOperationalInBrowser": {
       "0": {
         "query": "חומוס",
-        "ms": 149.20000004768372,
+        "ms": 128,
         "count": 4,
         "first": "Hummus, commercial"
       },
@@ -54,13 +54,13 @@
       },
       "3": {
         "query": "שמן זית",
-        "ms": 0,
+        "ms": 0.10000002384185791,
         "count": 4,
         "first": "Olive oil"
       },
       "4": {
         "query": "hummus",
-        "ms": 0.10000002384185791,
+        "ms": 0,
         "count": 4,
         "first": "Hummus, commercial"
       },
@@ -175,9 +175,9 @@
     },
     "realBrowserDisasterRecoveryIndexedDB": {
       "status": "PASS",
-      "exportMs": 588,
-      "restoreMs": 20,
-      "backupBytes": 6892,
+      "exportMs": 521,
+      "restoreMs": 28,
+      "backupBytes": 7041,
       "catalogRowsAfterClear": 0,
       "entriesRestored": 1,
       "nutrientSnapshotExact": true,
