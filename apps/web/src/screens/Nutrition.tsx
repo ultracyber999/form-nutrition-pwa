@@ -12,6 +12,7 @@ import { authFetch, authConfig } from '../lib/auth-client';
 import { sanitizeImageForProvider } from '../imageSanitize';
 import { buildMealDraftFromNamedItems, getMealDraftCommitItems, parseConversationalMeal, parseFoodCorrectionIntent, updateMealDraftItem, type MealDraft } from '../nutritionConversation';
 import { NutritionInsights, RecipeBuilder, RecipePortionPicker, RepeatMeal, unitLabel } from './NutritionIntelligence';
+import { NutritionReviewCard } from '../components/NutritionReviewCard';
 
 type Mode = 'search' | 'chat' | 'manual' | 'templates' | 'recipes' | 'custom-food' | 'barcode' | 'label' | 'meal-image';
 
@@ -78,6 +79,7 @@ export function NutritionScreen() {
         </div>
         {!activeEntries.length ? <p className="card-muted">לא ניתן לאשר יום ריק כמלא; יום ריק אינו צום מומצא.</p> : null}
         <NutritionInsights insights={insights} />
+      <NutritionReviewCard />
       </Card>
       {deletedUndo ? <div className="notice"><span>הרשומה נמחקה. אפשר לבטל. </span><button className="secondary-button" type="button" onClick={() => void run(async () => { await repo.undoDeleteFoodEntry(deletedUndo.id); setDeletedUndo(null); }, 'המחיקה בוטלה')}>ביטול מחיקה</button></div> : null}
       {error ? <div className="notice danger" role="alert">{error}</div> : null}

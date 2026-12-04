@@ -5,8 +5,7 @@ import { foodCorrectionCandidates, parseFoodCorrectionIntent } from './nutrition
 import { recipeTotals } from './nutrition';
 import {
   confirmedPortionHistory, foodMicronutrientsPerBasis, foodPortionMicronutrients, latestPreviousMeal,
-  nutritionInsights, recipePortionSnapshot
-} from './nutritionIntelligence';
+  nutritionInsights, recipePortionSnapshot, adaptiveNutritionReview } from './nutritionIntelligence';
 
 const timestamp = '2026-01-07T12:00:00Z';
 const knownFood: FoodVersion = {
@@ -132,5 +131,50 @@ describe('conversational portion corrections', () => {
     const deleted = entry({ id: 'deleted', deletedAt: timestamp });
     expect(foodCorrectionCandidates([a, b, deleted], { kind: 'latest' })).toEqual([a, b]);
     expect(foodCorrectionCandidates([a, b, deleted], { kind: 'label', label: 'חזה עוף' })).toEqual([a, b]);
+  });
+});
+
+describe('§34 adaptive nutrition review — nutrition-review-v1', () => {
+  const weighIns = (startDate: string, count: number, slopePerWeek: number, base = 90) => Array.from({ length: count }, (_, index) => ({
+    localDate: new Date(new Date(`${startDate}T00:00:00Z`).getTime() + index * 2 * 86400000).toISOString().slice(0, 10),
+    valueKg: base + (slopePerWeek / 7) * index * 2
+  }));
+  const baseInput = {
+    referenceDate: '2026-03-01', goalType: 'weight-loss' as const, observationDays: 21,
+    completeLogDays: 15, partialLogDays: 3, currentKcal: 2000, lastTargetChangeDate: null
+  };
+  it('insufficient evidence explains exactly what is missing — never fabricates a recommendation', () => {
+    const review = adaptiveNutritionReview({ ...baseInput, weighIns: weighIns('2026-02-08', 3, 0), completeLogDays: 5 });
+    expect(review.status).toBe('insufficient-evidence');
+    expect(review.missingEvidence.length).toBeGreaterThan(0);
+    expect(review.proposedKcal).toBeNull();
+  });
+  it('flat weight trend despite loss goal under adequate coverage suggests a bounded decrease', () => {
+    const review = adaptiveNutritionReview({ ...baseInput, weighIns: weighIns('2026-02-08', 10, 0) });
+    expect(review.status).toBe('suggest-decrease');
+    expect(review.proposedKcal).not.toBeNull();
+    // bound: never more than 10% in one step
+    expect(review.proposedKcal!).toBeGreaterThanOrEqual(2000 - 200);
+    expect(review.proposedKcal!).toBeLessThan(2000);
+  });
+  it('weight decreasing consistent with loss goal produces no change', () => {
+    const review = adaptiveNutritionReview({ ...baseInput, weighIns: weighIns('2026-02-08', 10, -0.5) });
+    expect(review.status).toBe('no-change-indicated');
+  });
+  it('a recent target change suppresses review within the cadence window', () => {
+    const review = adaptiveNutritionReview({ ...baseInput, weighIns: weighIns('2026-02-08', 10, 0), lastTargetChangeDate: '2026-02-25' });
+    expect(review.status).toBe('review-cadence-limited');
+    expect(review.proposedKcal).toBeNull();
+  });
+  it('gain goal with flat trend suggests bounded increase', () => {
+    const review = adaptiveNutritionReview({ ...baseInput, goalType: 'weight-gain', weighIns: weighIns('2026-02-08', 10, 0) });
+    expect(review.status).toBe('suggest-increase');
+    expect(review.proposedKcal!).toBeGreaterThan(2000);
+    expect(review.proposedKcal!).toBeLessThanOrEqual(2200);
+  });
+  it('a single weigh-in never drives any change', () => {
+    const review = adaptiveNutritionReview({ ...baseInput, weighIns: weighIns('2026-02-08', 10, 0).slice(0, 1), completeLogDays: 20 });
+    expect(review.status).toBe('insufficient-evidence');
+    expect(review.proposedKcal).toBeNull();
   });
 });

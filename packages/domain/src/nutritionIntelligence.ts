@@ -216,3 +216,75 @@ export function latestPreviousMeal(entries: FoodEntry[], before: string, mealTyp
   const sourceDate = matching.reduce((latest, entry) => entry.localDate > latest ? entry.localDate : latest, '');
   return sourceDate ? { sourceDate, entries: matching.filter((entry) => entry.localDate === sourceDate) } : null;
 }
+
+// ——— §34 adaptive nutrition target review (policy nutrition-review-v1) ———
+// Conservative advisory-only review. Never a validated energy-expenditure model:
+// suggestions derive from the owner's weight trend vs their declared goal under
+// adequate logging coverage. Product policy bounds, not physiological rules.
+
+export type NutritionReviewInput = {
+  referenceDate: string;
+  goalType: 'weight-loss' | 'weight-gain' | 'maintenance' | 'recomposition' | 'other' | 'unknown';
+  weighIns: Array<{ localDate: string; valueKg: number }>;
+  completeLogDays: number;
+  partialLogDays: number;
+  observationDays: number;
+  currentKcal: number;
+  lastTargetChangeDate: string | null;
+};
+
+export type NutritionReview = {
+  status: 'insufficient-evidence' | 'no-change-indicated' | 'suggest-decrease' | 'suggest-increase' | 'review-cadence-limited';
+  proposedKcal: number | null;
+  reasons: string[];
+  missingEvidence: string[];
+  policyVersion: 'nutrition-review-v1';
+  bounds: { maxAdjustmentPct: number; minObservationDays: number; minWeighIns: number; minCompleteLogRatio: number; cadenceDays: number };
+};
+
+const REVIEW_BOUNDS = { maxAdjustmentPct: 10, minObservationDays: 14, minWeighIns: 8, minCompleteLogRatio: 0.6, cadenceDays: 14 } as const;
+
+function daysBetween(a: string, b: string): number {
+  return Math.round((new Date(`${b}T00:00:00Z`).getTime() - new Date(`${a}T00:00:00Z`).getTime()) / 86400000);
+}
+
+export function adaptiveNutritionReview(input: NutritionReviewInput): NutritionReview {
+  const base = { proposedKcal: null, policyVersion: 'nutrition-review-v1' as const, bounds: REVIEW_BOUNDS };
+  const missing: string[] = [];
+  if (input.observationDays < REVIEW_BOUNDS.minObservationDays) missing.push(`נדרשים לפחות ${REVIEW_BOUNDS.minObservationDays} ימי תצפית (כרגע ${input.observationDays})`);
+  const distinctWeighIns = new Set(input.weighIns.map((row) => row.localDate)).size;
+  if (distinctWeighIns < REVIEW_BOUNDS.minWeighIns) missing.push(`נדרשות ${REVIEW_BOUNDS.minWeighIns} שקילות בימים נפרדים (כרגע ${distinctWeighIns})`);
+  const logCoverage = input.completeLogDays / Math.max(1, input.observationDays);
+  if (logCoverage < REVIEW_BOUNDS.minCompleteLogRatio) missing.push(`נדרש כיסוי רישום מלא של ${Math.round(REVIEW_BOUNDS.minCompleteLogRatio * 100)}% לפחות (כרגע ${Math.round(logCoverage * 100)}%) — רישום חלקי אינו ראיה לאיזון קלורי`);
+  if (missing.length > 0) return { ...base, status: 'insufficient-evidence', reasons: ['evidence_requirements_not_met'], missingEvidence: missing };
+  // Cadence: targets never change rapidly — a recent change suppresses further review.
+  if (input.lastTargetChangeDate && daysBetween(input.lastTargetChangeDate, input.referenceDate) < REVIEW_BOUNDS.cadenceDays) {
+    return { ...base, status: 'review-cadence-limited', reasons: ['recent_target_change_within_cadence_window'], missingEvidence: [] };
+  }
+  // Weight trend: linear slope over the observation window, kg/week.
+  const sorted = [...input.weighIns].sort((a, b) => a.localDate.localeCompare(b.localDate));
+  const first = sorted[0];
+  const last = sorted.at(-1);
+  if (!first || !last || first.localDate === last.localDate) {
+    return { ...base, status: 'insufficient-evidence', reasons: ['single_weigh_in_never_drives_change'], missingEvidence: ['נדרש טווח שקילות מורחב'] };
+  }
+  const windowWeeks = Math.max(1, daysBetween(first.localDate, last.localDate) / 7);
+  const slopeKgPerWeek = (last.valueKg - first.valueKg) / windowWeeks;
+  const threshold = 0.1; // kg/week noise floor — documented product policy
+  const moving = Math.abs(slopeKgPerWeek) >= threshold;
+  const direction = slopeKgPerWeek < 0 ? 'losing' : slopeKgPerWeek > 0 ? 'gaining' : 'flat';
+  // Advisory logic: suggest review only when observed trend contradicts the declared goal direction.
+  const wantsLoss = input.goalType === 'weight-loss' || input.goalType === 'recomposition';
+  const wantsGain = input.goalType === 'weight-gain';
+  const maxStep = Math.round(input.currentKcal * (REVIEW_BOUNDS.maxAdjustmentPct / 100) / 10) * 10;
+  if (wantsLoss && (direction === 'flat' || direction === 'gaining') && moving) {
+    return { ...base, status: 'suggest-decrease', proposedKcal: Math.max(800, input.currentKcal - Math.max(100, maxStep)), reasons: ['weight_trend_flat_or_rising_despite_loss_goal_under_logged_coverage'], missingEvidence: [] };
+  }
+  if (wantsLoss && direction === 'flat' && !moving) {
+    return { ...base, status: 'suggest-decrease', proposedKcal: Math.max(800, input.currentKcal - Math.max(100, maxStep)), reasons: ['weight_stable_despite_loss_goal_sustained_window'], missingEvidence: [] };
+  }
+  if (wantsGain && direction !== 'gaining') {
+    return { ...base, status: 'suggest-increase', proposedKcal: input.currentKcal + Math.max(100, maxStep), reasons: ['weight_not_rising_despite_gain_goal_under_logged_coverage'], missingEvidence: [] };
+  }
+  return { ...base, status: 'no-change-indicated', reasons: ['weight_trend_consistent_with_goal'], missingEvidence: [] };
+}
