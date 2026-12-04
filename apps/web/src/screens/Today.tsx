@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
-import { dateRange, filterRange, goalProgress, preferredDailyMeasurements, resolvePlanForDate, sumEntryNutrients, todayInTimeZone, trailingAverage } from '@form/domain';
+import { resolveRotationCursor, dateRange, filterRange, goalProgress, preferredDailyMeasurements, resolvePlanForDate, sumEntryNutrients, todayInTimeZone, trailingAverage } from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { CalorieRing, Card, DateNavigator, EmptyState, MacroBar, PageHeader } from '../components/common';
@@ -78,8 +78,8 @@ export function TodayScreen() {
         if (!program) return null;
         const version = program.versions.find((row) => row.version === program.currentVersion) ?? null;
         if (!version) return null;
-        const completedDayIds = new Set(programStore.assignments.filter((row) => row.executionState === 'completed' && row.programVersion === program.currentVersion).map((row) => row.trainingDayId));
-        const nextDay = version.trainingDays.find((day) => !completedDayIds.has(day.id)) ?? version.trainingDays[0];
+        const cursor = resolveRotationCursor(program, programStore.assignments);
+        const nextDay = version.trainingDays.find((day) => day.id === cursor.nextTrainingDayId) ?? null;
         if (!nextDay) return null;
         return <Card><div className="split"><div><p className="route-kicker">NEXT WORKOUT</p><h2>{nextDay.label} — {program.name}</h2></div><Link className="pill" to="/training">תוכנית</Link></div>
           <small className="card-muted">{nextDay.prescriptions.length} תרגילים מתוכננים · גרסה {program.currentVersion}. הרישום בפועל נשמר עצמאית — גמישות מלאה בתזמון.</small>

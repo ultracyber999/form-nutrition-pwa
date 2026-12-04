@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { TrainingDay, ExercisePrescription } from '@form/contracts';
-import { createProgram, editProgram, duplicateProgram, currentProgramVersion, proposePrescriptionProgression, generateProgramDeloadAdjustment, effectivePrescription, weeklyPlannedAdherence } from './trainingProgram';
+import type { TrainingDay, ExercisePrescription, ProgramAssignment } from '@form/contracts';
+import { resolveRotationCursor, createProgram, editProgram, duplicateProgram, currentProgramVersion, proposePrescriptionProgression, generateProgramDeloadAdjustment, effectivePrescription, weeklyPlannedAdherence } from './trainingProgram';
 import { stableUuid } from './canonicalTraining';
 
 const NOW = '2026-03-01T10:00:00Z';
@@ -88,14 +88,15 @@ describe('training program management — acceptance fixtures', () => {
   });
 
   it('weekly planned-versus-actual adherence distinguishes planned/completed/skipped/unplanned', () => {
-    const program = createProgram({ id: stableUuid('prog-1'), name: 'PPL', trainingDays: [day('Push', [rx({ targetSets: 4 })])] }, NOW);
+    const pushDay = day('Push', [rx({ targetSets: 4 })]);
+    const program = createProgram({ id: stableUuid('prog-1'), name: 'PPL', trainingDays: [pushDay] }, NOW);
     const activeProgram = { ...program, state: 'active' as const };
     const store = {
       format: 'nivne-training-programs' as const, schemaVersion: 1 as const,
       programs: [activeProgram],
       assignments: [
-        { id: stableUuid('as-1'), programId: activeProgram.id, programVersion: 1, trainingDayId: null, canonicalSessionId: null, localDate: '2026-03-02', executionState: 'completed' as const, createdAt: NOW, updatedAt: NOW },
-        { id: stableUuid('as-2'), programId: activeProgram.id, programVersion: 1, trainingDayId: null, canonicalSessionId: null, localDate: '2026-03-04', executionState: 'skipped' as const, createdAt: NOW, updatedAt: NOW }
+        { id: stableUuid('as-1'), programId: activeProgram.id, programVersion: 1, trainingDayId: pushDay.id, canonicalSessionId: null, localDate: '2026-03-02', executionState: 'completed' as const, createdAt: NOW, updatedAt: NOW },
+        { id: stableUuid('as-2'), programId: activeProgram.id, programVersion: 1, trainingDayId: pushDay.id, canonicalSessionId: null, localDate: '2026-03-04', executionState: 'skipped' as const, createdAt: NOW, updatedAt: NOW }
       ],
       adjustments: [],
       activeProgramId: activeProgram.id
@@ -105,6 +106,53 @@ describe('training program management — acceptance fixtures', () => {
     expect(result.completedPlanned).toBe(1);
     expect(result.skipped).toBe(1);
     expect(result.unplannedSessions).toBe(0);
-    expect(result.plannedWorkingSets).toBe(4);
+    // execution-time semantics: two planned sessions x 4 prescribed working sets each
+    expect(result.plannedWorkingSets).toBe(8);
+  });
+});
+
+describe('TP-02 deterministic rotation cursor', () => {
+  function assignment(dayId: string, localDate: string, state: 'completed' | 'skipped' | 'unplanned', seq: number): ProgramAssignment {
+    return {
+      id: `a-${seq}`, programId: program3days.id, programVersion: 1, trainingDayId: state === 'unplanned' ? null : dayId,
+      canonicalSessionId: `s-${seq}`, localDate, executionState: state, createdAt: `${localDate}T10:00:00Z`, updatedAt: `${localDate}T10:00:00Z`
+    };
+  }
+  const program3days = (() => {
+    const created = createProgram({ id: 'p-rot', name: 'rotation', trainingDays: [], phase: 'neutral' }, '2026-01-01T00:00:00Z');
+    const v = created.versions[0]!;
+    const day = (n: number): TrainingDay => ({ id: `d${n}`, label: `יום ${n}`, preferredWeekday: null, templateId: null, prescriptions: [], ordinal: n });
+    created.versions[0] = { ...v, trainingDays: [day(1), day(2), day(3)] };
+    return created;
+  })();
+
+  it('mid-cycle cursor advances through days in ordinal order', () => {
+    const cursor = resolveRotationCursor(program3days, [assignment('d1', '2026-02-01', 'completed', 1)]);
+    expect(cursor.nextTrainingDayId).toBe('d2');
+    expect(cursor.completedCycles).toBe(0);
+  });
+  it('three consecutive complete rotations return to first day each time without sticking', () => {
+    const seq: ProgramAssignment[] = [];
+    let n = 0;
+    const expectedOrder: string[] = [];
+    for (let cycle = 0; cycle < 3; cycle++) {
+      for (const dayId of ['d1', 'd2', 'd3']) {
+        const cursor = resolveRotationCursor(program3days, seq);
+        expectedOrder.push(cursor.nextTrainingDayId ?? 'null');
+        seq.push(assignment(dayId, `2026-02-${String(++n).padStart(2, '0')}`, 'completed', n));
+      }
+    }
+    expect(expectedOrder).toEqual(['d1', 'd2', 'd3', 'd1', 'd2', 'd3', 'd1', 'd2', 'd3']);
+    const final = resolveRotationCursor(program3days, seq);
+    expect(final.completedCycles).toBe(3);
+    expect(final.nextTrainingDayId).toBe('d1');
+    expect(final.cursorNote).toBe('new-cycle-after-complete-rotation');
+  });
+  it('skipped sessions cover the day; unplanned sessions never affect rotation', () => {
+    const cursor = resolveRotationCursor(program3days, [
+      assignment('d1', '2026-02-01', 'skipped', 1),
+      assignment('x', '2026-02-02', 'unplanned', 2)
+    ]);
+    expect(cursor.nextTrainingDayId).toBe('d2');
   });
 });

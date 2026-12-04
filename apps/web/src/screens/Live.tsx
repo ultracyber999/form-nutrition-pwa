@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { CanonicalExercise, CanonicalSegment, CanonicalSet, CanonicalWorkoutSession, LiveMessage, LiveProposal, LiveState } from '@form/contracts';
 import { canonicalWorkoutSessionSchema, liveProposalSchema } from '@form/contracts';
-import { currentProgramVersion, effectivePrescription, canonicalComparableExercise, canonicalRecordedPRs, selectComparableHistoricalExercise, canonicalWorkoutMetrics, parseWorkoutTool, resolveExerciseLibraryEntry, validateLiveProposalForPersistence, validateUntrustedLiveProposal, workoutReportContext, type LiveParseResult } from '@form/domain';
+import { currentProgramVersion, effectivePrescription, resolveRotationCursor, canonicalComparableExercise, canonicalRecordedPRs, selectComparableHistoricalExercise, canonicalWorkoutMetrics, parseWorkoutTool, resolveExerciseLibraryEntry, validateLiveProposalForPersistence, validateUntrustedLiveProposal, workoutReportContext, type LiveParseResult } from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, PageHeader } from '../components/common';
@@ -305,8 +305,8 @@ export function LiveScreen(){
    const today = new Date().toISOString().slice(0, 10);
    // Flexible rotation: next planned day is the first training day without a completed
    // assignment in the current rotation cycle — never a forced rigid weekday.
-   const completedDayIds = new Set(store.assignments.filter((row) => row.executionState === 'completed' && row.programVersion === program.currentVersion).map((row) => row.trainingDayId));
-   const nextDay = version.trainingDays.find((day) => !completedDayIds.has(day.id)) ?? version.trainingDays[0];
+   const cursor = resolveRotationCursor(program, store.assignments);
+   const nextDay = version.trainingDays.find((day) => day.id === cursor.nextTrainingDayId) ?? null;
    if (!nextDay) return null;
    return <Card><div className="split"><div><p className="route-kicker">PLANNED</p><h2>אימון מתוכנן: {nextDay.label}</h2></div><span className="pill">{program.name} · גרסה {program.currentVersion}</span></div>
      <ul className="compact-list">{nextDay.prescriptions.map((prescription) => {

@@ -1,6 +1,6 @@
 import type {
   TrainingProgram, TrainingProgramVersion, TrainingDay, ExercisePrescription,
-  TemporaryTrainingAdjustment, TrainingProgramStore, CanonicalWorkoutSession
+  ProgramAssignment, TemporaryTrainingAdjustment, TrainingProgramStore, CanonicalWorkoutSession
 } from '@form/contracts';
 import { progressionAdvice } from './progression';
 import { eligibleExerciseObservations } from './adaptiveTraining';
@@ -200,38 +200,115 @@ export function effectivePrescription(
   };
 }
 
-// ——— §9 planned-versus-actual weekly adherence ———
+
+// ——— TP-02 deterministic rotation-cycle cursor ———
+// One shared resolver for Today, Training and Live. A rotation cycle completes when
+// every training day of the current version has been covered by a completed or skipped
+// assignment (explicit completion semantics: a skip is a decision). When the cycle is
+// complete the cursor deterministically starts the next cycle instead of sticking on
+// the first day. Unplanned workouts never affect the rotation.
+export function resolveRotationCursor(
+  program: TrainingProgram,
+  assignments: readonly ProgramAssignment[]
+): {
+  cycleIndex: number;
+  coveredDayIds: string[];
+  nextTrainingDayId: string | null;
+  completedCycles: number;
+  cursorNote: string;
+} {
+  const version = currentProgramVersion(program);
+  if (!version || version.trainingDays.length === 0) {
+    return { cycleIndex: 0, coveredDayIds: [], nextTrainingDayId: null, completedCycles: 0, cursorNote: 'no-training-days' };
+  }
+  const dayIds = new Set(version.trainingDays.map((day) => day.id));
+  const covering = assignments
+    .filter((row) => row.programId === program.id && row.programVersion === program.currentVersion
+      && row.trainingDayId !== null && dayIds.has(row.trainingDayId)
+      && (row.executionState === 'completed' || row.executionState === 'skipped'))
+    .sort((a, b) => (a.localDate + a.createdAt + a.id).localeCompare(b.localDate + b.createdAt + b.id));
+  const covered = new Set<string>();
+  let completedCycles = 0;
+  for (const assignment of covering) {
+    const dayId = assignment.trainingDayId as string;
+    if (covered.has(dayId)) {
+      // A repeated day means the owner started a new cycle explicitly: reset coverage.
+      covered.clear();
+    }
+    covered.add(dayId);
+    if (covered.size === dayIds.size) {
+      completedCycles += 1;
+      covered.clear();
+    }
+  }
+  const nextDay = version.trainingDays.find((day) => !covered.has(day.id)) ?? null;
+  return {
+    cycleIndex: completedCycles,
+    coveredDayIds: [...covered],
+    nextTrainingDayId: nextDay?.id ?? null,
+    completedCycles,
+    cursorNote: covered.size === 0 && completedCycles > 0 ? 'new-cycle-after-complete-rotation' : 'mid-cycle'
+  };
+}
+
+// ——— §9/TP-09 planned-versus-actual adherence ———
+// Correctness rules:
+// - planned working sets derive from the program version CAPTURED ON THE ASSIGNMENT
+//   (never the current version retroactively) with overlay prescriptions effective at
+//   the assignment localDate — deload-adjusted actual work is compared against
+//   deload-adjusted targets.
+// - no invented weekly denominator: flexible rotation has no weekly target unless
+//   explicit scheduled assignments exist. The period semantics are stated explicitly.
 export function weeklyPlannedAdherence(
   store: TrainingProgramStore,
   sessions: CanonicalWorkoutSession[],
-  input: { weekStartDate: string; weekEndDate: string }
+  input: { weekStartDate: string; weekEndDate: string; semantics?: 'calendar-week' | 'rolling-period' }
 ): {
   plannedSessions: number;
   completedPlanned: number;
+  partiallyCompleted: number;
   skipped: number;
+  substituted: number;
   unplannedSessions: number;
   adherenceNote: string;
   plannedWorkingSets: number | null;
   actualWorkingSets: number;
 } {
   const inWeek = store.assignments.filter((row) => row.localDate >= input.weekStartDate && row.localDate <= input.weekEndDate);
-  const planned = inWeek.filter((row) => row.executionState === 'planned' || row.executionState === 'started' || row.executionState === 'completed' || row.executionState === 'skipped');
-  const completedPlanned = inWeek.filter((row) => row.executionState === 'completed');
+  const plannedStates = new Set(['planned', 'started', 'completed', 'skipped', 'substituted']);
+  const planned = inWeek.filter((row) => row.trainingDayId !== null && plannedStates.has(row.executionState));
+  const completedPlanned = inWeek.filter((row) => row.executionState === 'completed' && row.trainingDayId !== null);
+  const partiallyCompleted = inWeek.filter((row) => row.executionState === 'started' && row.trainingDayId !== null);
   const skipped = inWeek.filter((row) => row.executionState === 'skipped');
+  const substituted = inWeek.filter((row) => row.executionState === 'substituted');
   const weekSessions = sessions.filter((row) => row.localDate >= input.weekStartDate && row.localDate <= input.weekEndDate && row.status === 'completed');
-  const linkedIds = new Set(completedPlanned.map((row) => row.canonicalSessionId).filter((value): value is string => value !== null));
+  const linkedIds = new Set(inWeek.map((row) => row.canonicalSessionId).filter((value): value is string => value !== null));
   const unplanned = weekSessions.filter((row) => !linkedIds.has(row.id));
-  // planned working sets from the active program version day prescriptions
-  const program = store.programs.find((row) => row.id === store.activeProgramId);
-  const version = program ? currentProgramVersion(program) : null;
-  const plannedWorkingSets = version ? version.trainingDays.reduce((sum, day) => sum + day.prescriptions.reduce((inner, rx) => inner + rx.targetSets, 0), 0) : null;
+  // Planned working sets at execution time: the version recorded on each assignment
+  // plus any overlay effective on that localDate. Unknown days contribute 0, never guesses.
+  let plannedWorkingSets: number | null = 0;
+  for (const assignment of planned) {
+    const program = store.programs.find((row) => row.id === assignment.programId);
+    const version = program?.versions.find((row) => row.version === assignment.programVersion);
+    const day = version?.trainingDays.find((row) => row.id === assignment.trainingDayId);
+    if (!program || !version || !day) continue;
+    for (const prescription of day.prescriptions) {
+      const effective = effectivePrescription(prescription, store.adjustments, assignment.localDate);
+      plannedWorkingSets += effective.targetSets;
+    }
+  }
+  if (planned.length === 0) plannedWorkingSets = null;
   const actualWorkingSets = weekSessions.reduce((sum, session) => sum + session.exercises.reduce((inner, ex) => inner + ex.sets.filter((set) => set.kind === 'working' && set.status === 'complete').length, 0), 0);
   return {
     plannedSessions: planned.length,
     completedPlanned: completedPlanned.length,
+    partiallyCompleted: partiallyCompleted.length,
     skipped: skipped.length,
+    substituted: substituted.length,
     unplannedSessions: unplanned.length,
-    adherenceNote: planned.length === 0 ? 'no-planned-sessions-this-week' : 'planned-vs-actual',
+    adherenceNote: planned.length === 0
+      ? `no-planned-sessions-in-period (${input.semantics ?? 'calendar-week'} ${input.weekStartDate}→${input.weekEndDate}; flexible rotation has no weekly denominator)`
+      : `planned-vs-actual (${input.semantics ?? 'calendar-week'} ${input.weekStartDate}→${input.weekEndDate})`,
     plannedWorkingSets,
     actualWorkingSets
   };
