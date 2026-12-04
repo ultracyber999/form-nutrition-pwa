@@ -116,6 +116,61 @@ export function eligibleExerciseObservations(
   return { observations, exclusions };
 }
 
+export type EligibleWorkingSet = {
+  date: string;
+  groupKey: string;
+  sessionId: string;
+  ordinal: number;
+  loadKg: number;
+  reps: number;
+  rir: number | null;
+};
+
+/**
+ * F-01: every eligible primary working segment, not only the best set.
+ * Progression decisions need the complete prescribed working-set evidence —
+ * a single best set is never proof that every prescribed set reached its target.
+ */
+export function eligibleWorkingSetObservations(
+  sessions: CanonicalWorkoutSession[],
+  referenceDate: string
+): { workingSets: EligibleWorkingSet[]; exclusions: Record<string, number> } {
+  const exclusions: Record<string, number> = {};
+  const exclude = (reason: string) => { exclusions[reason] = (exclusions[reason] ?? 0) + 1; };
+  const workingSets: EligibleWorkingSet[] = [];
+  for (const session of sessions) {
+    if (session.status !== 'completed') { exclude('session_not_completed'); continue; }
+    if (session.localDate > referenceDate) { exclude('future_dated_evidence'); continue; }
+    for (const exercise of session.exercises) {
+      const exerciseKey = canonicalIdentityKey(exercise);
+      for (const set of exercise.sets) {
+        if (set.kind === 'warmup') continue;
+        if (set.status !== 'complete') { exclude('incomplete_set'); continue; }
+        for (const segment of set.segments) {
+          if (segment.role !== 'primary') { exclude('drop_or_backoff_segment'); continue; }
+          if (segment.repStatus !== 'exact' || segment.fullReps === null) { exclude('inexact_repetitions'); continue; }
+          if (segment.loadApproximate) { exclude('approximate_load'); continue; }
+          const loadKg = normalizeLoadKg(segment);
+          if (loadKg === null) { exclude('unknown_load_semantics'); continue; }
+          const semKey = canonicalSegmentSemanticsKey(segment);
+          if (semKey === null) { exclude('ambiguous_segment_semantics'); continue; }
+          workingSets.push({
+            date: session.localDate,
+            groupKey: `${exerciseKey}|${semKey}`,
+            sessionId: session.id,
+            ordinal: set.ordinal,
+            loadKg,
+            reps: segment.fullReps,
+            rir: segment.rir ?? set.groupRir ?? null
+          });
+        }
+      }
+    }
+  }
+  workingSets.sort((a, b) => a.date.localeCompare(b.date) || a.ordinal - b.ordinal);
+  return { workingSets, exclusions };
+}
+
 export type DirectMetricComparison = {
   matched: boolean;
   baselineMedian: number | null;

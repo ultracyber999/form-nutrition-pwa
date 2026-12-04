@@ -3,7 +3,7 @@ import type {
   ProgramAssignment, TemporaryTrainingAdjustment, TrainingProgramStore, CanonicalWorkoutSession
 } from '@form/contracts';
 import { progressionAdvice } from './progression';
-import { eligibleExerciseObservations } from './adaptiveTraining';
+import { eligibleExerciseObservations, eligibleWorkingSetObservations } from './adaptiveTraining';
 import { canonicalIdentityKey, canonicalSegmentSemanticsKey } from './canonicalTraining';
 
 // ——— Training Program domain operations ———
@@ -97,15 +97,23 @@ export function proposePrescriptionProgression(
     return { ...base, kind: 'insufficient-evidence', reasons: ['prescription_context_unknown_no_automatic_increase'] };
   }
   const exerciseKey = `${prescription.displayNameHe.trim().toLowerCase()}|${(prescription.displayNameEn ?? '').trim().toLowerCase()}|${(prescription.variant ?? '').trim().toLowerCase()}|${prescription.equipment.trim().toLowerCase()}|${prescription.loadBasis}|${prescription.loadUnit}`;
-  const { observations } = eligibleExerciseObservations(sessions, input.referenceDate);
-  const groupObservations = observations.filter((row) => row.groupKey.startsWith(exerciseKey));
+  // F-01: complete working-set evidence per session — never a best-set collapse.
+  const { workingSets } = eligibleWorkingSetObservations(sessions, input.referenceDate);
+  const groupObservations = workingSets.filter((row) => row.groupKey.startsWith(exerciseKey));
   const byDate = new Map<string, typeof groupObservations>();
   for (const row of groupObservations) byDate.set(row.date, [...(byDate.get(row.date) ?? []), row]);
-  const currentLoad = prescription.prescribedLoadValue ?? groupObservations.map((row) => row.loadKg).sort((a, b) => b - a)[0] ?? 0;
+  const latestDate = [...byDate.keys()].sort().pop();
+  const latestLoad = latestDate ? byDate.get(latestDate)?.[0]?.loadKg : undefined;
+  const currentLoad = prescription.prescribedLoadValue ?? latestLoad ?? 0;
   if (currentLoad <= 0) return { ...base, kind: 'insufficient-evidence', reasons: ['current_load_unknown'] };
+  // F-01: a session only qualifies when it contains at least the prescribed number of
+  // eligible working sets — a single strong set is never proof the prescription was satisfied.
   const evidenceSessions = [...byDate.entries()].map(([date, rows]) => ({
-    date, comparable: true, identityConfirmed: true, exerciseIdentity: exerciseKey,
-    sets: rows.map((row) => ({ loadKg: row.loadKg, fullReps: row.reps, rir: row.rir, estimated: false, incomplete: false, painOrRecoveryConcern: false }))
+    date,
+    comparable: rows.length >= prescription.targetSets,
+    identityConfirmed: true,
+    exerciseIdentity: exerciseKey,
+    sets: [...rows].sort((x, y) => x.ordinal - y.ordinal).slice(0, prescription.targetSets).map((row) => ({ loadKg: row.loadKg, fullReps: row.reps, rir: row.rir, estimated: false, incomplete: false, painOrRecoveryConcern: false }))
   })).sort((a, b) => b.date.localeCompare(a.date));
   const advice = progressionAdvice({
     repRangeMin: prescription.repRangeMin,

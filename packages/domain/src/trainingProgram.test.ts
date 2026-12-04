@@ -201,3 +201,64 @@ describe('TP-07 overlay semantics', () => {
     }
   });
 });
+
+describe('F-01 prescription progression correctness', () => {
+  const NOW = '2026-03-01T10:00:00.000Z';
+  const prov = { source: 'test' as const, sourceId: null, raw: null, confidence: 'explicit' as const };
+  function f01rx() {
+    return {
+      id: crypto.randomUUID(), displayNameHe: 'לחיצת חזה', displayNameEn: 'Bench Press', equipment: 'barbell', variant: null,
+      loadBasis: 'external_load' as const, loadUnit: 'kg' as const, ordinal: 1, targetSets: 3, repRangeMin: 6, repRangeMax: 10,
+      prescribedLoadValue: 40, targetRir: 1, restSeconds: null, equipmentIncrementKg: 2.5,
+      progressionStrategy: 'double-progression' as const, techniqueNotes: null
+    };
+  }
+  function f01session(date: string, reps: number[], rir = 2) {
+    return {
+      schemaVersion: 1 as const, revision: 0, id: crypto.randomUUID(), legacySourceId: null, localDate: date, timezone: 'Asia/Jerusalem',
+      title: 'f01', phase: 'neutral' as const, status: 'completed' as const, startedAt: `${date}T08:00:00Z`, completedAt: `${date}T09:00:00Z`,
+      exercises: [{
+        id: crypto.randomUUID(), ordinal: 1, displayNameHe: 'לחיצת חזה', displayNameEn: 'Bench Press', aliases: [], movementPattern: null, muscleTags: [],
+        variant: null, equipment: 'barbell', equipmentConfirmed: true, loadBasis: 'external_load' as const, loadUnit: 'kg' as const,
+        sets: reps.map((repsCount, index) => ({
+          id: crypto.randomUUID(), ordinal: index + 1, kind: 'working' as const, performedAt: null, groupFailure: null, groupRir: rir,
+          restAfterSeconds: null, status: 'complete' as const,
+          segments: [{
+            id: crypto.randomUUID(), role: 'primary' as const, loadValue: 40, loadUnit: 'kg' as const, loadBasis: 'external_load' as const, sidesPerformed: 1,
+            barMassKg: null, loadApproximate: false, barMassUnknown: false, basisDisputed: false, fullReps: repsCount, countedFractionalReps: null,
+            rawReportedReps: String(repsCount), repStatus: 'exact' as const, partialRepsCount: null, partialRepFraction: null, unquantifiedPartialReps: false,
+            failure: null, rir: null, notes: '', provenance: prov
+          }], notes: '', provenance: prov
+        })),
+        provenance: prov
+      }],
+      notes: '', provenance: prov, createdAt: `${date}T08:00:00Z`, updatedAt: `${date}T09:00:00Z`
+    };
+  }
+  const f01input = { referenceDate: '2026-03-01', phase: 'maintenance' as const, recoveryEvidenceSufficient: true, activeDeload: false };
+  it('never increases load when only the best set reaches the upper bound (3×40 @10/8/6, range 6-10)', () => {
+    const sessions = [f01session('2026-02-20', [10, 8, 6]), f01session('2026-02-25', [10, 8, 6])];
+    const proposal = proposePrescriptionProgression(f01rx(), sessions as never, f01input);
+    expect(proposal.kind).not.toBe('increase-load');
+    expect(proposal.proposedLoadValue).toBeNull();
+    expect(proposal.kind).toBe('progress-reps');
+  });
+  it('increases only when all prescribed working sets in all required sessions reach the upper bound with target RIR', () => {
+    const sessions = [f01session('2026-02-20', [10, 10, 10]), f01session('2026-02-25', [10, 10, 10])];
+    const proposal = proposePrescriptionProgression(f01rx(), sessions as never, f01input);
+    expect(proposal.kind).toBe('increase-load');
+    expect(proposal.proposedLoadValue).toBe(42.5);
+  });
+  it('a session with fewer working sets than prescribed never qualifies as evidence', () => {
+    const sessions = [f01session('2026-02-20', [10]), f01session('2026-02-25', [10, 10])];
+    const proposal = proposePrescriptionProgression(f01rx(), sessions as never, f01input);
+    expect(proposal.kind).toBe('insufficient-evidence');
+  });
+  it('per-hand dumbbell loads normalize independently of barbell semantics (no cross-contamination)', () => {
+    const rx = { ...f01rx(), equipment: 'dumbbell', loadBasis: 'external_load' as const };
+    const sessions = [f01session('2026-02-20', [10, 8, 6]), f01session('2026-02-25', [10, 8, 6])];
+    for (const session of sessions) for (const ex of session.exercises) ex.equipment = 'dumbbell';
+    const proposal = proposePrescriptionProgression(rx, sessions as never, f01input);
+    expect(proposal.kind).not.toBe('increase-load');
+  });
+});
