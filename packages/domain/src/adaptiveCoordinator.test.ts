@@ -172,8 +172,8 @@ describe('A3 cross-surface consistency', () => {
     const result = await runAssistantTool(
       { tool: 'training.adaptiveStatus', referenceDate: REFERENCE },
       {
-        readCanonicalWorkouts: async () => sessions,
-        readCheckins: async () => checkins,
+        readCanonicalWorkouts: () => Promise.resolve(sessions),
+        readCheckins: () => Promise.resolve(checkins),
         readCurrentLocalDate: () => REFERENCE
       } as never
     );
