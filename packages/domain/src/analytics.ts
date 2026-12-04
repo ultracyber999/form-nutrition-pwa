@@ -108,3 +108,53 @@ export function adherenceWithinTarget(intakes: Array<{ localDate: string; kcal: 
 export function daysSince(latestDate: string | null, asOfDate: string): number | null {
   return latestDate === null ? null : diffDays(asOfDate, latestDate);
 }
+
+export type RangeSelection = RangeKey | 'custom';
+
+// PE-02/03: one authoritative date-range resolver. Every surface consumes the same
+// boundaries — charts, KPIs, exercise reports, adherence and assistant queries.
+export interface ResolvedDateRange {
+  key: RangeSelection;
+  startDate: string;
+  endDate: string;
+  referenceDate: string;
+  comparisonStartDate: string | null;
+  comparisonEndDate: string | null;
+  periodComplete: boolean;
+  timezone: string;
+  weekStartDay: 'sunday';
+}
+
+const DAY_MS = 86400000;
+function shift(date: string, days: number): string {
+  return new Date(new Date(`${date}T00:00:00Z`).getTime() + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+export function resolveDateRange(key: RangeSelection, referenceDate: string, timezone: string, custom?: { startDate: string; endDate: string }): ResolvedDateRange {
+  const base = { key, referenceDate, timezone, weekStartDay: 'sunday' as const };
+  if (key === 'custom') {
+    if (!custom || custom.startDate > custom.endDate) throw new Error('invalid custom range');
+    const span = Math.round((new Date(`${custom.endDate}T00:00:00Z`).getTime() - new Date(`${custom.startDate}T00:00:00Z`).getTime()) / DAY_MS) + 1;
+    return { ...base, startDate: custom.startDate, endDate: custom.endDate,
+      comparisonStartDate: shift(custom.startDate, -span), comparisonEndDate: shift(custom.endDate, -span),
+      periodComplete: custom.endDate <= referenceDate };
+  }
+  if (key === 'all') {
+    return { ...base, startDate: '0000-01-01', endDate: referenceDate, comparisonStartDate: null, comparisonEndDate: null, periodComplete: true };
+  }
+  if (key === 'week' || key === 'prev-week') {
+    const ref = new Date(`${referenceDate}T00:00:00Z`);
+    const dow = ref.getUTCDay();
+    const start = shift(referenceDate, -dow - (key === 'prev-week' ? 7 : 0));
+    const end = shift(start, 6);
+    // Comparison: immediately preceding calendar week of identical shape.
+    return { ...base, startDate: start, endDate: end,
+      comparisonStartDate: shift(start, -7), comparisonEndDate: shift(end, -7),
+      periodComplete: end <= referenceDate };
+  }
+  const days = key === '7d' ? 7 : key === '30d' ? 30 : key === '90d' ? 90 : key === '180d' ? 180 : 365;
+  const start = shift(referenceDate, -(days - 1));
+  return { ...base, startDate: start, endDate: referenceDate,
+    comparisonStartDate: shift(start, -days), comparisonEndDate: shift(referenceDate, -days),
+    periodComplete: true };
+}

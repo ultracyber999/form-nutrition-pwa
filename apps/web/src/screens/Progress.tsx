@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { generateProgramDeloadAdjustment, weeklyPlannedAdherence, currentProgramVersion, resolveRecoveryContext, adaptiveSourceFingerprint, evidenceEpisodeKey, resolveStaleNotifications, applyNotificationAction, assessAdaptivePerformance, canonicalPerformanceIntelligence, evaluateNotification, generateDeloadProposal, transitionDeload, compareWeeks, completeDayIntakes, filterRange, goalProgress, preferredDailyMeasurements, sleepPerformanceCorrelation, todayInTimeZone, trailingAverage, unifiedAdaptiveDecision, type RangeKey } from '@form/domain';
+import { generateProgramDeloadAdjustment, weeklyPlannedAdherence, currentProgramVersion, resolveRecoveryContext, adaptiveSourceFingerprint, evidenceEpisodeKey, resolveStaleNotifications, applyNotificationAction, assessAdaptivePerformance, canonicalPerformanceIntelligence, evaluateNotification, generateDeloadProposal, transitionDeload, compareWeeks, completeDayIntakes, filterRange, goalProgress, preferredDailyMeasurements, sleepPerformanceCorrelation, todayInTimeZone, trailingAverage, unifiedAdaptiveDecision, type RangeKey, resolveDateRange, type RangeSelection} from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, MetricTile, PageHeader } from '../components/common';
@@ -22,9 +22,18 @@ function MiniPerformanceTrend({ points }: { points: Array<{ loadKg: number; reps
 
 export function ProgressScreen() {
   const { repo, timezone } = useForm();
-  const [range, setRange] = useState<RangeKey>('30d');
+  const [range, setRange] = useState<RangeSelection>('30d');
+  const [customStart, setCustomStart] = useState('');
+  const [customEnd, setCustomEnd] = useState('');
   const [refreshKey, forceRefresh] = useState(0);
   const today = todayInTimeZone(timezone);
+  const customValid = range === 'custom' && customStart && customEnd && customStart <= customEnd;
+  const resolvedRange = resolveDateRange(
+    range === 'custom' && !customValid ? '30d' : range,
+    today, timezone,
+    range === 'custom' && customValid ? { startDate: customStart, endDate: customEnd } : undefined
+  );
+  const rangeDays = resolvedRange.startDate === '0000-01-01' ? null : Math.round((new Date(`${resolvedRange.endDate}T00:00:00Z`).getTime() - new Date(`${resolvedRange.startDate}T00:00:00Z`).getTime()) / 86400000) + 1;
   const state = useAsync(async () => {
     const [measurements, entries, diaryDays, goal, canonicalWorkouts, checkins, adaptiveStore, programStore] = await Promise.all([repo.listMeasurements(), repo.listFoodEntries(), repo.listDiaryDays(), repo.getActiveGoal(), repo.listCanonicalWorkouts(), repo.listCheckins(), repo.getAdaptiveStore(), repo.getTrainingProgramStore()]);
     // Notification evaluation is deterministic and evidence-fingerprinted; persistence is idempotent
@@ -76,13 +85,13 @@ export function ProgressScreen() {
   if (state.error || !state.data) return <div className="notice danger" role="alert">{state.error ?? 'שגיאת טעינה'}</div>;
   const weightsAll = preferredDailyMeasurements(state.data.measurements, 'weight');
   const waistsAll = preferredDailyMeasurements(state.data.measurements, 'waist');
-  const weights = filterRange(weightsAll, today, range);
-  const waists = filterRange(waistsAll, today, range);
-  const intakes = filterRange(completeDayIntakes(state.data.entries, state.data.diaryDays), today, range);
+  const weights = filterRange(weightsAll, today, range === 'custom' ? 'all' : range).filter((row) => range !== 'custom' || (customValid && row.localDate >= customStart && row.localDate <= customEnd));
+  const waists = filterRange(waistsAll, today, range === 'custom' ? 'all' : range).filter((row) => range !== 'custom' || (customValid && row.localDate >= customStart && row.localDate <= customEnd));
+  const intakes = filterRange(completeDayIntakes(state.data.entries, state.data.diaryDays), today, range === 'custom' ? 'all' : range).filter((row) => range !== 'custom' || (customValid && row.localDate >= customStart && row.localDate <= customEnd));
   const trailing = trailingAverage(weightsAll, today, 7, 4);
   const latestWeight = weightsAll.at(-1)?.valueKg ?? null;
   const progress = goalProgress(state.data.goal, latestWeight);
-  const coverageDays = range === '7d' || range === 'week' ? 7 : range === 'prev-week' ? 14 : range === '30d' ? 30 : range === '90d' ? 90 : range === '180d' ? 180 : range === '365d' ? 365 : null;
+  const coverageDays = rangeDays;
   const intelligenceDays = coverageDays ?? 3650;
   const performance = canonicalPerformanceIntelligence(state.data.canonicalWorkouts, { referenceDate: today, days: intelligenceDays });
   const recovery = sleepPerformanceCorrelation(state.data.checkins, state.data.canonicalWorkouts);
@@ -103,8 +112,9 @@ export function ProgressScreen() {
   return (
     <div className="stack-lg">
       <PageHeader kicker="04 / EVOLVE" title="התקדמות לאורך זמן" subtitle="נקודות אמיתיות בלבד, פערים גלויים, וטבלה נגישה לכל גרף." />
-      <div className="segmented" role="group" aria-label="טווח תאריכים">{(['week','prev-week','30d','90d','180d','365d','all'] as RangeKey[]).map((key) => <button key={key} type="button" aria-pressed={range === key} onClick={() => setRange(key)}>{key === 'all' ? 'הכול' : key === 'week' ? 'שבוע נוכחי' : key === 'prev-week' ? 'שבוע קודם' : key === '30d' ? 'חודש' : key === '90d' ? '3 חודשים' : key === '180d' ? '6 חודשים' : key === '365d' ? 'שנה' : key}</button>)}</div>
-      <PerformanceLab sessions={state.data.canonicalWorkouts} programStore={state.data.programStore} adaptiveStore={state.data.adaptiveStore} referenceDate={today} days={range === 'all' ? 3650 : range === 'week' || range === 'prev-week' ? 14 : range === '30d' ? 30 : range === '90d' ? 90 : range === '180d' ? 180 : 365} />
+      <div className="segmented" role="group" aria-label="טווח תאריכים">{(['week','prev-week','30d','90d','180d','365d','all','custom'] as RangeSelection[]).map((key) => <button key={key} type="button" aria-pressed={range === key} onClick={() => setRange(key)}>{key === 'all' ? 'הכול' : key === 'week' ? 'שבוע נוכחי' : key === 'prev-week' ? 'שבוע קודם' : key === '30d' ? 'חודש' : key === '90d' ? '3 חודשים' : key === '180d' ? '6 חודשים' : key === '365d' ? 'שנה' : key === 'custom' ? 'מותאם' : key}</button>)}</div>
+      {range === 'custom' ? <div className="segmented custom-range-inputs" role="group" aria-label="טווח מותאם"><label>מתאריך <input type="date" value={customStart} max={today} onChange={(event) => setCustomStart(event.target.value)} /></label><label>עד תאריך <input type="date" value={customEnd} max={today} onChange={(event) => setCustomEnd(event.target.value)} /></label>{!customValid && customStart && customEnd ? <span className="notice danger">סדר התאריכים אינו תקין</span> : null}</div> : null}
+      <PerformanceLab sessions={state.data.canonicalWorkouts} programStore={state.data.programStore} adaptiveStore={state.data.adaptiveStore} referenceDate={today} range={resolvedRange} />
       <div className="grid grid-4">
         <MetricTile label="משקל אחרון" value={latestWeight} digits={1} unit="ק״ג" context={weightsAll.at(-1) ? `מדידה ${weightsAll.at(-1)?.localDate}` : 'אין מדידות'} icon="▣" />
         <MetricTile label="ממוצע 7 ימים" value={trailing.average} digits={1} unit="ק״ג" context={trailing.average === null ? 'אין מספיק מדידות להצגת ממוצע' : `כיסוי ${trailing.coverage}/7`} icon="⌁" />

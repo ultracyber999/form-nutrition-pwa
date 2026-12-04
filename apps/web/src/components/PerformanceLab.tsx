@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { CanonicalWorkoutSession, TrainingProgramStore, AdaptiveStore } from '@form/contracts';
-import { canonicalPerformanceIntelligence, assessAdaptivePerformance, weeklyPlannedAdherence, type ExercisePerformanceTimeline, canonicalWorkoutMetrics} from '@form/domain';
+import { canonicalPerformanceIntelligence, assessAdaptivePerformance, weeklyPlannedAdherence, type ExercisePerformanceTimeline, canonicalWorkoutMetrics, type ResolvedDateRange } from '@form/domain';
 import { fmt, fmtSigned } from '../utils';
 
 // Part V — Performance Lab: hero overview → per-exercise progression → evidence drill-down.
@@ -112,21 +112,23 @@ function VolumeBlock({ timeline }: { timeline: ExercisePerformanceTimeline }) {
     <small className="card-muted">נפח בלבד — אינו ״כוח״. לרכיב זה נספרות רק התצפיות ההשוואתיות הטובות בכל משקל, לא כל הסטים — אין לפרש כסכום מלא של נפח האימון.</small></div>;
 }
 
-export function PerformanceLab({ sessions, programStore, adaptiveStore, referenceDate, days }: {
+export function PerformanceLab({ sessions, programStore, adaptiveStore, referenceDate, range }: {
   sessions: CanonicalWorkoutSession[];
   programStore: TrainingProgramStore;
   adaptiveStore: AdaptiveStore;
   referenceDate: string;
-  days: number;
+  range: ResolvedDateRange;
 }) {
   const [query, setQuery] = useState('');
   const [classificationFilter, setClassificationFilter] = useState<'all' | 'progressing' | 'stable' | 'deteriorating' | 'insufficient-evidence'>('all');
   const [sortKey, setSortKey] = useState<'recent' | 'improvement' | 'deterioration'>('recent');
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
 
-  const intelligence = useMemo(() => canonicalPerformanceIntelligence(sessions, { referenceDate, days }), [sessions, referenceDate, days]);
+  const spanDays = range.startDate === '0000-01-01' ? 3650 : Math.min(3650, Math.round((new Date(`${range.endDate}T00:00:00Z`).getTime() - new Date(`${range.startDate}T00:00:00Z`).getTime()) / 86400000) + 1);
+  const intelligence = useMemo(() => canonicalPerformanceIntelligence(sessions, { referenceDate, days: spanDays }), [sessions, referenceDate, spanDays]);
   const assessment = useMemo(() => assessAdaptivePerformance(sessions, { referenceDate }), [sessions, referenceDate]);
-  const startDate = days >= 3650 ? '0000-01-01' : new Date(new Date(`${referenceDate}T00:00:00Z`).getTime() - (days - 1) * 86400000).toISOString().slice(0, 10);
+  const startDate = range.startDate;
+  const endDate = range.endDate;
   const adherence = useMemo(() => weeklyPlannedAdherence(programStore, sessions, { weekStartDate: startDate, weekEndDate: referenceDate }), [programStore, sessions, startDate, referenceDate]);
 
   const classificationByKey = useMemo(() => {
@@ -152,7 +154,7 @@ export function PerformanceLab({ sessions, programStore, adaptiveStore, referenc
   const weeklyVolume = useMemo(() => {
     const byWeek = new Map<string, { volume: number; sessions: number; incomplete: boolean }>();
     for (const session of sessions) {
-      if (session.status !== 'completed' || session.localDate < startDate || session.localDate > referenceDate) continue;
+      if (session.status !== 'completed' || session.localDate < startDate || session.localDate > endDate) continue;
       const key = weekKey(session.localDate);
       const entry = byWeek.get(key) ?? { volume: 0, sessions: 0, incomplete: false };
       const metrics = canonicalWorkoutMetrics(session);
@@ -212,7 +214,7 @@ export function PerformanceLab({ sessions, programStore, adaptiveStore, referenc
     const weeks = new Map<string, Map<string, { direct: number; secondary: number }>>();
     let unclassified = 0;
     for (const session of sessions) {
-      if (session.status !== 'completed' || session.localDate < startDate || session.localDate > referenceDate) continue;
+      if (session.status !== 'completed' || session.localDate < startDate || session.localDate > endDate) continue;
       const week = weekKey(session.localDate);
       if (!weeks.has(week)) weeks.set(week, new Map());
       const weekMap = weeks.get(week);
