@@ -789,3 +789,17 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .sparkline-dot{fill:var(--accent,#4a7)}
 .exercise-detail{margin-top:.7rem;border-top:1px solid var(--border);padding-top:.6rem}
 .lab-chart{width:100%;height:auto}
+
+/* heatmap + muscle coverage */
+.heatmap-scroll{overflow-x:auto;max-width:100%}
+.heatmap-table{border-collapse:collapse;font-size:.82rem}
+.heatmap-table th,.heatmap-table td{padding:.3rem .4rem;text-align:center;border-bottom:1px solid var(--border)}
+.heatmap-table th[scope=row]{text-align:start;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hm-cell button{background:none;border:none;cursor:pointer;font:inherit;width:100%;padding:.2rem}
+.hm-improved{background:color-mix(in srgb,var(--good,#2a5) 22%,transparent)}
+.hm-declined{background:color-mix(in srgb,var(--danger,#c33) 22%,transparent)}
+.hm-stable{background:color-mix(in srgb,var(--muted,#888) 12%,transparent)}
+.hm-deload{background:color-mix(in srgb,var(--warn,#ca3) 22%,transparent)}
+.hm-detail{display:block;font-size:.68rem;max-width:130px;white-space:normal;color:var(--muted)}
+.muscle-table{border-collapse:collapse;width:100%;max-width:420px}
+.muscle-table th,.muscle-table td{padding:.35rem .5rem;text-align:start;border-bottom:1px solid var(--border)}

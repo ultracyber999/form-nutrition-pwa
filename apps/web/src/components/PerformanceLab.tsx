@@ -196,6 +196,85 @@ export function PerformanceLab({ sessions, programStore, adaptiveStore, referenc
     return rows;
   }, [intelligence, query, classificationFilter, sortKey, classificationByKey]);
 
+  // ——— §28 muscle-group weekly coverage ———
+  const MUSCLE_GROUPS: Array<{ key: string; label: string; aliases: string[] }> = [
+    { key: 'chest', label: 'חזה', aliases: ['chest'] },
+    { key: 'back', label: 'גב', aliases: ['back', 'lats'] },
+    { key: 'shoulders', label: 'כתפיים', aliases: ['shoulders', 'delts'] },
+    { key: 'biceps', label: 'ביצפס', aliases: ['biceps'] },
+    { key: 'triceps', label: 'טריצפס', aliases: ['triceps'] },
+    { key: 'quadriceps', label: 'קוודריספס', aliases: ['quadriceps', 'quads'] },
+    { key: 'hamstrings', label: 'המסטרינגס', aliases: ['hamstrings'] },
+    { key: 'glutes', label: 'גלוטים', aliases: ['glutes'] },
+    { key: 'calves', label: 'שוקיים', aliases: ['calves'] },
+    { key: 'core', label: 'ליבה', aliases: ['core', 'abs'] }
+  ];
+  const muscleCoverage = useMemo(() => {
+    // Heuristic documented in the UI: the first library tag counts as direct involvement,
+    // subsequent tags as secondary. Unknown-tag exercises are reported as unclassified.
+    const weeks = new Map<string, Map<string, { direct: number; secondary: number }>>();
+    let unclassified = 0;
+    for (const session of sessions) {
+      if (session.status !== 'completed' || session.localDate < startDate || session.localDate > referenceDate) continue;
+      const week = weekKey(session.localDate);
+      if (!weeks.has(week)) weeks.set(week, new Map());
+      const weekMap = weeks.get(week);
+      if (!weekMap) continue;
+      for (const exercise of session.exercises) {
+        const workingSets = exercise.sets.filter((set) => set.kind === 'working' && set.status === 'complete').length;
+        if (workingSets === 0) continue;
+        if (exercise.muscleTags.length === 0) { unclassified += workingSets; continue; }
+        exercise.muscleTags.forEach((tag, tagIndex) => {
+          const group = MUSCLE_GROUPS.find((row) => row.aliases.includes(tag.toLowerCase()));
+          if (!group) { unclassified += tagIndex === 0 ? workingSets : 0; return; }
+          const entry = weekMap.get(group.key) ?? { direct: 0, secondary: 0 };
+          // Secondary involvement is never counted as a full direct working set.
+          if (tagIndex === 0) entry.direct += workingSets; else entry.secondary += workingSets;
+          weekMap.set(group.key, entry);
+        });
+      }
+    }
+    return { weeks, unclassified };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessions, startDate, referenceDate]);
+  const latestWeekKey = weekKey(referenceDate);
+  const latestCoverage = muscleCoverage.weeks.get(latestWeekKey) ?? new Map<string, { direct: number; secondary: number }>();
+
+  // ——— §27 exercise × week heatmap ———
+  const [heatmapWeeks, setHeatmapWeeks] = useState<4 | 8 | 12>(8);
+  const [heatmapCell, setHeatmapCell] = useState<string | null>(null);
+  const heatmap = useMemo(() => {
+    const weekKeys: string[] = [];
+    const cursor = new Date(`${referenceDate}T00:00:00Z`);
+    cursor.setUTCDate(cursor.getUTCDate() - cursor.getUTCDay());
+    for (let index = 0; index < heatmapWeeks; index++) {
+      weekKeys.unshift(cursor.toISOString().slice(0, 10));
+      cursor.setUTCDate(cursor.getUTCDate() - 7);
+    }
+    const rows = intelligence.timelines.slice(0, 24).map((timeline) => {
+      const cells = weekKeys.map((week) => {
+        const weekEnd = new Date(new Date(`${week}T00:00:00Z`).getTime() + 6 * 86400000).toISOString().slice(0, 10);
+        const inWeek = timeline.points.filter((point) => point.date >= week && point.date <= weekEnd);
+        const prevWeekEnd = new Date(new Date(`${week}T00:00:00Z`).getTime() - 86400000).toISOString().slice(0, 10);
+        const prior = timeline.points.filter((point) => point.date < week).at(-1) ?? null;
+        const isDeloadWeek = deloadWeeks.has(week);
+        if (inWeek.length === 0) return { week, state: 'not-trained' as const, detail: 'לא תואמן השבוע', reps: null as number | null, priorReps: null as number | null };
+        const best = [...inWeek].sort((a, b) => b.reps - a.reps || a.date.localeCompare(b.date))[0];
+        if (!best) return { week, state: 'not-trained' as const, detail: 'לא תואמן השבוע', reps: null, priorReps: null };
+        // comparison at matched load only — the honest comparable unit
+        const priorAtLoad = prior && prior.loadKg === best.loadKg ? prior : timeline.points.filter((point) => point.loadKg === best.loadKg && point.date < week).at(-1) ?? null;
+        void prevWeekEnd;
+        if (!priorAtLoad) return { week, state: isDeloadWeek ? 'deload' as const : 'insufficient' as const, detail: `אין תצפית קודמת במשקל ${fmt(best.loadKg, 1)} להשוואה`, reps: best.reps, priorReps: null };
+        const delta = best.reps - priorAtLoad.reps;
+        const state = isDeloadWeek ? 'deload' as const : delta > 0 ? 'improved' as const : delta < 0 ? 'declined' as const : 'stable' as const;
+        return { week, state, detail: `${priorAtLoad.date}: ${priorAtLoad.reps} → ${best.date}: ${best.reps} חזרות ב־${fmt(best.loadKg, 1)} ק״ג`, reps: best.reps, priorReps: priorAtLoad.reps };
+      });
+      return { key: timeline.key, name: timeline.exerciseName, cells };
+    });
+    return { weekKeys, rows };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [intelligence, referenceDate, heatmapWeeks, deloadWeeks]);
+
   const activeDeload = adaptiveStore.deloadPlans.find((row) => row.state === 'active' || row.state === 'confirmed') ?? null;
   const maxVolume = Math.max(1, ...weeklyVolume.map((row) => row.volume));
 
@@ -280,5 +359,43 @@ export function PerformanceLab({ sessions, programStore, adaptiveStore, referenc
       })}
       {timelines.length === 0 ? <p className="card-muted">אין תרגילים תואמים לסינון הנוכחי.</p> : null}
     </div>
+
+    <details className="heatmap-section">
+      <summary><b>מטריצת תרגיל × שבוע</b><small className="card-muted"> כל תא חושף את ההשוואה בפועל — לא צבע בלבד</small></summary>
+      <div className="segmented">{([4, 8, 12] as const).map((count) => <button key={count} type="button" aria-pressed={heatmapWeeks === count} onClick={() => setHeatmapWeeks(count)}>{count} שבועות</button>)}</div>
+      <div className="heatmap-scroll" role="region" aria-label="מטריצת שבועות" tabIndex={0}>
+        <table className="heatmap-table">
+          <thead><tr><th>תרגיל</th>{heatmap.weekKeys.map((week) => <th key={week}>{week.slice(5)}</th>)}</tr></thead>
+          <tbody>{heatmap.rows.map((row) => <tr key={row.key}>
+            <th scope="row">{row.name}</th>
+            {row.cells.map((cell) => {
+              const cellKey = `${row.key}|${cell.week}`;
+              const symbols = { improved: '↑', stable: '=', declined: '↓', 'not-trained': '·', insufficient: '?', deload: 'ד', 'recovery-concern': '!', 'planned-reduction': 'מ' } as const;
+              const labels = { improved: 'שיפור', stable: 'יציב', declined: 'ירידה', 'not-trained': 'לא תואמן', insufficient: 'אין ראיות', deload: 'דילואד', 'recovery-concern': 'בעיית התאוששות', 'planned-reduction': 'הפחתה מתוכננת' } as const;
+              return <td key={cell.week} className={`hm-cell hm-${cell.state}`}>
+                <button type="button" onClick={() => setHeatmapCell(heatmapCell === cellKey ? null : cellKey)} aria-label={`${row.name} שבוע ${cell.week}: ${labels[cell.state]}`}>
+                  <span aria-hidden="true">{symbols[cell.state]}</span><span className="sr-only">{labels[cell.state]}</span>
+                </button>
+                {heatmapCell === cellKey ? <small className="hm-detail" role="status">{cell.detail}</small> : null}
+              </td>;
+            })}
+          </tr>)}</tbody>
+        </table>
+      </div>
+      <small className="card-muted">↑ שיפור · = יציב · ↓ ירידה · · לא תואמן · ? אין ראיות · ד דילואד מתוכנן. ההשוואה במשקל תואם בלבד.</small>
+    </details>
+
+    <details className="muscle-section">
+      <summary><b>כיסוי קבוצות שריר — שבוע נוכחי</b><small className="card-muted"> סטים ישירים נפרדים ממעורבות משנית</small></summary>
+      <table className="muscle-table">
+        <thead><tr><th>קבוצה</th><th>סטים ישירים</th><th>מעורבות משנית</th></tr></thead>
+        <tbody>{MUSCLE_GROUPS.map((group) => {
+          const entry = latestCoverage.get(group.key) ?? { direct: 0, secondary: 0 };
+          return <tr key={group.key}><td>{group.label}</td><td><bdi className="num">{entry.direct}</bdi></td><td><bdi className="num">{entry.secondary}</bdi></td></tr>;
+        })}</tbody>
+      </table>
+      {muscleCoverage.unclassified > 0 ? <small className="card-muted">{muscleCoverage.unclassified} סטים ללא סיווג שריר ידוע — מוצגים בכנות כלא מסווגים.</small> : null}
+      <small className="card-muted">התג הראשון בספריית התרגילים נספר כמעורבות ישירה; תגים נוספים כמשנית — הערכת חשיפה בלבד, אין כאן מדידת עייפות שריר או גירוי היפרטופיה.</small>
+    </details>
   </section>;
 }
