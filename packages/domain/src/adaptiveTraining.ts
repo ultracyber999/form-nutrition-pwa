@@ -124,6 +124,7 @@ export type EligibleWorkingSet = {
   loadKg: number;
   reps: number;
   rir: number | null;
+  barMassKg: number | null;
 };
 
 /**
@@ -161,7 +162,8 @@ export function eligibleWorkingSetObservations(
             ordinal: set.ordinal,
             loadKg,
             reps: segment.fullReps,
-            rir: segment.rir ?? set.groupRir ?? null
+            rir: segment.rir ?? set.groupRir ?? null,
+            barMassKg: segment.barMassKg
           });
         }
       }

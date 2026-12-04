@@ -333,3 +333,107 @@ describe('F-04 adherence and historical integrity regressions', () => {
     expect(snapshot?.[0]?.overlaid).toBe(true);
   });
 });
+
+describe('A1 progression load-semantics fixture matrix', () => {
+  const prov = { source: 'test' as const, sourceId: null, raw: null, confidence: 'explicit' as const };
+  function rx(over: Record<string, unknown>) {
+    return {
+      id: crypto.randomUUID(), displayNameHe: 'תרגיל', displayNameEn: 'Ex', equipment: 'dumbbell', variant: null,
+      loadBasis: 'external_load' as const, loadUnit: 'kg' as const, ordinal: 1, targetSets: 3, repRangeMin: 6, repRangeMax: 10,
+      prescribedLoadValue: 40, targetRir: 1, restSeconds: null, equipmentIncrementKg: 2.5,
+      progressionStrategy: 'double-progression' as const, techniqueNotes: null, ...over
+    };
+  }
+  function sess(date: string, reps: number[], loadValue: number, over: Record<string, unknown> = {}, idSuffix = '', exOver: Record<string, unknown> = {}) {
+    return {
+      schemaVersion: 1 as const, revision: 0, id: crypto.randomUUID() + idSuffix, legacySourceId: null, localDate: date, timezone: 'Asia/Jerusalem',
+      title: 'a1', phase: 'neutral' as const, status: 'completed' as const, startedAt: `${date}T08:00:00Z`, completedAt: `${date}T09:00:00Z`,
+      exercises: [{
+        id: crypto.randomUUID(), ordinal: 1, displayNameHe: 'תרגיל', displayNameEn: 'Ex', aliases: [], movementPattern: null, muscleTags: [],
+        variant: null, equipment: 'dumbbell', equipmentConfirmed: true, loadBasis: 'external_load' as const, loadUnit: 'kg' as const, ...exOver,
+        sets: reps.map((repsCount, index) => ({
+          id: crypto.randomUUID(), ordinal: index + 1, kind: 'working' as const, performedAt: null, groupFailure: null, groupRir: 2,
+          restAfterSeconds: null, status: 'complete' as const,
+          segments: [{
+            id: crypto.randomUUID(), role: 'primary' as const, loadValue, loadUnit: 'kg' as const, loadBasis: 'external_load' as const, sidesPerformed: 1,
+            barMassKg: null, loadApproximate: false, barMassUnknown: false, basisDisputed: false, fullReps: repsCount, countedFractionalReps: null,
+            rawReportedReps: String(repsCount), repStatus: 'exact' as const, partialRepsCount: null, partialRepFraction: null, unquantifiedPartialReps: false,
+            failure: null, rir: null, notes: '', provenance: prov, ...over
+          }], notes: '', provenance: prov
+        })),
+        provenance: prov
+      }],
+      notes: '', provenance: prov, createdAt: `${date}T08:00:00Z`, updatedAt: `${date}T09:00:00Z`
+    };
+  }
+  const input = { referenceDate: '2026-12-01', phase: 'maintenance' as const, recoveryEvidenceSufficient: true, activeDeload: false, requiredComparableSessions: 2 };
+
+  it('positive: per-hand dumbbell — two full qualifying sessions increase by exactly one increment in per-hand units', () => {
+    const prescription = rx({ loadBasis: 'per_hand', prescribedLoadValue: 40, equipmentIncrementKg: 2 });
+    const mk = (date: string) => sess(date, [10, 10, 10], 40, { loadBasis: 'per_hand', sidesPerformed: 2 }, '', { loadBasis: 'per_hand' });
+    const proposal = proposePrescriptionProgression(prescription as never, [mk('2026-11-18'), mk('2026-11-25')] as never, input);
+    expect(proposal.kind).toBe('increase-load');
+    expect(proposal.proposedLoadValue).toBe(42); // per-hand semantics — not normalized bilateral
+  });
+  it('negative: per-hand with unilateral-only evidence (sidesPerformed 1) is not comparable to bilateral prescription', () => {
+    const prescription = rx({ loadBasis: 'per_hand', prescribedLoadValue: 40 });
+    const mk = (date: string) => sess(date, [10, 10, 10], 40, { loadBasis: 'per_hand', sidesPerformed: 1 }, '', { loadBasis: 'per_hand' });
+    const proposal = proposePrescriptionProgression(prescription as never, [mk('2026-11-18'), mk('2026-11-25')] as never, input);
+    expect(proposal.kind).not.toBe('increase-load');
+  });
+  it('positive: barbell plates per side with known bar mass — increase returned in plates-per-side semantics', () => {
+    const prescription = rx({ loadBasis: 'barbell_plates_per_side', equipment: 'barbell', prescribedLoadValue: 40, equipmentIncrementKg: 2.5 });
+    const mk = (date: string) => sess(date, [10, 10, 10], 40, { loadBasis: 'barbell_plates_per_side', sidesPerformed: 2, barMassKg: 20 }, '', { loadBasis: 'barbell_plates_per_side', equipment: 'barbell' });
+    const sessions = [mk('2026-11-18'), mk('2026-11-25')];
+    const proposal = proposePrescriptionProgression(prescription as never, sessions as never, input);
+    expect(proposal.kind).toBe('increase-load');
+    expect(proposal.proposedLoadValue).toBe(42.5);
+  });
+  it('positive: machine-stack semantics increase in stack units', () => {
+    const prescription = rx({ loadBasis: 'machine_stack', equipment: 'machine', prescribedLoadValue: 60, equipmentIncrementKg: 5 });
+    const mk = (date: string) => sess(date, [10, 10, 10], 60, { loadBasis: 'machine_stack' }, '', { loadBasis: 'machine_stack', equipment: 'machine' });
+    const sessions = [mk('2026-11-18'), mk('2026-11-25')];
+    const proposal = proposePrescriptionProgression(prescription as never, sessions as never, input);
+    expect(proposal.kind).toBe('increase-load');
+    expect(proposal.proposedLoadValue).toBe(65);
+  });
+  it('positive: lb prescription — proposal returned in lb, one increment converted', () => {
+    const prescription = rx({ loadUnit: 'lb', prescribedLoadValue: 100, equipmentIncrementKg: 2.5 });
+    const mk = (date: string) => sess(date, [10, 10, 10], 100, { loadUnit: 'lb' }, '', { loadUnit: 'lb' });
+    const sessions = [mk('2026-11-18'), mk('2026-11-25')];
+    const proposal = proposePrescriptionProgression(prescription as never, sessions as never, input);
+    expect(proposal.kind).toBe('increase-load');
+    // 100 lb + 2.5kg-in-lb (≈5.51) — must be lb-scale, never normalized kg
+    expect(proposal.proposedLoadValue).toBeGreaterThan(104);
+    expect(proposal.proposedLoadValue).toBeLessThan(107);
+  });
+  it('negative: kg evidence never satisfies an lb prescription comparison falsely (mixed units excluded or normalized)', () => {
+    const prescription = rx({ loadUnit: 'lb', prescribedLoadValue: 100 });
+    const mk = (date: string) => sess(date, [10, 10, 10], 100, { loadUnit: 'kg' }); // kg evidence, lb prescription
+    const sessions = [mk('2026-11-18'), mk('2026-11-25')];
+    const proposal = proposePrescriptionProgression(prescription as never, sessions as never, input);
+    // 100 kg ≫ 100 lb — if compared raw this would falsely qualify; correct behavior either
+    // excludes mismatched-unit evidence or compares normalized values truthfully.
+    // What is forbidden: treating 100 kg as equal to 100 lb.
+    if (proposal.kind === 'increase-load') throw new Error('mixed-unit comparison produced increase');
+  });
+  it('negative: missing prescribed load never produces a numeric proposal even with strong evidence', () => {
+    const prescription = rx({ prescribedLoadValue: null });
+    const mk = (date: string) => sess(date, [10, 10, 10], 40, {});
+    const proposal = proposePrescriptionProgression(prescription as never, [mk('2026-11-18'), mk('2026-11-25')] as never, input);
+    expect(proposal.kind).not.toBe('increase-load');
+    expect(proposal.proposedLoadValue).toBeNull();
+  });
+  it('negative: insufficient recovery evidence blocks load increase', () => {
+    const prescription = rx({});
+    const mk = (date: string) => sess(date, [10, 10, 10], 40, {});
+    const proposal = proposePrescriptionProgression(prescription as never, [mk('2026-11-18'), mk('2026-11-25')] as never, { ...input, recoveryEvidenceSufficient: false });
+    expect(proposal.kind).not.toBe('increase-load');
+  });
+  it('negative: partial sessions (2 of 3 prescribed sets) never qualify even at max reps', () => {
+    const prescription = rx({});
+    const mk = (date: string) => sess(date, [10, 10], 40, {});
+    const proposal = proposePrescriptionProgression(prescription as never, [mk('2026-11-18'), mk('2026-11-25')] as never, input);
+    expect(proposal.kind).not.toBe('increase-load');
+  });
+});

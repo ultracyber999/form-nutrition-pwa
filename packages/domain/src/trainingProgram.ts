@@ -120,8 +120,15 @@ export function proposePrescriptionProgression(
   const bilateral = prescription.loadBasis === 'per_hand' || prescription.loadBasis === 'per_side' || prescription.loadBasis === 'barbell_plates_per_side';
   const factor = bilateral ? 2 : 1;
   const LB = 0.45359237;
+  // Barbell plates-per-side prescriptions express plate load only; the bar mass is
+  // additive in normalized terms and must come from uniform evidence. Mixed or absent
+  // bar-mass evidence makes the normalized comparison unknowable.
+  const evidenceBarMass = new Set(groupObservations.map((row) => row.barMassKg ?? 0));
+  const uniformBarMassKg = prescription.loadBasis === 'barbell_plates_per_side'
+    ? (evidenceBarMass.size === 1 ? [...evidenceBarMass][0] ?? 0 : null)
+    : 0;
   const prescribedNormalizedKg = prescription.prescribedLoadValue !== null && prescription.prescribedLoadValue !== undefined
-    ? (prescription.loadUnit === 'lb' ? prescription.prescribedLoadValue * LB : prescription.prescribedLoadValue) * factor
+    ? (prescription.loadUnit === 'lb' ? prescription.prescribedLoadValue * LB : prescription.prescribedLoadValue) * factor + (uniformBarMassKg ?? 0)
     : null;
   // Missing prescribed load: evidence-derived current load can inform analysis, but the
   // proposal can never be expressed in prescription semantics — reported honestly.
