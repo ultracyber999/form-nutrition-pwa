@@ -156,11 +156,11 @@ function localIntent(text: string, localDate: string, plausibility?: (query: str
   const compare = input.match(/^(?:השוואת|התקדמות(?: בעילוי)?|compare|progress (?:in|on))[:\s]+(.+)$/i);
   if (compare?.[1]) return { tool: 'training.compareExercise', exerciseQuery: compare[1], days: 90 };
   if (/^(?:מה נותר היום|יעדים נותרים|נותר לי לאכול|remaining targets)$/i.test(input)) return { tool: 'nutrition.remainingTargets', localDate };
-  if (/^(?:איך אני מתקדם|מה מצב ההתקדמות|איך ההתקדמות שלי|האם אני מתקדם|adaptive status|am i progressing|how am i progressing)/i.test(input)) return { tool: 'training.adaptiveStatus', referenceDate: localDate };
+  if (/^(?:איך אני מתקדם|מה מצב ההתקדמות|מה המצב האדפטיבי|איך ההתקדמות שלי|האם אני מתקדם|adaptive status|am i progressing|how am i progressing)/i.test(input)) return { tool: 'training.adaptiveStatus', referenceDate: localDate };
   if (/באילו תרגילים נחלשתי|which exercises.*(weaker|deteriorat)/i.test(input)) return { tool: 'training.adaptiveStatus', referenceDate: localDate };
   if (/איך חזרתי לביצועים|post.?deload|אחרי הדילואד|after (the )?deload/i.test(input)) return { tool: 'training.postDeloadAssessment', referenceDate: localDate };
   if (/שומר על הכוח בחיטוב|strength.*cut|retaining strength|keeping strength/i.test(input)) return { tool: 'training.cuttingRetention', referenceDate: localDate };
-  if (/^(?:השוואה שבועית|איך השבוע לעומת שבוע שעבר|weekly comparison|compare this week)/i.test(input)) return { tool: 'training.weeklyComparison', referenceDate: localDate };
+  if (/^(?:השוואה שבועית|איך השבוע לעומת שבוע שעבר|איך השבוע בהשוואה לשבוע שעבר|weekly comparison|compare this week)/i.test(input)) return { tool: 'training.weeklyComparison', referenceDate: localDate };
   if (/^(?:הצעת דילואד|תכין לי הצעת דילואד|האם כדאי לי לעשות דילואד|deload proposal|should i deload)/i.test(input)) return { tool: 'training.deloadProposal', referenceDate: localDate };
   const period = input.match(/^(?:ניתוח תזונה|סיכום תזונה|nutrition analysis)\s+(?:ל?(\d+) יום|last (\d+) days)$/i);
   if (period) {

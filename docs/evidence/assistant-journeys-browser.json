@@ -1,0 +1,44 @@
+{
+  "environment": "production build, Chromium, real IndexedDB, synthetic canonical workout fixture, no owner data",
+  "checks": {
+    "seededCanonicalHistory": {
+      "status": "PASS",
+      "count": 16
+    },
+    "hebrewWeakeningJourneyRenders": {
+      "status": "PASS",
+      "answer": "מצב אדפטיבי: 0 תרגילים מתקדמים · 1 בירידה · 0 ללא מספיק ראיות. אין הצעת דילואד. הסיווג מבוסס baseline חציוני בחלונות לא חופפים; אי-ודאות אינה מוחבאת."
+    },
+    "hebrewWeeklyComparisonRenders": {
+      "status": "PASS",
+      "answer": "השוואה שבועית (matched week-to-date: previous week truncated to same weekdays): 2 אימונים השבוע לעומת 2, שינוי נפח 0.0%."
+    },
+    "englishJourneyRenders": {
+      "status": "PASS",
+      "answer": "השוואה שבועית (matched week-to-date: previous week truncated to same weekdays): 2 אימונים השבוע לעומת 2, שינוי נפח 0.0%."
+    },
+    "adaptiveStatusRenders": {
+      "status": "PASS",
+      "answer": "מצב אדפטיבי: 0 תרגילים מתקדמים · 1 בירידה · 0 ללא מספיק ראיות. אין הצעת דילואד. הסיווג מבוסס baseline חציוני בחלונות לא חופפים; אי-ודאות אינה מוחבאת."
+    },
+    "postDeloadHonestUnavailable": {
+      "status": "PASS",
+      "answer": "הערכת post-deload דורשת תוכנית דילואד מאושרת — זמינה במסך ההתקדמות."
+    },
+    "weeklyReviewRenders": {
+      "status": "PASS",
+      "answer": "סקירה שבועית מהנתונים המקומיים בלבד:תזונה: 0 ימים מתועדים, 0 שלמיםאימונים: 2 הושלמו מתוך 2משקל: אין כיסוי מספיק"
+    }
+  },
+  "debug": {
+    "inputCount": 1,
+    "submitCount": 1,
+    "bodyStart": "דלג לתוכן\nNIVNE.\n+\n\n05 / INSIGHT\n\nסקירה והמלצות\n\nסקירה דטרמיניסטית ושקופה. אין שינוי אוטומטי ביעדים.\n\nממשיכים לאסוף מידע לפני סקירה\nמסלול יציב\n\nגרסת מדיניות form-coach-v1.0 · נכון ל־2026-12-04\n\nפחות מחמש שקילות באחד השבועות\nפחות מחמישה יומני תזונה מלאים באחד השבועות\nשמירת סקירה בהיסטוריה\nחלונות ראיות\nשבוע\tשקילות\tיומן מלא\tממוצע משקל\tממוצע קל׳\tצעדים\nנוכחי\n2026-11-27–2026-12-03\t0/7\t0/7\t—\t—\t0/7\nקודם\n2"
+  },
+  "consoleErrors": [],
+  "summary": {
+    "total": 7,
+    "passed": 7,
+    "failed": 0
+  }
+}
