@@ -150,8 +150,18 @@ export function generateProgramDeloadAdjustment(
   const adjustments: TemporaryTrainingAdjustment['adjustments'] = [];
   for (const day of version.trainingDays) {
     for (const prescription of day.prescriptions) {
-      const increment = prescription.equipmentIncrementKg ?? 2.5;
-      const proposedLoad = prescription.prescribedLoadValue !== null
+      // TP-07 unit validation: load adjustments only when equipment semantics are
+      // genuinely known — kg unit, known increment, non-bodyweight basis. Otherwise
+      // the overlay leaves the load unadjusted (null → source applies); we never apply
+      // a generic percentage reduction against unknown equipment semantics.
+      const semanticsKnown = prescription.loadUnit === 'kg'
+        && prescription.equipmentIncrementKg !== null
+        && prescription.equipmentIncrementKg > 0
+        && prescription.loadBasis !== 'bodyweight'
+        && prescription.loadBasis !== 'unknown'
+        && prescription.loadBasis !== 'unknown_cable_basis';
+      const increment = prescription.equipmentIncrementKg ?? 1;
+      const proposedLoad = semanticsKnown && prescription.prescribedLoadValue !== null
         ? Math.round((prescription.prescribedLoadValue * (intensityRetention / 100)) / increment) * increment
         : null;
       adjustments.push({
@@ -180,12 +190,23 @@ export function generateProgramDeloadAdjustment(
 }
 
 // Effective prescription for a date: overlay adjustment wins while active, else source.
+// TP-07 overlay semantics:
+// - deterministic overlap resolution: among in-window active/scheduled overlays the
+//   latest-created wins (ties by id) — array order never decides.
+// - overlays only apply to prescriptions of their own program.
+// - a program edit during an active deload does not change the overlay: it keys
+//   prescriptions by id against the immutable source version snapshot.
 export function effectivePrescription(
   prescription: ExercisePrescription,
   adjustments: TemporaryTrainingAdjustment[],
-  localDate: string
+  localDate: string,
+  programId?: string
 ): { targetSets: number; prescribedLoadValue: number | null; targetRir: number | null; repRangeMin: number | null; repRangeMax: number | null; overlaid: boolean } {
-  const active = adjustments.find((row) => (row.state === 'active' || row.state === 'scheduled') && row.startDate <= localDate && row.endDate >= localDate);
+  const candidates = adjustments
+    .filter((row) => (row.state === 'active' || row.state === 'scheduled') && row.startDate <= localDate && row.endDate >= localDate)
+    .filter((row) => programId === undefined || row.programId === programId)
+    .sort((a, b) => (b.createdAt + b.id).localeCompare(a.createdAt + a.id));
+  const active = candidates[0];
   const adjustment = active?.adjustments.find((row) => row.prescriptionId === prescription.id);
   if (!adjustment) {
     return { targetSets: prescription.targetSets, prescribedLoadValue: prescription.prescribedLoadValue, targetRir: prescription.targetRir, repRangeMin: prescription.repRangeMin, repRangeMax: prescription.repRangeMax, overlaid: false };

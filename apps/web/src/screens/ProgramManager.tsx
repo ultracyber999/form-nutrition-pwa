@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { TrainingProgram, TrainingDay, ExercisePrescription } from '@form/contracts';
+import type { TrainingProgram, TrainingDay, ExercisePrescription, TemporaryTrainingAdjustment } from '@form/contracts';
 import { createProgram, editProgram, duplicateProgram, currentProgramVersion, generateProgramDeloadAdjustment, effectivePrescription, exerciseLibrary, proposePrescriptionProgression, resolveRecoveryContext } from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
@@ -58,6 +58,7 @@ export function ProgramManager() {
   const [draftName, setDraftName] = useState('');
   const [draftPhase, setDraftPhase] = useState<TrainingProgram['phase']>('neutral');
   const [draftDays, setDraftDays] = useState<TrainingDay[]>([]);
+  const [deloadDraft, setDeloadDraft] = useState<TemporaryTrainingAdjustment | null>(null);
   if (state.loading || !state.data) return null;
   const { store, templates, sessions, checkins } = state.data;
   const recoveryContext = resolveRecoveryContext(checkins, currentDate);
@@ -102,14 +103,21 @@ export function ProgramManager() {
       ...day, prescriptions: day.prescriptions.map((rx, ri) => ri === rxIndex ? { ...rx, ...patch } : rx)
     }));
   }
-  async function confirmDeload(program: TrainingProgram) {
+  function previewDeload(program: TrainingProgram) {
+    // TP-07: editable proposal preview before confirmation — nothing persists until
+    // the owner explicitly confirms the editable draft.
     const now = new Date().toISOString();
     const endDate = new Date(Date.parse(`${currentDate}T00:00:00Z`) + 6 * 86400000).toISOString().slice(0, 10);
     const adjustment = generateProgramDeloadAdjustment(program, { id: crypto.randomUUID(), startDate: currentDate, endDate }, now);
     if ('error' in adjustment) { setError(adjustment.error); return; }
-    await repo.saveTemporaryAdjustment(adjustment);
+    setDeloadDraft(adjustment);
+  }
+  async function confirmDeloadDraft() {
+    if (!deloadDraft) return;
+    await repo.saveTemporaryAdjustment({ ...deloadDraft, updatedAt: new Date().toISOString() });
+    setDeloadDraft(null);
     refresh();
-    setAnnounce('שכבת דילואד נוצרה — מוצגת כטיוטה מתוזמנת');
+    setAnnounce('שכבת דילואד נשמרה — מוצגת כטיוטה מתוזמנת');
   }
 
   return (
@@ -131,7 +139,7 @@ export function ProgramManager() {
                   <b>{day.label}{day.preferredWeekday !== null ? ` · ${WEEKDAYS[day.preferredWeekday]}` : ''}</b>
                   <ul className="compact-list">
                     {day.prescriptions.map((rx) => {
-                      const effective = effectivePrescription(rx, store.adjustments, currentDate);
+                      const effective = effectivePrescription(rx, store.adjustments, currentDate, program.id);
                       return (
                         <li key={rx.id}>
                           {rx.displayNameHe}{rx.displayNameEn ? ` (${rx.displayNameEn})` : ''}: <bdi>{effective.targetSets}×{rx.repRangeMin ?? '?'}-{rx.repRangeMax ?? '?'}</bdi>
@@ -149,7 +157,7 @@ export function ProgramManager() {
                 {program.state === 'active' ? <button type="button" disabled={busy} onClick={() => void persist({ ...program, state: 'archived', updatedAt: new Date().toISOString() })}>ארכב</button> : null}
                 <button type="button" disabled={busy} onClick={() => startEdit(program)}>ערוך</button>
                 <button type="button" disabled={busy} onClick={() => void persist(duplicateProgram(program, crypto.randomUUID(), new Date().toISOString()))}>שכפל</button>
-                {program.state === 'active' ? <button type="button" disabled={busy} onClick={() => void confirmDeload(program)}>צור שכבת דילואד</button> : null}
+                {program.state === 'active' ? <button type="button" disabled={busy} onClick={() => previewDeload(program)}>צור שכבת דילואד</button> : null}
               </div>
             </> : (
               <div className="stack" style={{ marginBlockStart: 8 }}>
@@ -275,6 +283,42 @@ export function ProgramManager() {
           </div>
         );
       })() : null}
+      {deloadDraft ? (
+        <div className="notice" role="dialog" aria-label="תצוגת דילואד לעריכה" style={{ textAlign: 'start' }}>
+          <div className="split"><b>תצוגת דילואד מוצעת — עריכה לפני אישור</b><span className="pill">לא נשמר</span></div>
+          <div className="inline-fields">
+            <label className="field"><span>התחלה</span><input className="input" type="date" value={deloadDraft.startDate} onChange={(e) => setDeloadDraft({ ...deloadDraft, startDate: e.target.value })} /></label>
+            <label className="field"><span>סיום</span><input className="input" type="date" value={deloadDraft.endDate} onChange={(e) => setDeloadDraft({ ...deloadDraft, endDate: e.target.value })} /></label>
+          </div>
+          <ul className="compact-list">
+            {deloadDraft.adjustments.map((row, index) => {
+              const program = store.programs.find((item) => item.id === deloadDraft.programId);
+              const version = program?.versions.find((item) => item.version === deloadDraft.sourceProgramVersion);
+              const source = version?.trainingDays.flatMap((day) => day.prescriptions).find((item) => item.id === row.prescriptionId);
+              return (
+                <li key={row.prescriptionId}>
+                  {source?.displayNameHe ?? row.prescriptionId}: סטים <input className="input" style={{ width: 60, display: 'inline-block' }} type="number" min={1} value={row.targetSets ?? ''} onChange={(e) => {
+                    const adjustments = deloadDraft.adjustments.map((item, i) => i === index ? { ...item, targetSets: num(e.target.value) } : item);
+                    setDeloadDraft({ ...deloadDraft, adjustments });
+                  }} /> משקל <input className="input" style={{ width: 80, display: 'inline-block' }} type="number" step="0.25" value={row.prescribedLoadValue ?? ''} onChange={(e) => {
+                    const adjustments = deloadDraft.adjustments.map((item, i) => i === index ? { ...item, prescribedLoadValue: num(e.target.value) } : item);
+                    setDeloadDraft({ ...deloadDraft, adjustments });
+                  }} /> {source?.loadUnit ?? ''} · RIR <input className="input" style={{ width: 52, display: 'inline-block' }} type="number" min={0} max={6} value={row.targetRir ?? ''} onChange={(e) => {
+                    const adjustments = deloadDraft.adjustments.map((item, i) => i === index ? { ...item, targetRir: num(e.target.value) } : item);
+                    setDeloadDraft({ ...deloadDraft, adjustments });
+                  }} />
+                  {source ? <small className="card-muted"> (מקור: {source.targetSets}× · {source.prescribedLoadValue ?? '?'} {source.loadUnit})</small> : null}
+                </li>
+              );
+            })}
+          </ul>
+          <div className="row-actions">
+            <button type="button" className="primary-action" disabled={busy} onClick={() => void confirmDeloadDraft()}>אשר ושמור שכבת דילואד</button>
+            <button type="button" onClick={() => setDeloadDraft(null)}>בטל טיוטה</button>
+          </div>
+          <small className="card-muted">התוכנית המקורית (גרסה {deloadDraft.sourceProgramVersion}) נשמרת ללא שינוי; השכבה זמנית בלבד. עומסים של תרגילים עם סמנטיקת ציוד לא ידועה אינם מופחתים אוטומטית.</small>
+        </div>
+      ) : null}
       {store.adjustments.filter((row) => row.state === 'scheduled' || row.state === 'active').map((adjustment) => (
         <div key={adjustment.id} className="notice" role="status">
           <div className="split"><span>שכבת דילואד {adjustment.state === 'active' ? 'פעילה' : 'מתוזמנת'}: <bdi>{adjustment.startDate}→{adjustment.endDate}</bdi> (מקור גרסה {adjustment.sourceProgramVersion} — התוכנית לא שונתה)</span>

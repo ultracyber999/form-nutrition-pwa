@@ -156,3 +156,48 @@ describe('TP-02 deterministic rotation cursor', () => {
     expect(cursor.nextTrainingDayId).toBe('d2');
   });
 });
+
+describe('TP-07 overlay semantics', () => {
+  const rxBase = rx({ targetSets: 4, prescribedLoadValue: 100, equipmentIncrementKg: 2.5, targetRir: 1 });
+  const dayBase = day('Push', [rxBase]);
+  const programBase = createProgram({ id: stableUuid('tp07-prog'), name: 'P', trainingDays: [dayBase] }, NOW);
+  function overlay(id: string, createdAt: string, startDate: string, endDate: string, load: number | null) {
+    return {
+      id, programId: programBase.id, sourceProgramVersion: 1, kind: 'deload' as const, startDate, endDate,
+      adjustments: [{ prescriptionId: rxBase.id, targetSets: 2, prescribedLoadValue: load, targetRir: 3, repRangeMin: null, repRangeMax: null }],
+      state: 'active' as const, createdAt, updatedAt: createdAt
+    };
+  }
+  it('overlapping overlays resolve deterministically to the latest-created, never array order', () => {
+    const older = overlay('ovl-older', '2026-03-01T08:00:00Z', '2026-03-01', '2026-03-07', 85);
+    const newer = overlay('ovl-newer', '2026-03-02T08:00:00Z', '2026-03-01', '2026-03-07', 80);
+    const forward = effectivePrescription(rxBase, [older, newer], '2026-03-03', programBase.id);
+    const reversed = effectivePrescription(rxBase, [newer, older], '2026-03-03', programBase.id);
+    expect(forward.prescribedLoadValue).toBe(80);
+    expect(reversed.prescribedLoadValue).toBe(80);
+  });
+  it('cross-program overlays never apply; unknown-equipment semantics produce no load reduction', () => {
+    const foreign = { ...overlay('ovl-foreign', NOW, '2026-03-01', '2026-03-07', 80), programId: stableUuid('other-prog') };
+    const result = effectivePrescription(rxBase, [foreign], '2026-03-03', programBase.id);
+    expect(result.overlaid).toBe(false);
+    expect(result.prescribedLoadValue).toBe(100);
+    // unknown semantics: bodyweight prescription never gets a generic percentage cut
+    const bwRx = rx({ loadBasis: 'bodyweight', prescribedLoadValue: null, equipmentIncrementKg: null });
+    const bwProgram = createProgram({ id: stableUuid('tp07-bw'), name: 'BW', trainingDays: [day('Day', [bwRx])] }, NOW);
+    const adjustment = generateProgramDeloadAdjustment(bwProgram, { id: 'bw-adj', startDate: '2026-03-01', endDate: '2026-03-07' }, NOW);
+    expect('error' in adjustment).toBe(false);
+    if (!('error' in adjustment)) {
+      const row = adjustment.adjustments.find((item) => item.prescriptionId === bwRx.id);
+      expect(row?.prescribedLoadValue).toBeNull();
+      expect(row?.targetSets).toBeLessThan(bwRx.targetSets);
+    }
+  });
+  it('lb-unit prescriptions do not receive kg-increment rounding', () => {
+    const lbRx = rx({ loadUnit: 'lb', prescribedLoadValue: 225, equipmentIncrementKg: 2.5 });
+    const lbProgram = createProgram({ id: stableUuid('tp07-lb'), name: 'LB', trainingDays: [day('Day', [lbRx])] }, NOW);
+    const adjustment = generateProgramDeloadAdjustment(lbProgram, { id: 'lb-adj', startDate: '2026-03-01', endDate: '2026-03-07' }, NOW);
+    if (!('error' in adjustment)) {
+      expect(adjustment.adjustments.find((row) => row.prescriptionId === lbRx.id)?.prescribedLoadValue).toBeNull();
+    }
+  });
+});

@@ -323,7 +323,7 @@ export function LiveScreen(){
    if (!nextDay) return null;
    return <Card><div className="split"><div><p className="route-kicker">PLANNED</p><h2>אימון מתוכנן: {nextDay.label}</h2></div><span className="pill">{program.name} · גרסה {program.currentVersion}</span></div>
      <ul className="compact-list">{nextDay.prescriptions.map((prescription) => {
-       const effective = effectivePrescription(prescription, store.adjustments, today);
+       const effective = effectivePrescription(prescription, store.adjustments, today, program.id);
        return <li key={prescription.id}>{prescription.displayNameHe}: <bdi>{effective.targetSets}×{prescription.repRangeMin ?? '?'}-{prescription.repRangeMax ?? '?'}</bdi>{effective.prescribedLoadValue !== null ? ` · ${effective.prescribedLoadValue} ${prescription.loadUnit}` : ''}{effective.targetRir !== null ? ` · RIR ${effective.targetRir}` : ''}{effective.overlaid ? ' · דילואד' : ''}</li>;
      })}</ul>
      <small className="card-muted">רישום בפועל עצמאי מהתוכנית — סטים בפועל נרשמים כמין שהם; דילוג/החלפה/תוספת אינם שוברים את התוכנית.</small>
