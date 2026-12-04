@@ -248,7 +248,7 @@ export function PerformanceLab({ sessions, programStore, adaptiveStore, referenc
       byWeek.set(key, entry);
     }
     return [...byWeek.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([week, row]) => ({ week, ...row }));
-  }, [sessions, startDate, referenceDate]);
+  }, [sessions, startDate, endDate]);
 
   const deloadWeeks = useMemo(() => {
     const weeks = new Set<string>();
