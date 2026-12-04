@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { CanonicalExercise, CanonicalSegment, CanonicalSet, CanonicalWorkoutSession, LiveMessage, LiveProposal, LiveState } from '@form/contracts';
 import { canonicalWorkoutSessionSchema, liveProposalSchema } from '@form/contracts';
-import { currentProgramVersion, effectivePrescription, resolveRotationCursor, canonicalComparableExercise, canonicalRecordedPRs, selectComparableHistoricalExercise, canonicalWorkoutMetrics, parseWorkoutTool, resolveExerciseLibraryEntry, validateLiveProposalForPersistence, validateUntrustedLiveProposal, workoutReportContext, type LiveParseResult } from '@form/domain';
+import { currentProgramVersion, effectivePrescription, capturePrescriptionSnapshot, resolveRotationCursor, canonicalComparableExercise, canonicalRecordedPRs, selectComparableHistoricalExercise, canonicalWorkoutMetrics, parseWorkoutTool, resolveExerciseLibraryEntry, validateLiveProposalForPersistence, validateUntrustedLiveProposal, workoutReportContext, type LiveParseResult } from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { Card, PageHeader } from '../components/common';
@@ -114,19 +114,25 @@ export function LiveScreen(){
  async function startWorkout(choice?:{kind:'planned'|'other'|'unplanned';trainingDayId?:string}){
   if(busy)return;setBusy(true);setError('');
   try{
-   const created=await repo.createCanonicalWorkout({legacySourceId:null,localDate:currentDate,timezone,title:'אימון פעיל',phase:'unknown',status:'active',startedAt:nowIso(),completedAt:null,exercises:[],notes:'',provenance:prov});
-   // TP-03: the program-version/training-day association is captured once at session
+   // TP-03/F-02: the program-version/training-day association is captured once at session
    // start and cannot change retroactively, even if the program is edited mid-workout.
    const store=await repo.getTrainingProgramStore();
    const program=store.programs.find((row)=>row.id===store.activeProgramId)??null;
+   const created=await repo.createCanonicalWorkout({legacySourceId:null,localDate:currentDate,timezone,title:'אימון פעיל',phase:program?.phase??'unknown',status:'active',startedAt:nowIso(),completedAt:null,exercises:[],notes:'',provenance:prov});
    if(program&&choice){
      const already=store.assignments.find((row)=>row.canonicalSessionId===created.id);
      if(!already){
+       const trainingDayId=choice.kind==='unplanned'?null:(choice.trainingDayId??null);
+       // F-02: capture the execution-time context immutably at session start — phase,
+       // program version, training day and the resolved effective prescription. Program
+       // edits or overlay changes during the workout can never rewrite this snapshot.
+       const snapshot=trainingDayId?capturePrescriptionSnapshot(program,{programVersion:program.currentVersion,trainingDayId,localDate:currentDate},store.adjustments):null;
        await repo.saveProgramAssignment({
          id:crypto.randomUUID(),programId:program.id,programVersion:program.currentVersion,
-         trainingDayId:choice.kind==='unplanned'?null:(choice.trainingDayId??null),
+         trainingDayId,
          canonicalSessionId:created.id,localDate:currentDate,
          executionState:choice.kind==='unplanned'?'unplanned':'started',
+         capturedPhase:program.phase,prescriptionSnapshot:snapshot,
          createdAt:nowIso(),updatedAt:nowIso()
        });
      }

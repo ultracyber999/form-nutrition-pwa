@@ -3,7 +3,7 @@ import type {
   ProgramAssignment, TemporaryTrainingAdjustment, TrainingProgramStore, CanonicalWorkoutSession
 } from '@form/contracts';
 import { progressionAdvice } from './progression';
-import { eligibleExerciseObservations, eligibleWorkingSetObservations } from './adaptiveTraining';
+import { eligibleWorkingSetObservations } from './adaptiveTraining';
 import { canonicalIdentityKey, canonicalSegmentSemanticsKey } from './canonicalTraining';
 
 // ——— Training Program domain operations ———
@@ -230,6 +230,36 @@ export function effectivePrescription(
 }
 
 
+// F-02/F-04: immutable execution-time prescription evidence. Captured once — later
+// overlay cancellation or program edits can never rewrite what was actually prescribed.
+export function capturePrescriptionSnapshot(
+  program: TrainingProgram,
+  assignment: Pick<ProgramAssignment, 'programVersion' | 'trainingDayId' | 'localDate'>,
+  adjustments: TemporaryTrainingAdjustment[]
+): ProgramAssignment['prescriptionSnapshot'] {
+  const version = program.versions.find((row) => row.version === assignment.programVersion);
+  if (!version || !assignment.trainingDayId) return null;
+  const day = version.trainingDays.find((row) => row.id === assignment.trainingDayId);
+  if (!day) return null;
+  return day.prescriptions.map((prescription) => {
+    const effective = effectivePrescription(prescription, adjustments, assignment.localDate, program.id);
+    const overlay = adjustments
+      .filter((row) => (row.state === 'active' || row.state === 'scheduled') && row.startDate <= assignment.localDate && row.endDate >= assignment.localDate && row.programId === program.id)
+      .sort((a, b) => (b.createdAt + b.id).localeCompare(a.createdAt + a.id))[0] ?? null;
+    return {
+      prescriptionId: prescription.id,
+      displayNameHe: prescription.displayNameHe,
+      targetSets: effective.targetSets,
+      prescribedLoadValue: effective.prescribedLoadValue,
+      targetRir: effective.targetRir,
+      repRangeMin: effective.repRangeMin,
+      repRangeMax: effective.repRangeMax,
+      overlaid: effective.overlaid,
+      overlayAdjustmentId: effective.overlaid && overlay ? overlay.id : null
+    };
+  });
+}
+
 // ——— TP-02 deterministic rotation-cycle cursor ———
 // One shared resolver for Today, Training and Live. A rotation cycle completes when
 // every training day of the current version has been covered by a completed or skipped
@@ -312,7 +342,10 @@ export function weeklyPlannedAdherence(
   const substituted = inWeek.filter((row) => row.executionState === 'substituted');
   const weekSessions = sessions.filter((row) => row.localDate >= input.weekStartDate && row.localDate <= input.weekEndDate && row.status === 'completed');
   const linkedIds = new Set(inWeek.map((row) => row.canonicalSessionId).filter((value): value is string => value !== null));
+  // F-04 regression A: an explicit unplanned assignment IS one unplanned session — never zero.
+  const explicitUnplanned = inWeek.filter((row) => row.executionState === 'unplanned');
   const unplanned = weekSessions.filter((row) => !linkedIds.has(row.id));
+  const unplannedCount = unplanned.length + explicitUnplanned.filter((row) => !unplanned.some((s) => s.id === row.canonicalSessionId)).length;
   // Planned working sets at execution time: the version recorded on each assignment
   // plus any overlay effective on that localDate. Unknown days contribute 0, never guesses.
   let plannedWorkingSets: number | null = 0;
@@ -322,7 +355,10 @@ export function weeklyPlannedAdherence(
     const day = version?.trainingDays.find((row) => row.id === assignment.trainingDayId);
     if (!program || !version || !day) continue;
     for (const prescription of day.prescriptions) {
-      const effective = effectivePrescription(prescription, store.adjustments, assignment.localDate);
+      const snap = assignment.prescriptionSnapshot?.find((row) => row.prescriptionId === prescription.id);
+      const effective = snap
+        ? { targetSets: snap.targetSets, prescribedLoadValue: snap.prescribedLoadValue, targetRir: snap.targetRir, repRangeMin: snap.repRangeMin, repRangeMax: snap.repRangeMax, overlaid: snap.overlaid }
+        : effectivePrescription(prescription, store.adjustments, assignment.localDate);
       plannedWorkingSets += effective.targetSets;
     }
   }
@@ -334,7 +370,7 @@ export function weeklyPlannedAdherence(
     partiallyCompleted: partiallyCompleted.length,
     skipped: skipped.length,
     substituted: substituted.length,
-    unplannedSessions: unplanned.length,
+    unplannedSessions: unplannedCount,
     adherenceNote: planned.length === 0
       ? `no-planned-sessions-in-period (${input.semantics ?? 'calendar-week'} ${input.weekStartDate}→${input.weekEndDate}; flexible rotation has no weekly denominator)`
       : `planned-vs-actual (${input.semantics ?? 'calendar-week'} ${input.weekStartDate}→${input.weekEndDate})`,

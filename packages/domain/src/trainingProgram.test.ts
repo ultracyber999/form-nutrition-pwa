@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TrainingDay, ExercisePrescription, ProgramAssignment } from '@form/contracts';
-import { resolveRotationCursor, createProgram, editProgram, duplicateProgram, currentProgramVersion, proposePrescriptionProgression, generateProgramDeloadAdjustment, effectivePrescription, weeklyPlannedAdherence } from './trainingProgram';
+import { resolveRotationCursor, createProgram, editProgram, duplicateProgram, currentProgramVersion, proposePrescriptionProgression, generateProgramDeloadAdjustment, effectivePrescription, weeklyPlannedAdherence, capturePrescriptionSnapshot } from './trainingProgram';
 import { stableUuid } from './canonicalTraining';
 
 const NOW = '2026-03-01T10:00:00Z';
@@ -95,8 +95,8 @@ describe('training program management — acceptance fixtures', () => {
       format: 'nivne-training-programs' as const, schemaVersion: 1 as const,
       programs: [activeProgram],
       assignments: [
-        { id: stableUuid('as-1'), programId: activeProgram.id, programVersion: 1, trainingDayId: pushDay.id, canonicalSessionId: null, localDate: '2026-03-02', executionState: 'completed' as const, createdAt: NOW, updatedAt: NOW },
-        { id: stableUuid('as-2'), programId: activeProgram.id, programVersion: 1, trainingDayId: pushDay.id, canonicalSessionId: null, localDate: '2026-03-04', executionState: 'skipped' as const, createdAt: NOW, updatedAt: NOW }
+        { id: stableUuid('as-1'), programId: activeProgram.id, programVersion: 1, trainingDayId: pushDay.id, canonicalSessionId: null, localDate: '2026-03-02', executionState: 'completed' as const, capturedPhase: null, prescriptionSnapshot: null, createdAt: NOW, updatedAt: NOW },
+        { id: stableUuid('as-2'), programId: activeProgram.id, programVersion: 1, trainingDayId: pushDay.id, canonicalSessionId: null, localDate: '2026-03-04', executionState: 'skipped' as const, capturedPhase: null, prescriptionSnapshot: null, createdAt: NOW, updatedAt: NOW }
       ],
       adjustments: [],
       activeProgramId: activeProgram.id
@@ -115,7 +115,7 @@ describe('TP-02 deterministic rotation cursor', () => {
   function assignment(dayId: string, localDate: string, state: 'completed' | 'skipped' | 'unplanned', seq: number): ProgramAssignment {
     return {
       id: `a-${seq}`, programId: program3days.id, programVersion: 1, trainingDayId: state === 'unplanned' ? null : dayId,
-      canonicalSessionId: `s-${seq}`, localDate, executionState: state, createdAt: `${localDate}T10:00:00Z`, updatedAt: `${localDate}T10:00:00Z`
+      canonicalSessionId: `s-${seq}`, localDate, executionState: state, capturedPhase: null, prescriptionSnapshot: null, createdAt: `${localDate}T10:00:00Z`, updatedAt: `${localDate}T10:00:00Z`
     };
   }
   const program3days = (() => {
@@ -203,7 +203,6 @@ describe('TP-07 overlay semantics', () => {
 });
 
 describe('F-01 prescription progression correctness', () => {
-  const NOW = '2026-03-01T10:00:00.000Z';
   const prov = { source: 'test' as const, sourceId: null, raw: null, confidence: 'explicit' as const };
   function f01rx() {
     return {
@@ -260,5 +259,55 @@ describe('F-01 prescription progression correctness', () => {
     for (const session of sessions) for (const ex of session.exercises) ex.equipment = 'dumbbell';
     const proposal = proposePrescriptionProgression(rx, sessions as never, f01input);
     expect(proposal.kind).not.toBe('increase-load');
+  });
+});
+
+describe('F-04 adherence and historical integrity regressions', () => {
+  const NOW = '2026-03-01T10:00:00.000Z';
+  it('regression A: explicit unplanned assignment counts as one unplanned session, not zero', () => {
+    const program = createProgram({ id: crypto.randomUUID(), name: 'p', trainingDays: [{ id: crypto.randomUUID(), label: 'יום 1', preferredWeekday: null, templateId: null, prescriptions: [], ordinal: 1 }] }, NOW);
+    const sessionId = crypto.randomUUID();
+    const store = {
+      format: 'nivne-training-programs' as const, schemaVersion: 1 as const,
+      programs: [{ ...program, state: 'active' as const }],
+      assignments: [{
+        id: crypto.randomUUID(), programId: program.id, programVersion: 1, trainingDayId: null, canonicalSessionId: sessionId,
+        localDate: '2026-03-03', executionState: 'unplanned' as const, capturedPhase: null, prescriptionSnapshot: null, createdAt: NOW, updatedAt: NOW
+      }],
+      adjustments: [], activeProgramId: program.id
+    };
+    const sessions = [{
+      schemaVersion: 1 as const, revision: 1, id: sessionId, legacySourceId: null, localDate: '2026-03-03', timezone: 'Asia/Jerusalem',
+      title: 't', phase: 'neutral' as const, status: 'completed' as const, startedAt: null, completedAt: null, exercises: [], notes: '',
+      provenance: { source: 'test' as const, sourceId: null, raw: null, confidence: 'explicit' as const }, createdAt: NOW, updatedAt: NOW
+    }];
+    const result = weeklyPlannedAdherence(store as never, sessions as never, { weekStartDate: '2026-03-01', weekEndDate: '2026-03-07' });
+    expect(result.unplannedSessions).toBe(1);
+  });
+  it('regression B: execution-time snapshot survives overlay cancellation — history is never rewritten', () => {
+    const prescription = {
+      id: crypto.randomUUID(), displayNameHe: 'לחיצה', displayNameEn: null, equipment: 'barbell', variant: null,
+      loadBasis: 'external_load' as const, loadUnit: 'kg' as const, ordinal: 1, targetSets: 4, repRangeMin: 6, repRangeMax: 10,
+      prescribedLoadValue: 100, targetRir: 2, restSeconds: null, equipmentIncrementKg: 2.5,
+      progressionStrategy: 'double-progression' as const, techniqueNotes: null
+    };
+    const dayId = crypto.randomUUID();
+    const program = createProgram({ id: crypto.randomUUID(), name: 'p', trainingDays: [{ id: dayId, label: 'יום 1', preferredWeekday: null, templateId: null, prescriptions: [prescription], ordinal: 1 }] }, NOW);
+    const overlay = {
+      id: crypto.randomUUID(), programId: program.id, sourceProgramVersion: 1, kind: 'deload' as const,
+      startDate: '2026-03-01', endDate: '2026-03-07',
+      adjustments: [{ prescriptionId: prescription.id, targetSets: 2, prescribedLoadValue: 90, targetRir: 4, repRangeMin: null, repRangeMax: null }],
+      state: 'active' as const, createdAt: NOW, updatedAt: NOW
+    };
+    // capture execution-time evidence while the overlay is active
+    const snapshot = capturePrescriptionSnapshot(program, { programVersion: 1, trainingDayId: dayId, localDate: '2026-03-03' }, [overlay]);
+    expect(snapshot?.[0]?.targetSets).toBe(2);
+    expect(snapshot?.[0]?.prescribedLoadValue).toBe(90);
+    // the overlay is then cancelled — the snapshot must remain the immutable evidence
+    const cancelled = { ...overlay, state: 'cancelled' as const };
+    const resolutionNow = effectivePrescription(prescription, [cancelled], '2026-03-03', program.id);
+    expect(resolutionNow.targetSets).toBe(4); // forward resolution no longer applies it
+    expect(snapshot?.[0]?.targetSets).toBe(2); // but history is immutable: 2×90 stands
+    expect(snapshot?.[0]?.overlaid).toBe(true);
   });
 });

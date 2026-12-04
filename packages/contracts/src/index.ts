@@ -653,6 +653,21 @@ export const programAssignmentSchema = z.object({
   canonicalSessionId: uuidSchema.nullable().default(null),
   localDate: isoDateSchema,
   executionState: z.enum(['planned','started','completed','skipped','substituted','unplanned']),
+  // F-02/F-04: immutable execution-time evidence captured at session start/completion.
+  // Once written it is never rewritten — cancelling an overlay or editing the program
+  // cannot retroactively change what the athlete was actually prescribed.
+  capturedPhase: z.enum(['maintenance','cut','pre-cut','neutral','unknown','other']).nullable().default(null),
+  prescriptionSnapshot: z.array(z.object({
+    prescriptionId: uuidSchema,
+    displayNameHe: z.string().max(200),
+    targetSets: z.number().int().min(1).max(20),
+    prescribedLoadValue: z.number().min(0).max(5000).nullable(),
+    targetRir: z.number().int().min(0).max(10).nullable(),
+    repRangeMin: z.number().int().min(1).max(100).nullable(),
+    repRangeMax: z.number().int().min(1).max(100).nullable(),
+    overlaid: z.boolean(),
+    overlayAdjustmentId: uuidSchema.nullable()
+  }).strict()).nullable().default(null),
   createdAt: isoDateTimeSchema,
   updatedAt: isoDateTimeSchema
 }).strict();

@@ -21,7 +21,7 @@ describe('training program persistence — backup/restore acceptance', () => {
     const a = repo('prog-exp');
     try {
       await a.saveTrainingProgram(program);
-      await a.saveProgramAssignment({ id: stableUuid('pa-1'), programId: program.id, programVersion: 1, trainingDayId: null, canonicalSessionId: null, localDate: '2026-03-02', executionState: 'planned', createdAt: NOW, updatedAt: NOW });
+      await a.saveProgramAssignment({ id: stableUuid('pa-1'), programId: program.id, programVersion: 1, trainingDayId: null, canonicalSessionId: null, localDate: '2026-03-02', executionState: 'planned', capturedPhase: null, prescriptionSnapshot: null, createdAt: NOW, updatedAt: NOW });
       await a.saveTemporaryAdjustment({ id: stableUuid('padj-1'), programId: program.id, sourceProgramVersion: 1, kind: 'deload', startDate: '2026-03-03', endDate: '2026-03-09', adjustments: [], state: 'scheduled', createdAt: NOW, updatedAt: NOW });
       const bundle = await a.exportBundle();
       expect(bundle.trainingProgramStore?.programs.length).toBe(1);
@@ -97,10 +97,10 @@ describe('TP-06 persistence invariants', () => {
     try {
       await r.saveTrainingProgram(program);
       const dayId = program.versions[0]!.trainingDays[0]!.id;
-      await expect(r.saveProgramAssignment({ id: stableUuid('pa-bad1'), programId: program.id, programVersion: 99, trainingDayId: dayId, canonicalSessionId: null, localDate: '2026-03-02', executionState: 'planned', createdAt: NOW, updatedAt: NOW })).rejects.toThrow(/version/);
-      await expect(r.saveProgramAssignment({ id: stableUuid('pa-bad2'), programId: program.id, programVersion: 1, trainingDayId: stableUuid('nonexistent-day'), canonicalSessionId: null, localDate: '2026-03-02', executionState: 'planned', createdAt: NOW, updatedAt: NOW })).rejects.toThrow(/day/);
-      await r.saveProgramAssignment({ id: stableUuid('pa-ok'), programId: program.id, programVersion: 1, trainingDayId: dayId, canonicalSessionId: stableUuid('sess-1'), localDate: '2026-03-02', executionState: 'started', createdAt: NOW, updatedAt: NOW });
-      await expect(r.saveProgramAssignment({ id: stableUuid('pa-dup'), programId: program.id, programVersion: 1, trainingDayId: dayId, canonicalSessionId: stableUuid('sess-1'), localDate: '2026-03-02', executionState: 'completed', createdAt: NOW, updatedAt: NOW })).rejects.toThrow(/already exists/);
+      await expect(r.saveProgramAssignment({ id: stableUuid('pa-bad1'), programId: program.id, programVersion: 99, trainingDayId: dayId, canonicalSessionId: null, localDate: '2026-03-02', executionState: 'planned', capturedPhase: null, prescriptionSnapshot: null, createdAt: NOW, updatedAt: NOW })).rejects.toThrow(/version/);
+      await expect(r.saveProgramAssignment({ id: stableUuid('pa-bad2'), programId: program.id, programVersion: 1, trainingDayId: stableUuid('nonexistent-day'), canonicalSessionId: null, localDate: '2026-03-02', executionState: 'planned', capturedPhase: null, prescriptionSnapshot: null, createdAt: NOW, updatedAt: NOW })).rejects.toThrow(/day/);
+      await r.saveProgramAssignment({ id: stableUuid('pa-ok'), programId: program.id, programVersion: 1, trainingDayId: dayId, canonicalSessionId: stableUuid('sess-1'), localDate: '2026-03-02', executionState: 'started', capturedPhase: null, prescriptionSnapshot: null, createdAt: NOW, updatedAt: NOW });
+      await expect(r.saveProgramAssignment({ id: stableUuid('pa-dup'), programId: program.id, programVersion: 1, trainingDayId: dayId, canonicalSessionId: stableUuid('sess-1'), localDate: '2026-03-02', executionState: 'completed', capturedPhase: null, prescriptionSnapshot: null, createdAt: NOW, updatedAt: NOW })).rejects.toThrow(/already exists/);
     } finally { await r.db.delete(); }
   });
   it('backup import rejects multiple-active corruption atomically', async () => {
