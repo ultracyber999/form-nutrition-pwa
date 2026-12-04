@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<coverage generated="1796343314959" clover="3.2.0">
-  <project timestamp="1796343314959" name="All files">
-    <metrics statements="3135" coveredstatements="2853" conditionals="2025" coveredconditionals="1695" methods="214" coveredmethods="201" elements="5374" coveredelements="4749" complexity="0" loc="3135" ncloc="3135" packages="1" files="29" classes="29"/>
+<coverage generated="1796343437112" clover="3.2.0">
+  <project timestamp="1796343437113" name="All files">
+    <metrics statements="3135" coveredstatements="2853" conditionals="2027" coveredconditionals="1697" methods="214" coveredmethods="201" elements="5376" coveredelements="4751" complexity="0" loc="3135" ncloc="3135" packages="1" files="29" classes="29"/>
     <file name="adaptiveCoordinator.ts" path="/home/ubuntu/repos/form/packages/domain/src/adaptiveCoordinator.ts">
       <metrics statements="74" coveredstatements="74" conditionals="26" coveredconditionals="22" methods="1" coveredmethods="1"/>
       <line num="2" count="1" type="stmt"/>
@@ -153,7 +153,7 @@
       <line num="121" count="2" type="stmt"/>
     </file>
     <file name="adaptiveTraining.ts" path="/home/ubuntu/repos/form/packages/domain/src/adaptiveTraining.ts">
-      <metrics statements="282" coveredstatements="273" conditionals="178" coveredconditionals="156" methods="8" coveredmethods="8"/>
+      <metrics statements="282" coveredstatements="273" conditionals="179" coveredconditionals="157" methods="8" coveredmethods="8"/>
       <line num="2" count="1" type="stmt"/>
       <line num="22" count="1" type="stmt"/>
       <line num="23" count="1" type="stmt"/>
@@ -336,11 +336,11 @@
       <line num="324" count="2" type="stmt"/>
       <line num="325" count="2" type="stmt"/>
       <line num="326" count="2" type="cond" truecount="1" falsecount="0"/>
-      <line num="327" count="27" type="cond" truecount="1" falsecount="0"/>
+      <line num="327" count="27" type="cond" truecount="2" falsecount="0"/>
       <line num="328" count="18" type="stmt"/>
       <line num="329" count="18" type="stmt"/>
       <line num="330" count="18" type="stmt"/>
-      <line num="331" count="18" type="cond" truecount="3" falsecount="0"/>
+      <line num="331" count="18" type="cond" truecount="2" falsecount="0"/>
       <line num="332" count="14" type="cond" truecount="1" falsecount="0"/>
       <line num="333" count="5" type="cond" truecount="1" falsecount="0"/>
       <line num="334" count="1" type="stmt"/>
@@ -370,7 +370,7 @@
       <line num="369" count="19" type="stmt"/>
       <line num="370" count="19" type="cond" truecount="2" falsecount="0"/>
       <line num="371" count="19" type="stmt"/>
-      <line num="372" count="19" type="cond" truecount="4" falsecount="0"/>
+      <line num="372" count="19" type="cond" truecount="5" falsecount="0"/>
       <line num="373" count="6" type="cond" truecount="2" falsecount="1"/>
       <line num="374" count="5" type="cond" truecount="4" falsecount="0"/>
       <line num="375" count="3" type="stmt"/>
@@ -909,9 +909,9 @@
       <line num="5" count="1" type="cond" truecount="1" falsecount="0"/>
       <line num="6" count="126601" type="stmt"/>
       <line num="7" count="126601" type="cond" truecount="1" falsecount="0"/>
-      <line num="8" count="1252798" type="stmt"/>
-      <line num="9" count="1252798" type="stmt"/>
-      <line num="10" count="1252798" type="stmt"/>
+      <line num="8" count="1252769" type="stmt"/>
+      <line num="9" count="1252769" type="stmt"/>
+      <line num="10" count="1252769" type="stmt"/>
       <line num="11" count="126601" type="cond" truecount="1" falsecount="0"/>
       <line num="12" count="126601" type="stmt"/>
       <line num="13" count="126601" type="stmt"/>
@@ -1957,7 +1957,7 @@
       <line num="80" count="8" type="stmt"/>
     </file>
     <file name="nutrition.ts" path="/home/ubuntu/repos/form/packages/domain/src/nutrition.ts">
-      <metrics statements="124" coveredstatements="124" conditionals="109" coveredconditionals="105" methods="16" coveredmethods="16"/>
+      <metrics statements="124" coveredstatements="124" conditionals="110" coveredconditionals="106" methods="16" coveredmethods="16"/>
       <line num="2" count="1" type="stmt"/>
       <line num="5" count="1" type="stmt"/>
       <line num="7" count="1" type="cond" truecount="1" falsecount="0"/>
@@ -2054,7 +2054,7 @@
       <line num="117" count="20" type="cond" truecount="1" falsecount="1"/>
       <line num="118" count="20" type="cond" truecount="4" falsecount="0"/>
       <line num="119" count="20" type="cond" truecount="2" falsecount="0"/>
-      <line num="120" count="20" type="cond" truecount="4" falsecount="0"/>
+      <line num="120" count="20" type="cond" truecount="5" falsecount="0"/>
       <line num="121" count="10" type="stmt"/>
       <line num="122" count="20" type="cond" truecount="1" falsecount="1"/>
       <line num="123" count="10" type="stmt"/>
