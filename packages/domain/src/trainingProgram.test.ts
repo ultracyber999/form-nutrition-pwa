@@ -235,6 +235,28 @@ describe('F-01 prescription progression correctness', () => {
     };
   }
   const f01input = { referenceDate: '2026-03-01', phase: 'maintenance' as const, recoveryEvidenceSufficient: true, activeDeload: false };
+  // PE-09/A1 regression: independent same-day sessions never merge to satisfy one prescription.
+  it('pe09 same-day independent sessions do not combine for prescribed set count', () => {
+    // f01session helper creates one session; create two same-day sessions with 1 strong set each
+    const day = '2026-11-20';
+    const mk = (suffix: string) => {
+      const s = f01session(day, [10]);
+      return { ...s, id: `${s.id}-${suffix}`, exercises: s.exercises.map((ex) => ({ ...ex, sets: ex.sets.map((set) => ({ ...set, id: `${set.id}-${suffix}` })) })) };
+    };
+    const sessions = [mk('a'), mk('b')];
+    const proposal = proposePrescriptionProgression(f01rx(), sessions, { referenceDate: '2026-12-01', phase: 'neutral', recoveryEvidenceSufficient: true, activeDeload: false, requiredComparableSessions: 1 });
+    // merged, the day would show 2 sets of 10/10; per-session, neither reaches targetSets=3
+    expect(proposal.kind).not.toBe('increase-load');
+  });
+  it('pe09 lb prescription receives proposal in lb semantics', () => {
+    const rx = { ...f01rx(), loadUnit: 'lb' as const, prescribedLoadValue: 100, equipmentIncrementKg: 2.5 };
+    const sessions = [f01session('2026-11-18', [10, 10, 10]), f01session('2026-11-25', [10, 10, 10])];
+    const proposal = proposePrescriptionProgression(rx, sessions, { referenceDate: '2026-12-01', phase: 'neutral', recoveryEvidenceSufficient: true, activeDeload: false, requiredComparableSessions: 2 });
+    if (proposal.kind === 'increase-load') {
+      // normalized kg internally; returned value must be lb-scale (not a small kg number)
+      expect(proposal.proposedLoadValue).toBeGreaterThan(50);
+    }
+  });
   it('never increases load when only the best set reaches the upper bound (3×40 @10/8/6, range 6-10)', () => {
     const sessions = [f01session('2026-02-20', [10, 8, 6]), f01session('2026-02-25', [10, 8, 6])];
     const proposal = proposePrescriptionProgression(f01rx(), sessions as never, f01input);

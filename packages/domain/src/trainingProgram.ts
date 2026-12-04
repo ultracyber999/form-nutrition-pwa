@@ -100,16 +100,26 @@ export function proposePrescriptionProgression(
   // F-01: complete working-set evidence per session — never a best-set collapse.
   const { workingSets } = eligibleWorkingSetObservations(sessions, input.referenceDate);
   const groupObservations = workingSets.filter((row) => row.groupKey.startsWith(exerciseKey));
+  // PE-09/A1: evidence is grouped by actual session identity — independent same-day
+  // sessions are never merged to satisfy one prescribed workout.
+  const bySession = new Map<string, typeof groupObservations>();
+  for (const row of groupObservations) bySession.set(row.sessionId, [...(bySession.get(row.sessionId) ?? []), row]);
+  const sessionRows = [...bySession.values()];
   const byDate = new Map<string, typeof groupObservations>();
-  for (const row of groupObservations) byDate.set(row.date, [...(byDate.get(row.date) ?? []), row]);
+  for (const rows of sessionRows) {
+    const date = rows[0]?.date ?? '';
+    // latest session of the date represents it for load continuity only
+    const existing = byDate.get(date) ?? [];
+    byDate.set(date, existing.length >= rows.length ? existing : rows);
+  }
   const latestDate = [...byDate.keys()].sort().pop();
   const latestLoad = latestDate ? byDate.get(latestDate)?.[0]?.loadKg : undefined;
   const currentLoad = prescription.prescribedLoadValue ?? latestLoad ?? 0;
   if (currentLoad <= 0) return { ...base, kind: 'insufficient-evidence', reasons: ['current_load_unknown'] };
   // F-01: a session only qualifies when it contains at least the prescribed number of
   // eligible working sets — a single strong set is never proof the prescription was satisfied.
-  const evidenceSessions = [...byDate.entries()].map(([date, rows]) => ({
-    date,
+  const evidenceSessions = sessionRows.map((rows) => ({
+    date: rows[0]?.date ?? '',
     comparable: rows.length >= prescription.targetSets,
     identityConfirmed: true,
     exerciseIdentity: exerciseKey,
@@ -128,7 +138,12 @@ export function proposePrescriptionProgression(
     sessions: evidenceSessions
   });
   if (advice.decision === 'increase') {
-    return { prescriptionId: prescription.id, kind: 'increase-load', proposedLoadValue: advice.proposedLoadKg, reasons: advice.reasons, evidenceDates: advice.evidenceDates };
+    // PE-09/A1: return the proposal in the original prescription unit semantics —
+    // a lb prescription never receives a normalized-kg answer.
+    const proposed = advice.proposedLoadKg === null ? null
+      : prescription.loadUnit === 'lb' ? Math.round((advice.proposedLoadKg / 0.45359237) * 10) / 10
+      : advice.proposedLoadKg;
+    return { prescriptionId: prescription.id, kind: 'increase-load', proposedLoadValue: proposed, reasons: advice.reasons, evidenceDates: advice.evidenceDates };
   }
   if (advice.decision === 'blocked') return { ...base, kind: 'blocked', reasons: advice.reasons, evidenceDates: advice.evidenceDates };
   if (advice.decision === 'insufficient-evidence') return { ...base, kind: 'insufficient-evidence', reasons: advice.reasons, evidenceDates: advice.evidenceDates };
