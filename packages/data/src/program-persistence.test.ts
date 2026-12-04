@@ -52,3 +52,72 @@ describe('training program persistence — backup/restore acceptance', () => {
     } finally { await r.db.delete(); }
   });
 });
+
+describe('TP-06 persistence invariants', () => {
+  it('activation atomically archives the previously active program — exactly one active in actual states', async () => {
+    const r = repo('tp06-atomic');
+    try {
+      await r.saveTrainingProgram(program);
+      const second = { ...program, id: stableUuid('pp-atomic-2'), name: 'Second', versions: program.versions };
+      await r.saveTrainingProgram({ ...second, state: 'active' as const });
+      const store = await r.getTrainingProgramStore();
+      const actives = store.programs.filter((row) => row.state === 'active');
+      expect(actives.length).toBe(1);
+      expect(actives[0]?.id).toBe(second.id);
+      expect(store.programs.find((row) => row.id === program.id)?.state).toBe('archived');
+    } finally { await r.db.delete(); }
+  });
+  it('historical version mutation is rejected; version removal is rejected', async () => {
+    const r = repo('tp06-immutable');
+    try {
+      await r.saveTrainingProgram(program);
+      const mutated = structuredClone(program);
+      mutated.versions[0]!.trainingDays[0]!.prescriptions[0]!.targetSets = 5;
+      await expect(r.saveTrainingProgram(mutated)).rejects.toThrow(/immutable/);
+      const removed = { ...program, versions: [] };
+      await expect(r.saveTrainingProgram(removed as typeof program)).rejects.toThrow();
+    } finally { await r.db.delete(); }
+  });
+  it('currentVersion must reference an existing version', async () => {
+    const r = repo('tp06-versionref');
+    try {
+      await expect(r.saveTrainingProgram({ ...program, currentVersion: 99 })).rejects.toThrow(/currentVersion/);
+    } finally { await r.db.delete(); }
+  });
+  it('stale-tab conflict rejection via expectedUpdatedAt', async () => {
+    const r = repo('tp06-stale');
+    try {
+      await r.saveTrainingProgram(program);
+      await r.saveTrainingProgram({ ...program, name: 'Renamed', updatedAt: '2026-03-01T11:00:00Z' });
+      await expect(r.saveTrainingProgram({ ...program, name: 'StaleWrite' }, NOW)).rejects.toThrow(/changed since/);
+    } finally { await r.db.delete(); }
+  });
+  it('assignment association validation: missing version/day rejected; duplicate session idempotency enforced', async () => {
+    const r = repo('tp06-assoc');
+    try {
+      await r.saveTrainingProgram(program);
+      const dayId = program.versions[0]!.trainingDays[0]!.id;
+      await expect(r.saveProgramAssignment({ id: stableUuid('pa-bad1'), programId: program.id, programVersion: 99, trainingDayId: dayId, canonicalSessionId: null, localDate: '2026-03-02', executionState: 'planned', createdAt: NOW, updatedAt: NOW })).rejects.toThrow(/version/);
+      await expect(r.saveProgramAssignment({ id: stableUuid('pa-bad2'), programId: program.id, programVersion: 1, trainingDayId: stableUuid('nonexistent-day'), canonicalSessionId: null, localDate: '2026-03-02', executionState: 'planned', createdAt: NOW, updatedAt: NOW })).rejects.toThrow(/day/);
+      await r.saveProgramAssignment({ id: stableUuid('pa-ok'), programId: program.id, programVersion: 1, trainingDayId: dayId, canonicalSessionId: stableUuid('sess-1'), localDate: '2026-03-02', executionState: 'started', createdAt: NOW, updatedAt: NOW });
+      await expect(r.saveProgramAssignment({ id: stableUuid('pa-dup'), programId: program.id, programVersion: 1, trainingDayId: dayId, canonicalSessionId: stableUuid('sess-1'), localDate: '2026-03-02', executionState: 'completed', createdAt: NOW, updatedAt: NOW })).rejects.toThrow(/already exists/);
+    } finally { await r.db.delete(); }
+  });
+  it('backup import rejects multiple-active corruption atomically', async () => {
+    const a = repo('tp06-exp');
+    try {
+      await a.saveTrainingProgram(program);
+      const bundle = await a.exportBundle();
+      const parsed = JSON.parse(JSON.stringify(bundle));
+      const second = structuredClone(parsed.trainingProgramStore.programs[0]);
+      second.id = stableUuid('pp-corrupt');
+      second.state = 'active';
+      parsed.trainingProgramStore.programs.push(second);
+      const b = repo('tp06-imp-corrupt');
+      try {
+        await expect(b.importBundle(JSON.stringify(parsed), 'replace-all')).rejects.toThrow(/multiple active/);
+        expect((await b.getTrainingProgramStore()).programs.length).toBe(0);
+      } finally { await b.db.delete(); }
+    } finally { await a.db.delete(); }
+  });
+});

@@ -24,7 +24,7 @@ import type {
   WorkoutTemplate,
   WorkoutTemplateExercise
 } from '@form/contracts';
-import { adaptiveStoreSchema, trainingProgramStoreSchema, type TrainingProgramStore, type TrainingProgram, type ProgramAssignment, type TemporaryTrainingAdjustment, type AdaptiveStore, type DeloadPlan, type AdaptiveNotificationRecord, historyArchiveSchema, localIdentitySchema, workoutsSchema, workoutSessionSchema, workoutTemplateSchema, exportBundleSchema, foodEntrySchema, measurementSchema, dailyCheckinSchema, diaryDaySchema, nutritionPlanSchema, profileSchema, goalSchema, foodVersionSchema, mealTemplateSchema, recipeSchema, coachReviewSchema, canonicalWorkoutStoreSchema, canonicalWorkoutSessionSchema, liveStateSchema } from '@form/contracts';
+import { adaptiveStoreSchema, trainingProgramSchema, trainingProgramStoreSchema, type TrainingProgramStore, type TrainingProgram, type ProgramAssignment, type TemporaryTrainingAdjustment, type AdaptiveStore, type DeloadPlan, type AdaptiveNotificationRecord, historyArchiveSchema, localIdentitySchema, workoutsSchema, workoutSessionSchema, workoutTemplateSchema, exportBundleSchema, foodEntrySchema, measurementSchema, dailyCheckinSchema, diaryDaySchema, nutritionPlanSchema, profileSchema, goalSchema, foodVersionSchema, mealTemplateSchema, recipeSchema, coachReviewSchema, canonicalWorkoutStoreSchema, canonicalWorkoutSessionSchema, liveStateSchema } from '@form/contracts';
 import { calculateConsumed, compareDates, deriveCarbTargetG, todayInTimeZone, validatePlanTargets, canonicalFromLegacyWorkout, canonicalFromArchiveSession, legacyFromCanonicalWorkout, repairCanonicalWorkoutInvariants, repairCanonicalBarMassInvariantDeep } from '@form/domain';
 import { canCorrectEntryPortion, dateRange, foodMicronutrientsPerBasis, foodPortionMicronutrients, latestRecipeVersions, nutritionInsights, recipePortionSnapshot } from '@form/domain';
 import { builtinFoods } from '@form/test-data';
@@ -1254,14 +1254,40 @@ export class FormRepository {
     await this.db.meta.put({ key: 'nivne-training-programs-v1', value: validated });
   }
 
-  async saveTrainingProgram(program: TrainingProgram): Promise<void> {
+  // TP-06 persistence invariants enforced transactionally:
+  // - exactly one active program in ACTUAL STATES (activation atomically archives the previous active)
+  // - currentVersion must reference an existing version
+  // - historical versions are immutable: any pre-existing version must be byte-identical
+  // - optimistic stale-tab rejection via expectedUpdatedAt
+  async saveTrainingProgram(program: TrainingProgram, expectedUpdatedAt?: string): Promise<void> {
     await inTransaction(this.db, [this.db.meta], async () => {
       const store = await this.getTrainingProgramStore();
       const index = store.programs.findIndex((row) => row.id === program.id);
-      const programs = [...store.programs];
-      if (index >= 0) programs[index] = program; else programs.push(program);
-      // exactly one active program: activating supersedes; deactivating the active one clears it.
-      const activeProgramId = program.state === 'active' ? program.id : store.activeProgramId === program.id ? null : store.activeProgramId;
+      const existing = index >= 0 ? store.programs[index] : undefined;
+      if (existing && expectedUpdatedAt !== undefined && existing.updatedAt !== expectedUpdatedAt) {
+        throw new RepositoryError('stale-program-revision', 'the program changed since it was loaded; refresh and retry — no partial write occurred');
+      }
+      program = trainingProgramSchema.parse(program);
+      if (!program.versions.some((row) => row.version === program.currentVersion)) {
+        throw new RepositoryError('invalid-current-version', 'currentVersion does not reference an existing program version');
+      }
+      if (existing) {
+        for (const priorVersion of existing.versions) {
+          const incoming = program.versions.find((row) => row.version === priorVersion.version);
+          if (!incoming) throw new RepositoryError('immutable-version-removed', `version ${priorVersion.version} was removed — historical versions are immutable`);
+          if (JSON.stringify(incoming) !== JSON.stringify(priorVersion)) {
+            throw new RepositoryError('immutable-version-modified', `version ${priorVersion.version} content changed — historical versions are immutable`);
+          }
+        }
+      }
+      const programs = store.programs.map((row) => {
+        if (row.id === program.id) return program;
+        // Atomic deactivation: exactly one active program in actual states.
+        if (program.state === 'active' && row.state === 'active') return { ...row, state: 'archived' as const, updatedAt: this.now() };
+        return row;
+      });
+      if (index < 0) programs.push(program);
+      const activeProgramId = programs.find((row) => row.state === 'active')?.id ?? null;
       await this.saveTrainingProgramStore({ ...store, programs, activeProgramId });
     });
   }
@@ -1269,6 +1295,17 @@ export class FormRepository {
   async saveProgramAssignment(assignment: ProgramAssignment): Promise<void> {
     await inTransaction(this.db, [this.db.meta], async () => {
       const store = await this.getTrainingProgramStore();
+      // Valid associations only: program, version and training day must exist.
+      const program = store.programs.find((row) => row.id === assignment.programId);
+      if (!program) throw new RepositoryError('assignment-program-missing', 'program not found for assignment');
+      const version = program.versions.find((row) => row.version === assignment.programVersion);
+      if (!version) throw new RepositoryError('assignment-version-missing', `program version ${assignment.programVersion} not found — refusing to invent associations`);
+      if (assignment.trainingDayId !== null && !version.trainingDays.some((row) => row.id === assignment.trainingDayId)) {
+        throw new RepositoryError('assignment-day-missing', 'training day not found in the recorded program version');
+      }
+      // Idempotency: an assignment for the same session is an update, never a duplicate.
+      const duplicate = store.assignments.find((row) => row.id !== assignment.id && row.canonicalSessionId !== null && row.canonicalSessionId === assignment.canonicalSessionId && assignment.canonicalSessionId !== null);
+      if (duplicate) throw new RepositoryError('assignment-duplicate-session', 'an assignment already exists for this session');
       const index = store.assignments.findIndex((row) => row.id === assignment.id);
       const assignments = [...store.assignments];
       if (index >= 0) assignments[index] = assignment; else assignments.push(assignment);
@@ -1630,7 +1667,24 @@ export class FormRepository {
       }
       if(bundle.liveState&&(mode==='replace-all'||!(await this.getLiveState())))await this.db.meta.put({key:'nivne-live-state-v1',value:bundle.liveState});
       if(bundle.adaptiveStore!==undefined&&(mode==='replace-all'||(await this.getAdaptiveStore()).deloadPlans.length===0))await this.db.meta.put({key:'nivne-adaptive-store-v1',value:adaptiveStoreSchema.parse(bundle.adaptiveStore)});
-      if(bundle.trainingProgramStore!==undefined&&(mode==='replace-all'||(await this.getTrainingProgramStore()).programs.length===0))await this.db.meta.put({key:'nivne-training-programs-v1',value:trainingProgramStoreSchema.parse(bundle.trainingProgramStore)});
+      if(bundle.trainingProgramStore!==undefined&&(mode==='replace-all'||(await this.getTrainingProgramStore()).programs.length===0)){
+        const incomingStore=trainingProgramStoreSchema.parse(bundle.trainingProgramStore);
+        // TP-06: backup import validates program invariants — corrupt backups are rejected
+        // atomically rather than restored into a broken state.
+        const activePrograms=incomingStore.programs.filter((row)=>row.state==='active');
+        if(activePrograms.length>1)throw new RepositoryError('invalid-backup-multiple-active-programs','backup contains multiple active programs');
+        for(const incomingProgram of incomingStore.programs){
+          if(!incomingProgram.versions.some((row)=>row.version===incomingProgram.currentVersion))throw new RepositoryError('invalid-backup-version-reference',`program ${incomingProgram.id} currentVersion has no matching version snapshot`);
+        }
+        for(const incomingAssignment of incomingStore.assignments){
+          const owner=incomingStore.programs.find((row)=>row.id===incomingAssignment.programId);
+          const ownerVersion=owner?.versions.find((row)=>row.version===incomingAssignment.programVersion);
+          if(!ownerVersion)throw new RepositoryError('invalid-backup-association','backup assignment references a missing program or version');
+          if(incomingAssignment.trainingDayId!==null&&!ownerVersion.trainingDays.some((row)=>row.id===incomingAssignment.trainingDayId))throw new RepositoryError('invalid-backup-association','backup assignment references a missing training day');
+        }
+        const reconciledActiveId=activePrograms[0]?.id??null;
+        await this.db.meta.put({key:'nivne-training-programs-v1',value:{...incomingStore,activeProgramId:reconciledActiveId}});
+      }
       if(bundle.historyArchive!==undefined&&mode==='replace-all')await this.db.meta.delete('nivne-history-undo-v1');
       // Older nutrition-only backups do not erase independently recorded workouts.
       if (bundle.workouts !== undefined) {
