@@ -66,13 +66,34 @@ export function ProgramManager() {
               <div key={day.id} style={{ marginBlockStart: 8 }}>
                 <b>{day.label}</b>
                 <ul className="compact-list">
-                  {day.prescriptions.map((prescription) => {
+                  {day.prescriptions.map((prescription, prescriptionIndex) => {
                     const effective = effectivePrescription(prescription, store.adjustments, currentDate);
+                    const movePrescription = (direction: -1 | 1) => {
+                      // §4 reordering uses editProgram: every ordering change is a new immutable version,
+                      // historical versions and assignments to them stay byte-identical.
+                      const versionNow = currentProgramVersion(program);
+                      if (!versionNow) return;
+                      const days = structuredClone(versionNow.trainingDays);
+                      const targetDay = days.find((row) => row.id === day.id);
+                      if (!targetDay) return;
+                      const swapIndex = prescriptionIndex + direction;
+                      if (swapIndex < 0 || swapIndex >= targetDay.prescriptions.length) return;
+                      const moved = targetDay.prescriptions[prescriptionIndex];
+                      const swapped = targetDay.prescriptions[swapIndex];
+                      if (!moved || !swapped) return;
+                      targetDay.prescriptions[prescriptionIndex] = { ...swapped, ordinal: prescriptionIndex + 1 };
+                      targetDay.prescriptions[swapIndex] = { ...moved, ordinal: swapIndex + 1 };
+                      void persist(editProgram(program, days, new Date().toISOString(), 'prescription-reordered').program);
+                    };
                     return (
                       <li key={prescription.id}>
                         {prescription.displayNameHe}{prescription.displayNameEn ? ` (${prescription.displayNameEn})` : ''}: <bdi>{effective.targetSets}×{prescription.repRangeMin ?? '?'}-{prescription.repRangeMax ?? '?'}</bdi>
                         {effective.prescribedLoadValue !== null ? ` · ${effective.prescribedLoadValue} ${prescription.loadUnit}` : ' · משקל לא ידוע'}
                         {effective.overlaid ? ' · שכבת דילואד פעילה' : ''}
+                        <span className="row-actions" style={{ display: 'inline-flex', marginInlineStart: 8 }}>
+                          <button type="button" aria-label="הזז למעלה" disabled={busy || prescriptionIndex === 0} onClick={() => movePrescription(-1)}>↑</button>
+                          <button type="button" aria-label="הזז למטה" disabled={busy || prescriptionIndex === day.prescriptions.length - 1} onClick={() => movePrescription(1)}>↓</button>
+                        </span>
                       </li>
                     );
                   })}

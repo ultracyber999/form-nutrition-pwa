@@ -181,7 +181,7 @@ AT-R09,AT-remediation,AT-09/10 notification correctness,domain fixtures,PASS,"ev
 AT-R11,AT-remediation,AT-11 post-deload reassessment,domain fixtures,PASS,"assessPostDeload: frozen baseline matched-load comparison; deload-period excluded; advisory-only; 3 integration tests",,
 AT-R12,AT-remediation,AT-12 product and assistant integration,implementation review,PARTIAL,"4 new assistant routes+NL for all 5 Hebrew spec examples+rendering; muscle-group summaries/weeklyReview extension/browser journeys open",,
 AT-M3C,AT-remediation,section 10 M3 context integration,domain review,PARTIAL,"cutting current-phase strictness fixed; weekly bodyweight/protein adherence integration into adaptive context open",,
-AT-QA,AT-remediation,section 11 independent QA battery,test inventory,PARTIAL,"regressions covered: 1,2,3,4,5,7,8,9,10,14,15,16. open: 6,11,12,13,17,18",,
+AT-QA,AT-remediation,section 11 independent QA battery,test inventory,PARTIAL,"regressions covered: 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16 (12/13 via program-based deload domain tests; 17 via backup roundtrip). open: 18 browser journeys",,
 AT-FINAL,AT-remediation,section 12 final release acceptance,CI+packaging,PARTIAL,"full CI green pending final run; visual matrix/SW/journeys/packaging refresh for adaptive build open",,
 TP-01,training-program,versioned program contracts and immutable versioning,domain fixtures,PASS,"trainingProgram.test.ts 7/7: byte-identical v1 snapshot after edit; versions array immutable; duplication independent draft",,
 TP-02,training-program,double progression proposals with equipment-aware increments,domain fixtures,PASS,"proposePrescriptionProgression: unknown context never increases; progressionAdvice authority; insufficient evidence labeled; deload blocks progression",,
