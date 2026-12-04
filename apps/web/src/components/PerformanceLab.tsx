@@ -15,20 +15,34 @@ function weekKey(date: string): string {
   return d.toISOString().slice(0, 10);
 }
 
+// PE-04: elapsed-calendar-time coordinates. Index-based spacing falsely implies
+// uniform intervals; irregular observations and missing weeks must be visible.
+const DAY_MS = 86400000;
+function timeScaleX(dates: string[], width: number, padX: number) {
+  const times = dates.map((date) => new Date(`${date}T00:00:00Z`).getTime());
+  const t0 = Math.min(...times), t1 = Math.max(...times);
+  const span = t1 - t0 || DAY_MS;
+  return (date: string) => padX + ((new Date(`${date}T00:00:00Z`).getTime() - t0) / span) * (width - padX * 2);
+}
+function shortDate(date: string): string {
+  return `${date.slice(8, 10)}/${date.slice(5, 7)}`;
+}
+
 function Sparkline({ points, metric }: { points: Array<{ date: string; value: number }>; metric: string }) {
   if (points.length < 2) return <span className="sparkline-empty" aria-label="אין מספיק נקודות">—</span>;
   const width = 120, height = 34, pad = 4;
   const values = points.map((point) => point.value);
   const min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
-  const coords = points.map((point, index) => {
-    const x = pad + (index / (points.length - 1)) * (width - pad * 2);
+  const sx = timeScaleX(points.map((point) => point.date), width, pad);
+  const coords = points.map((point) => {
+    const x = sx(point.date);
     const y = height - pad - ((point.value - min) / span) * (height - pad * 2);
     return `${x},${y}`;
   }).join(' ');
   return <svg className="sparkline" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`מגמת ${metric}: ${points.length} תצפיות`}>
     <polyline points={coords} fill="none" strokeWidth="1.5" />
     {points.map((point, index) => {
-      const x = pad + (index / (points.length - 1)) * (width - pad * 2);
+      const x = sx(point.date);
       const y = height - pad - ((point.value - min) / span) * (height - pad * 2);
       return <circle key={`${point.date}-${index}`} cx={x} cy={y} r="2" className="sparkline-dot"><title>{point.date}: {point.value}</title></circle>;
     })}
@@ -43,21 +57,24 @@ function RepProgressionChart({ timeline }: { timeline: ExercisePerformanceTimeli
   const width = 560, height = 180, padX = 46, padY = 26;
   const reps = points.map((point) => point.reps);
   const min = Math.min(...reps) - 1, max = Math.max(...reps) + 1, span = max - min || 1;
+  const repSx = timeScaleX(points.map((point) => point.date), width, padX);
   return <svg className="lab-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`חזרות מלאות במשקל ${progression.loadKg} ק״ג לאורך זמן`}>
     <line x1={padX} y1={height - padY} x2={width - padX} y2={height - padY} className="axis" />
     <line x1={padX} y1={padY} x2={padX} y2={height - padY} className="axis" />
+    <text x={padX} y={height - 6} className="axis-label" textAnchor="start">{shortDate(points[0]?.date ?? '')}</text>
+    <text x={width - padX} y={height - 6} className="axis-label" textAnchor="end">{shortDate(points.at(-1)?.date ?? '')}</text>
     {[min + 1, max - 1].map((tick) => {
       const y = height - padY - ((tick - min) / span) * (height - padY * 2);
       return <g key={tick}><line x1={padX} y1={y} x2={width - padX} y2={y} className="gridline" /><text x={padX - 6} y={y + 4} className="axis-label" textAnchor="end">{tick}</text></g>;
     })}
     {points.map((point, index) => {
-      const x = padX + (index / (points.length - 1)) * (width - padX * 2);
+      const x = repSx(point.date);
       const y = height - padY - ((point.reps - min) / span) * (height - padY * 2);
       const next = points[index + 1];
       return <g key={`${point.date}-${point.setOrdinal}`}>
-        {next ? <line x1={x} y1={y} x2={padX + ((index + 1) / (points.length - 1)) * (width - padX * 2)} y2={height - padY - ((next.reps - min) / span) * (height - padY * 2)} className="observation-link" /> : null}
+        {next ? <line x1={x} y1={y} x2={repSx(next.date)} y2={height - padY - ((next.reps - min) / span) * (height - padY * 2)} className="observation-link" /> : null}
         <circle cx={x} cy={y} r="4" className="observation-dot"><title>{point.date} · {point.reps} חזרות מלאות ב־{point.loadKg} ק״ג · סט {point.setOrdinal}</title></circle>
-        <text x={x} y={height - padY + 14} className="axis-label" textAnchor="middle">{point.date.slice(5)}</text>
+        
       </g>;
     })}
     <text x={padX - 34} y={padY - 8} className="axis-units">חזרות מלאות</text>
