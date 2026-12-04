@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { CanonicalWorkoutSession, TrainingProgramStore, AdaptiveStore } from '@form/contracts';
-import { canonicalPerformanceIntelligence, assessAdaptivePerformance, weeklyPlannedAdherence, type ExercisePerformanceTimeline, canonicalWorkoutMetrics, type ResolvedDateRange } from '@form/domain';
+import { canonicalPerformanceIntelligence, assessAdaptivePerformance, weeklyPlannedAdherence, type ExercisePerformanceTimeline, canonicalWorkoutMetrics, type ResolvedDateRange, exerciseWeekHeatmap, exerciseLabSeries } from '@form/domain';
 import { fmt, fmtSigned } from '../utils';
 
 // Part V — Performance Lab: hero overview → per-exercise progression → evidence drill-down.
@@ -127,6 +127,73 @@ function VolumeBlock({ timeline }: { timeline: ExercisePerformanceTimeline }) {
       <line x1="4" y1="100" x2={rows.length * 28 + 8} y2="100" className="axis" />
     </svg>
     <small className="card-muted">נפח בלבד — אינו ״כוח״. לרכיב זה נספרות רק התצפיות ההשוואתיות הטובות בכל משקל, לא כל הסטים — אין לפרש כסכום מלא של נפח האימון.</small></div>;
+}
+
+// A4: exercise lab detail — consumes authoritative domain series. No business logic here.
+function ExerciseLabBlock({ sessions, timeline, referenceDate }: { sessions: CanonicalWorkoutSession[]; timeline: ExercisePerformanceTimeline; referenceDate: string }) {
+  const series = useMemo(() => exerciseLabSeries(
+    sessions,
+    { displayNameHe: timeline.exerciseName, displayNameEn: null, equipment: timeline.equipment },
+    { referenceDate }
+  ), [sessions, timeline.exerciseName, timeline.equipment, referenceDate]);
+  const width = 560, height = 150, padX = 46, padY = 24;
+  const volumePoints = series.volume.filter((row) => row.fullVolumeKg !== null);
+  const volumeMax = Math.max(1, ...volumePoints.map((row) => row.fullVolumeKg ?? 0));
+  const rirPoints = series.rir;
+  const e1rmPoints = series.estimatedOneRepMax;
+  return <div className="exercise-lab-block">
+    <h4>נפח עבודה מלא לתרגיל — חזרות מלאות מדויקות / נספרות / משוערות בנפרד</h4>
+    {volumePoints.length === 0 ? <p className="card-muted">אין נתוני נפח מדויקים — חסרים משקל או חזרות מדויקות.</p> : <svg className="lab-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="נפח עבודה מלא לאורך זמן">
+      <line x1={padX} y1={height - padY} x2={width - padX} y2={height - padY} className="axis" />
+      <line x1={padX} y1={padY} x2={padX} y2={height - padY} className="axis" />
+      {(() => { const sx = timeScaleX(volumePoints.map((row) => row.date), width, padX); return volumePoints.map((row) => {
+        const x = sx(row.date);
+        const h = ((row.fullVolumeKg ?? 0) / volumeMax) * (height - padY * 2);
+        return <g key={`${row.date}-${row.sessionId}`}>
+          <rect x={x - 8} y={height - padY - h} width={16} height={h} className="volume-bar" fill-opacity={row.complete ? 1 : 0.5}>
+            <title>{row.date}: {fmt(row.fullVolumeKg ?? 0, 0)} ק״ג×חזרות מלאות{row.complete ? '' : ' · כיסוי חלקי — סכום חלקי ידוע'}{(row.estimatedVolumeKg ?? 0) > 0 ? ` · משוער נוסף ${fmt(row.estimatedVolumeKg ?? 0, 0)}` : ''}</title>
+          </rect>
+        </g>;
+      }); })()}
+      <text x={padX} y={height - 5} className="axis-label" textAnchor="start">{volumePoints[0] ? shortDate(volumePoints[0].date) : ''}</text>
+      <text x={width - padX} y={height - 5} className="axis-label" textAnchor="end">{volumePoints.at(-1) ? shortDate(volumePoints.at(-1)?.date ?? '') : ''}</text>
+      <text x={padX - 34} y={padY - 8} className="axis-units">ק״ג×חזרות</text>
+    </svg>}
+    <small className="card-muted">נפח מלא של כל סטי העבודה — לא תצפית-שיא. עמודות מעומעמות = כיסוי חלקי (סכום חלקי ידוע, אינו נפח מלא).</small>
+    <h4>מאמץ (RIR) — ערכים לא ידועים נשמרים כפער, ללא אינטרפולציה</h4>
+    {rirPoints.length < 2 ? <p className="card-muted">אין מספיק תצפיות RIR.</p> : <svg className="lab-chart" viewBox={`0 0 ${width} 110`} role="img" aria-label="RIR לאורך זמן">
+      <line x1={padX} y1={86} x2={width - padX} y2={86} className="axis" />
+      {(() => { const sx = timeScaleX(rirPoints.map((row) => row.date), width, padX); return rirPoints.map((row, index) => {
+        if (row.rir === null) return null;
+        const x = sx(row.date);
+        const y = 86 - (row.rir / 5) * 70;
+        return <circle key={`${row.date}-${index}`} cx={x} cy={y} r="3.5" className="observation-dot"><title>{row.date} סט {row.setOrdinal}: RIR {row.rir}</title></circle>;
+      }); })()}
+      <text x={padX - 34} y={padY - 8} className="axis-units">RIR</text>
+    </svg>}
+    {e1rmPoints.length >= 2 ? <>
+      <h4>1RM משוער (Epley) — הערכה בלבד, אינה מדידה</h4>
+      <svg className="lab-chart" viewBox={`0 0 ${width} 110`} role="img" aria-label="1RM משוער לאורך זמן">
+        <line x1={padX} y1={86} x2={width - padX} y2={86} className="axis" />
+        {(() => {
+          const vals = e1rmPoints.map((row) => row.valueKg);
+          const lo = Math.min(...vals), hi = Math.max(...vals), sp = hi - lo || 1;
+          const sx = timeScaleX(e1rmPoints.map((row) => row.date), width, padX);
+          return e1rmPoints.map((row, index) => {
+            const x = sx(row.date);
+            const y = 86 - ((row.valueKg - lo) / sp) * 70;
+            return <circle key={`${row.date}-${index}`} cx={x} cy={y} r="3" className="observation-dot e1rm"><title>{row.date}: ~{fmt(row.valueKg, 1)} ק״ג משוער · מבוסס {fmt(row.basedOnLoadKg, 1)}×{row.basedOnReps}</title></circle>;
+          });
+        })()}
+        <text x={padX - 34} y={padY - 8} className="axis-units">ק״ג~</text>
+      </svg>
+      <small className="card-muted">הערכת Epley מנקודות מדויקות בלבד (עד 12 חזרות) — אינה מדידת מקסימום ואינה בסיס להתקדמות אוטומטית.</small>
+    </> : null}
+    <h4>השוואת סטים שבוע-מול-שבוע במשקל תואם</h4>
+    {series.weekOverWeek.length === 0 ? <p className="card-muted">אין השוואות שבועיות זמינות.</p> : <div className="table-wrap" tabIndex={0}><table className="compact-table"><thead><tr><th>שבוע</th><th>משקל</th><th>חזרות</th><th>שבוע קודם</th><th>בסיס</th></tr></thead><tbody>
+      {series.weekOverWeek.slice(-12).map((row) => <tr key={`${row.week}-${row.loadKg}`}><td><bdi className="num">{row.week.slice(5)}</bdi></td><td><bdi className="num">{fmt(row.loadKg, 1)}</bdi></td><td><bdi className="num">{row.currentReps}</bdi></td><td><bdi className="num">{row.previousReps ?? '—'}</bdi></td><td>{row.basis === 'week-over-week' ? 'שבוע-מול-שבוע' : 'אין שבוע קודם'}</td></tr>)}
+    </tbody></table></div>}
+  </div>;
 }
 
 export function PerformanceLab({ sessions, programStore, adaptiveStore, referenceDate, range }: {
@@ -259,69 +326,11 @@ export function PerformanceLab({ sessions, programStore, adaptiveStore, referenc
   // ——— §27 exercise × week heatmap ———
   const [heatmapWeeks, setHeatmapWeeks] = useState<4 | 8 | 12 | 24>(8);
   const [heatmapCell, setHeatmapCell] = useState<string | null>(null);
-  const heatmap = useMemo(() => {
-    const weekKeys: string[] = [];
-    const cursor = new Date(`${referenceDate}T00:00:00Z`);
-    cursor.setUTCDate(cursor.getUTCDate() - cursor.getUTCDay());
-    for (let index = 0; index < heatmapWeeks; index++) {
-      weekKeys.unshift(cursor.toISOString().slice(0, 10));
-      cursor.setUTCDate(cursor.getUTCDate() - 7);
-    }
-    const rows = intelligence.timelines.map((timeline) => {
-      const cells = weekKeys.map((week) => {
-        const weekEnd = new Date(new Date(`${week}T00:00:00Z`).getTime() + 6 * 86400000).toISOString().slice(0, 10);
-        const inWeek = timeline.points.filter((point) => point.date >= week && point.date <= weekEnd);
-        const prevWeekStart = new Date(new Date(`${week}T00:00:00Z`).getTime() - 7 * 86400000).toISOString().slice(0, 10);
-        const prevWeekEnd = new Date(new Date(`${week}T00:00:00Z`).getTime() - 86400000).toISOString().slice(0, 10);
-        const inPrevWeek = timeline.points.filter((point) => point.date >= prevWeekStart && point.date <= prevWeekEnd);
-        const isDeloadWeek = deloadWeeks.has(week);
-        if (inWeek.length === 0) return { week, state: 'not-trained' as const, detail: 'לא תואמן השבוע', reps: null as number | null, priorReps: null as number | null };
-        // PE-05: same-load comparison only. Choose the load with the week's best full-rep
-        // performance among loads that have a comparison candidate — never compare across loads.
-        const bestAtLoad = (rows: typeof inWeek) => {
-          const byLoad = new Map<number, number>();
-          for (const point of rows) byLoad.set(point.loadKg, Math.max(byLoad.get(point.loadKg) ?? 0, point.reps));
-          return byLoad;
-        };
-        const curLoads = bestAtLoad(inWeek);
-        const prevLoads = bestAtLoad(inPrevWeek);
-        // prefer strict week-over-week at matched load
-        const wowCandidates = [...curLoads.keys()].filter((load) => prevLoads.has(load));
-        let load: number | null = null;
-        let basis: 'week-over-week' | 'last-available' | 'none' = 'none';
-        if (wowCandidates.length) {
-          load = wowCandidates.sort((a, b) => (curLoads.get(b) ?? 0) - (curLoads.get(a) ?? 0))[0] ?? null;
-          basis = 'week-over-week';
-        } else {
-          // fall back to last available historical observation at matched load, labeled distinctly
-          const histCandidates = [...curLoads.keys()].filter((l) => timeline.points.some((point) => point.loadKg === l && point.date < week));
-          if (histCandidates.length) {
-            load = histCandidates.sort((a, b) => (curLoads.get(b) ?? 0) - (curLoads.get(a) ?? 0))[0] ?? null;
-            basis = 'last-available';
-          } else {
-            load = [...curLoads.keys()].sort((a, b) => (curLoads.get(b) ?? 0) - (curLoads.get(a) ?? 0))[0] ?? null;
-          }
-        }
-        if (load === null) return { week, state: 'not-trained' as const, detail: 'לא תואמן השבוע', reps: null, priorReps: null };
-        const reps = curLoads.get(load) ?? null;
-        if (basis === 'none') {
-          return { week, state: isDeloadWeek ? 'deload' as const : 'insufficient' as const, detail: `אין תצפית קודמת במשקל ${fmt(load, 1)} להשוואה`, reps, priorReps: null };
-        }
-        const priorPoint = basis === 'week-over-week'
-          ? { date: prevWeekStart, reps: prevLoads.get(load) ?? 0 }
-          : timeline.points.filter((point) => point.loadKg === load && point.date < week).at(-1) ?? null;
-        if (!priorPoint) return { week, state: 'insufficient' as const, detail: 'אין השוואה זמינה', reps, priorReps: null };
-        const delta = (reps ?? 0) - priorPoint.reps;
-        const state = isDeloadWeek ? 'deload' as const : delta > 0 ? 'improved' as const : delta < 0 ? 'declined' as const : 'stable' as const;
-        const basisLabel = basis === 'week-over-week' ? 'שבוע-מול-שבוע' : `השוואה לתצפית אחרונה ${priorPoint.date}`;
-        const curDate = inWeek.filter((point) => point.loadKg === load).sort((a, b) => b.reps - a.reps)[0]?.date ?? week;
-        return { week, state, detail: `${basisLabel} · ${priorPoint.date}: ${priorPoint.reps} → ${curDate}: ${reps} חזרות ב־${fmt(load, 1)} ק״ג`, reps, priorReps: priorPoint.reps };
-      });
-      return { key: timeline.key, name: timeline.exerciseName, cells };
-    });
-    return { weekKeys, rows };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [intelligence, referenceDate, heatmapWeeks, deloadWeeks]);
+  // A4: heatmap calculation is domain-level — the component consumes typed output.
+  const heatmap = useMemo(() => exerciseWeekHeatmap(
+    intelligence.timelines.map((timeline) => ({ key: timeline.key, exerciseName: timeline.exerciseName, points: timeline.points })),
+    { referenceDate, weeks: heatmapWeeks, deloadWeeks }
+  ), [intelligence, referenceDate, heatmapWeeks, deloadWeeks]);
 
   const activeDeload = adaptiveStore.deloadPlans.find((row) => row.state === 'active' || row.state === 'confirmed') ?? null;
   const maxVolume = Math.max(1, ...weeklyVolume.map((row) => row.volume));
@@ -398,6 +407,7 @@ export function PerformanceLab({ sessions, programStore, adaptiveStore, referenc
             <RepProgressionChart timeline={timeline} />
             <LoadProgressionBlock timeline={timeline} />
             <VolumeBlock timeline={timeline} />
+            <ExerciseLabBlock sessions={sessions} timeline={timeline} referenceDate={referenceDate} />
             {timeline.cutRetention ? <p><small>שימור בחיתוך במשקל {fmt(timeline.cutRetention.loadKg, 1)}:</small> <bdi>{timeline.cutRetention.baselineReps} → {timeline.cutRetention.cutReps} חזרות ({fmtSigned(timeline.cutRetention.deltaReps, 0)})</bdi></p> : null}
             <details><summary>תצפיות גולמיות ({timeline.points.length})</summary>
               <ul className="compact-list">{timeline.points.slice(-20).map((point) => <li key={`${point.date}-${point.sessionId}-${point.setOrdinal}`}>{point.date} · סט {point.setOrdinal}: <bdi>{fmt(point.loadKg, 1)} ק״ג × {point.reps}</bdi></li>)}</ul>
@@ -418,19 +428,22 @@ export function PerformanceLab({ sessions, programStore, adaptiveStore, referenc
             <th scope="row">{row.name}</th>
             {row.cells.map((cell) => {
               const cellKey = `${row.key}|${cell.week}`;
-              const symbols = { improved: '↑', stable: '=', declined: '↓', 'not-trained': '·', insufficient: '?', deload: 'ד', 'recovery-concern': '!', 'planned-reduction': 'מ' } as const;
-              const labels = { improved: 'שיפור', stable: 'יציב', declined: 'ירידה', 'not-trained': 'לא תואמן', insufficient: 'אין ראיות', deload: 'דילואד', 'recovery-concern': 'בעיית התאוששות', 'planned-reduction': 'הפחתה מתוכננת' } as const;
-              return <td key={cell.week} className={`hm-cell hm-${cell.state}`}>
+              const symbols = { improved: '↑', stable: '=', declined: '↓', 'not-trained': '·', insufficient: '?', deload: 'ד', 'last-available-improved': '↑', 'last-available-stable': '=', 'last-available-declined': '↓' } as const;
+              const labels = { improved: 'שיפור שבוע-מול-שבוע', stable: 'יציב שבוע-מול-שבוע', declined: 'ירידה שבוע-מול-שבוע', 'not-trained': 'לא תואמן', insufficient: 'אין ראיות', deload: 'דילואד', 'last-available-improved': 'שיפור מול תצפית אחרונה', 'last-available-stable': 'יציב מול תצפית אחרונה', 'last-available-declined': 'ירידה מול תצפית אחרונה' } as const;
+              const detail = cell.state === 'not-trained' ? 'לא תואמן השבוע'
+                : cell.priorReps === null ? `אין תצפית קודמת במשקל ${cell.loadKg === null ? '—' : fmt(cell.loadKg, 1)} להשוואה`
+                : `${cell.basis === 'week-over-week' ? 'שבוע-מול-שבוע' : `השוואה לתצפית אחרונה ${cell.priorDate ?? ''}`} · ${cell.priorDate ?? ''}: ${cell.priorReps} → ${cell.currentDate ?? cell.week}: ${cell.reps ?? '—'} חזרות ב־${cell.loadKg === null ? '—' : fmt(cell.loadKg, 1)} ק״ג`;
+              return <td key={cell.week} className={`hm-cell hm-${cell.state}${cell.basis === 'last-available' ? ' hm-last-available' : ''}`}>
                 <button type="button" onClick={() => setHeatmapCell(heatmapCell === cellKey ? null : cellKey)} aria-label={`${row.name} שבוע ${cell.week}: ${labels[cell.state]}`}>
                   <span aria-hidden="true">{symbols[cell.state]}</span><span className="sr-only">{labels[cell.state]}</span>
                 </button>
-                {heatmapCell === cellKey ? <small className="hm-detail" role="status">{cell.detail}</small> : null}
+                {heatmapCell === cellKey ? <small className="hm-detail" role="status">{detail}</small> : null}
               </td>;
             })}
           </tr>)}</tbody>
         </table>
       </div>
-      <small className="card-muted">↑ שיפור · = יציב · ↓ ירידה · · לא תואמן · ? אין ראיות · ד דילואד מתוכנן. ההשוואה במשקל תואם בלבד.</small>
+      <small className="card-muted">↑ שיפור · = יציב · ↓ ירידה · · לא תואמן · ? אין ראיות · ד דילואד מתוכנן. השוואה שבועית במשקל תואם בלבד; סימון מעומעם = השוואה לתצפית אחרונה זמינה (לא שבוע קודם).</small>
     </details>
 
     <details className="muscle-section">
