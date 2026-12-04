@@ -294,12 +294,24 @@ export function adaptiveNutritionReview(input: NutritionReviewInput): NutritionR
   const slopeKgPerWeek = den === 0 ? 0 : num / den;
   const threshold = 0.1; // kg/week noise floor — documented product policy
   const direction = slopeKgPerWeek < -threshold ? 'losing' : slopeKgPerWeek > threshold ? 'gaining' : 'flat';
-  // PE-08: adherence is evaluated before any calorie recommendation. Substantial
-  // nonadherence (mean intake outside ±15% of target on complete days) means the
-  // primary observed issue is adherence, not the target — never lower the target
-  // for nonadherence, and never treat logging completeness as proof of adherence.
-  if (input.meanAdherenceRatio != null && (input.meanAdherenceRatio < 0.85 || input.meanAdherenceRatio > 1.15)) {
+  // PE-08/A2: adherence is evaluated before any calorie recommendation. Unknown
+  // adherence never permits a numerical adjustment — logged completeness is not
+  // adherence evidence.
+  if (input.meanAdherenceRatio == null) {
+    return { ...base, status: 'insufficient-evidence', reasons: ['adherence_unknown'], missingEvidence: ['נדרשים 3 ימי רישום מלאים לפחות עם אנרגיה שלמה כדי להעריך דבקות ביעד — רישום בלבד אינו ראיית דבקות'] };
+  }
+  if (input.meanAdherenceRatio < 0.85 || input.meanAdherenceRatio > 1.15) {
     return { ...base, status: 'nonadherence-primary', reasons: ['intake_substantially_deviates_from_target_adherence_is_primary_issue'], missingEvidence: [] };
+  }
+  // A2: meaningful temporal coverage — the weigh-in span must cover a substantial
+  // fraction of the observation window, not merely exist.
+  const spanDays = daysBetween(first.localDate, last.localDate);
+  if (spanDays < Math.max(7, Math.floor(input.observationDays * 0.5))) {
+    return { ...base, status: 'insufficient-evidence', reasons: ['temporal_coverage_insufficient'], missingEvidence: [`נדרש טווח שקילות של ${Math.max(7, Math.floor(input.observationDays * 0.5))} ימים לפחות (כרגע ${spanDays})`] };
+  }
+  // A2: a recent goal change suppresses review — a new goal needs observation time.
+  if (input.lastGoalChangeDate && daysBetween(input.lastGoalChangeDate, input.referenceDate) < REVIEW_BOUNDS.cadenceDays) {
+    return { ...base, status: 'review-cadence-limited', reasons: ['recent_goal_change_within_cadence_window'], missingEvidence: [] };
   }
   const wantsLoss = input.goalType === 'weight-loss';
   const recomposition = input.goalType === 'recomposition';
@@ -333,4 +345,47 @@ export function adaptiveNutritionReview(input: NutritionReviewInput): NutritionR
   }
   void recomposition;
   return { ...base, status: 'no-change-indicated', reasons: ['weight_trend_consistent_with_goal'], missingEvidence: [] };
+}
+
+// ——— A2: adherence evidence against the historical effective target ———
+// Complete logging is never proof of adherence by itself; exact adherence uses only
+// complete-energy days and compares each date's intake to the plan effective THAT date.
+export type AdherenceEvidence = {
+  eligibleDays: number;
+  excludedIncompleteEnergyDays: number;
+  meanAdherenceRatio: number | null;
+  coverageRatio: number;
+  perDate: Array<{ localDate: string; intakeKcal: number; targetKcal: number; ratio: number }>;
+};
+
+export function nutritionAdherenceEvidence(
+  completeIntakes: Array<{ localDate: string; kcal: number; completeEnergy: boolean }>,
+  plans: Array<{ effectiveFrom: string; kcal: number }>,
+  windowStart: string,
+  referenceDate: string,
+  observationDays: number
+): AdherenceEvidence {
+  const sortedPlans = [...plans].sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
+  const resolveTarget = (date: string): number | null => {
+    const eligible = sortedPlans.filter((plan) => plan.effectiveFrom <= date);
+    return eligible.at(-1)?.kcal ?? null;
+  };
+  const perDate: AdherenceEvidence['perDate'] = [];
+  let excluded = 0;
+  for (const intake of completeIntakes) {
+    if (intake.localDate < windowStart || intake.localDate > referenceDate) continue;
+    // Incomplete energy totals are excluded from exact adherence — never treated as zero intake.
+    if (!intake.completeEnergy) { excluded++; continue; }
+    const target = resolveTarget(intake.localDate);
+    if (target === null || target <= 0) continue;
+    perDate.push({ localDate: intake.localDate, intakeKcal: intake.kcal, targetKcal: target, ratio: intake.kcal / target });
+  }
+  const mean = perDate.length >= 3 ? perDate.reduce((sum, row) => sum + row.ratio, 0) / perDate.length : null;
+  return {
+    eligibleDays: perDate.length,
+    excludedIncompleteEnergyDays: excluded,
+    meanAdherenceRatio: mean,
+    coverageRatio: perDate.length / Math.max(1, observationDays),
+    perDate
+  };
 }

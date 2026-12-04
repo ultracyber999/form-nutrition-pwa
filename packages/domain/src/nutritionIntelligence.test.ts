@@ -5,7 +5,7 @@ import { foodCorrectionCandidates, parseFoodCorrectionIntent } from './nutrition
 import { recipeTotals } from './nutrition';
 import {
   confirmedPortionHistory, foodMicronutrientsPerBasis, foodPortionMicronutrients, latestPreviousMeal,
-  nutritionInsights, recipePortionSnapshot, adaptiveNutritionReview } from './nutritionIntelligence';
+  nutritionInsights, recipePortionSnapshot, adaptiveNutritionReview, nutritionAdherenceEvidence } from './nutritionIntelligence';
 
 const timestamp = '2026-01-07T12:00:00Z';
 const knownFood: FoodVersion = {
@@ -141,7 +141,7 @@ describe('§34 adaptive nutrition review — nutrition-review-v1', () => {
   }));
   const baseInput = {
     referenceDate: '2026-03-01', goalType: 'weight-loss' as const, observationDays: 21,
-    completeLogDays: 15, partialLogDays: 3, currentKcal: 2000, lastTargetChangeDate: null
+    completeLogDays: 15, partialLogDays: 3, currentKcal: 2000, lastTargetChangeDate: null, meanAdherenceRatio: 1.0
   };
   it('insufficient evidence explains exactly what is missing — never fabricates a recommendation', () => {
     const review = adaptiveNutritionReview({ ...baseInput, weighIns: weighIns('2026-02-08', 3, 0), completeLogDays: 5 });
@@ -185,7 +185,7 @@ describe('adaptiveNutritionReview hardening', () => {
     const d = new Date(new Date(`${start}T00:00:00Z`).getTime() + i * 2 * 86400000).toISOString().slice(0, 10);
     return { localDate: d, valueKg: 80 + slopePerWeek * (i * 2 / 7) };
   });
-  const baseInput = { referenceDate: '2026-12-04', goalType: 'weight-loss' as const, completeLogDays: 15, partialLogDays: 2, observationDays: 21, currentKcal: 2500, lastTargetChangeDate: null };
+  const baseInput = { referenceDate: '2026-12-04', goalType: 'weight-loss' as const, completeLogDays: 15, partialLogDays: 2, observationDays: 21, currentKcal: 2500, lastTargetChangeDate: null, meanAdherenceRatio: 1.0 };
   it('future-dated weigh-ins are excluded from evidence', () => {
     const review = adaptiveNutritionReview({ ...baseInput, weighIns: [...windowWeighIns('2026-11-15', 8, 0), { localDate: '2027-01-01', valueKg: 70 }] });
     expect(review.status).not.toBe('insufficient-evidence');
@@ -220,5 +220,51 @@ describe('adaptiveNutritionReview hardening', () => {
   it('recomposition never suggests decrease from flat weight alone', () => {
     const review = adaptiveNutritionReview({ ...baseInput, goalType: 'recomposition', weighIns: windowWeighIns('2026-11-15', 10, 0), meanAdherenceRatio: 1.0 });
     expect(review.status).toBe('no-change-indicated');
+  });
+});
+
+describe('A2 nutrition review completion fixtures', () => {
+  const w = (start: string, count: number, slopePerWeek: number, stepDays = 2) => Array.from({ length: count }, (_, i) => {
+    const d = new Date(new Date(`${start}T00:00:00Z`).getTime() + i * stepDays * 86400000).toISOString().slice(0, 10);
+    return { localDate: d, valueKg: 80 + slopePerWeek * (i * stepDays / 7) };
+  });
+  const base = { referenceDate: '2026-12-04', goalType: 'weight-loss' as const, completeLogDays: 15, partialLogDays: 2, observationDays: 21, currentKcal: 2500, lastTargetChangeDate: null, meanAdherenceRatio: 1.0 };
+  it('unknown adherence never permits a numerical adjustment', () => {
+    const review = adaptiveNutritionReview({ ...base, meanAdherenceRatio: null, weighIns: w('2026-11-13', 11, 0) });
+    expect(review.status).toBe('insufficient-evidence');
+    expect(review.proposedKcal).toBeNull();
+    expect(review.missingEvidence.join(' ')).toContain('דבקות');
+  });
+  it('short weigh-in span fails temporal coverage even with many observations', () => {
+    // 8 weigh-ins compressed into 5 days
+    const review = adaptiveNutritionReview({ ...base, weighIns: w('2026-11-29', 8, 0, 1) });
+    expect(review.status).toBe('insufficient-evidence');
+    expect(review.reasons).toContain('temporal_coverage_insufficient');
+  });
+  it('recent goal change suppresses review within cadence', () => {
+    const review = adaptiveNutritionReview({ ...base, weighIns: w('2026-11-13', 11, 0), lastGoalChangeDate: '2026-12-01' });
+    expect(review.status).toBe('review-cadence-limited');
+  });
+  it('adherence evidence resolves the historical effective target per date', () => {
+    const evidence = nutritionAdherenceEvidence(
+      [
+        { localDate: '2026-11-20', kcal: 2000, completeEnergy: true },
+        { localDate: '2026-11-25', kcal: 1500, completeEnergy: true },
+        { localDate: '2026-11-28', kcal: 900, completeEnergy: false }, // incomplete energy — excluded
+        { localDate: '2026-12-02', kcal: 1400, completeEnergy: true }
+      ],
+      [
+        { effectiveFrom: '2026-11-01', kcal: 2000 },
+        { effectiveFrom: '2026-11-24', kcal: 1500 }
+      ],
+      '2026-11-13', '2026-12-04', 21
+    );
+    expect(evidence.eligibleDays).toBe(3);
+    expect(evidence.excludedIncompleteEnergyDays).toBe(1);
+    // 11-20: 2000/2000=1.0 · 11-25: 1500/1500=1.0 · 12-02: 1400/1500≈0.933
+    expect(evidence.perDate[0]?.targetKcal).toBe(2000);
+    expect(evidence.perDate[1]?.targetKcal).toBe(1500);
+    expect(evidence.perDate[2]?.targetKcal).toBe(1500);
+    expect(evidence.meanAdherenceRatio).toBeCloseTo((1 + 1 + 1400 / 1500) / 3, 5);
   });
 });
