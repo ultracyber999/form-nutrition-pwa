@@ -325,6 +325,7 @@ export function PerformanceLab({ sessions, programStore, adaptiveStore, referenc
 
   // ——— §27 exercise × week heatmap ———
   const [heatmapWeeks, setHeatmapWeeks] = useState<4 | 8 | 12 | 24>(8);
+  const [overviewMetric, setOverviewMetric] = useState<'volume' | 'sessions'>('volume');
   const [heatmapCell, setHeatmapCell] = useState<string | null>(null);
   // A4: heatmap calculation is domain-level — the component consumes typed output.
   const heatmap = useMemo(() => exerciseWeekHeatmap(
@@ -334,6 +335,8 @@ export function PerformanceLab({ sessions, programStore, adaptiveStore, referenc
 
   const activeDeload = adaptiveStore.deloadPlans.find((row) => row.state === 'active' || row.state === 'confirmed') ?? null;
   const maxVolume = Math.max(1, ...weeklyVolume.map((row) => row.volume));
+  const overviewValue = (row: { volume: number; sessions: number }) => overviewMetric === 'volume' ? row.volume : row.sessions;
+  const overviewMax = Math.max(1, ...weeklyVolume.map(overviewValue));
 
   return <section className="performance-lab" aria-label="מעבדת ביצועים">
     <div className="lab-hero">
@@ -344,13 +347,17 @@ export function PerformanceLab({ sessions, programStore, adaptiveStore, referenc
         <div className="kpi-card"><small>תרגילים ניתנים להשוואה</small><b>{counts.eligible}</b><small className="card-muted">↑{counts.progressing} · →{counts.stable} · ↓{counts.deteriorating} · ?{counts.insufficient}{counts.reconciles ? '' : ' ⚠ לא מתאים'}</small></div>
         {activeDeload ? <div className="kpi-card deload"><small>דילואד</small><b>{activeDeload.state === 'active' ? 'פעיל' : 'מתוכנן'}</b><small className="card-muted">הפחתת נפח מתוכננת — לא רגרסיה</small></div> : null}
       </div>
+      <div className="segmented overview-metric-selector" role="group" aria-label="מדד גרף ראשי">
+        <button type="button" aria-pressed={overviewMetric === 'volume'} onClick={() => setOverviewMetric('volume')}>נפח חזרות מלאות</button>
+        <button type="button" aria-pressed={overviewMetric === 'sessions'} onClick={() => setOverviewMetric('sessions')}>אימונים שהושלמו</button>
+      </div>
       {weeklyVolume.length >= 2 ? <div className="overview-chart-wrap">
-        <small className="chart-caption">נפח חזרות מלאות שבועי (ק״ג × חזרות) — עמודות בדידות, לא קו מוחלק. שבועות דילואד מסומנים.</small>
+        <small className="chart-caption">{overviewMetric === 'volume' ? 'נפח חזרות מלאות שבועי (ק״ג × חזרות)' : 'אימונים שהושלמו בשבוע'} — עמודות בדידות, לא קו מוחלק. שבועות דילואד מסומנים.</small>
         <svg className="overview-chart" viewBox={`0 0 ${Math.max(300, weeklyVolume.length * 34)} 150`} role="img" aria-label="נפח שבועי לאורך זמן">
           {weeklyVolume.map((row, index) => {
             const width = 22, gap = 12;
             const x = index * (width + gap) + 8;
-            const height = (row.volume / maxVolume) * 100;
+            const height = (overviewValue(row) / overviewMax) * 100;
             const isDeload = deloadWeeks.has(row.week);
             return <g key={row.week}>
               <rect x={x} y={110 - height} width={width} height={height} className={isDeload ? 'volume-bar deload' : 'volume-bar'} fill-opacity={row.incomplete ? 0.55 : 1}>
