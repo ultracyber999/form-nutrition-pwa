@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { adaptiveNutritionReview, preferredDailyMeasurements, completeDayIntakes, todayInTimeZone, resolvePlanForDate } from '@form/domain';
+import { adaptiveNutritionReview, preferredDailyMeasurements, completeDayIntakes, todayInTimeZone, resolvePlanForDate, nutritionAdherenceEvidence } from '@form/domain';
 import { useForm } from '../context';
 import { useAsync } from '../useAsync';
 import { fmt } from '../utils';
@@ -36,7 +36,9 @@ export function NutritionReviewCard() {
     completeLogDays: completeDays,
     partialLogDays: partialDays,
     observationDays: 21,
-    meanAdherenceRatio: intakes.length >= 3 ? intakes.reduce((sum, row) => sum + row.kcal / Math.max(1, currentPlan.kcal), 0) / intakes.length : null,
+    // A2: exact adherence against the historical effective target per date —
+    // incomplete-energy days excluded, never treated as zero intake.
+    meanAdherenceRatio: nutritionAdherenceEvidence(intakes, state.data.plans, windowStart, today, 21).meanAdherenceRatio,
     currentKcal: currentPlan.kcal,
     lastTargetChangeDate: latestPlan && latestPlan.id !== currentPlan.id ? latestPlan.effectiveFrom : state.data.plans.length > 1 ? latestPlan?.effectiveFrom ?? null : null
   });
@@ -51,6 +53,7 @@ export function NutritionReviewCard() {
   } as const;
   return <div className="nutrition-review card-muted-box" role="status">
     <div className="split"><b>סקירת יעדים אדפטיבית</b><span className="pill">{statusText[review.status]}</span></div>
+    <small className="card-muted">ראיות: {weighIns.length} שקילות בימים נפרדים · {completeDays} ימי רישום מלא · דבקות: {review.status === 'insufficient-evidence' ? 'לא ידועה' : 'מספקת'} · סבב מדיניות {review.policyVersion}. ההערכה היא מגמה בלבד — אינה מאזן אנרגיה מאומת.</small>
     {review.status === 'insufficient-evidence' ? <ul className="compact-list">{review.missingEvidence.map((row) => <li key={row}>{row}</li>)}</ul> : null}
     {review.proposedKcal !== null ? <div>
       <p>יעד נוכחי: <bdi className="num">{fmt(currentPlan.kcal, 0)}</bdi> קק״ל → מוצע: <bdi className="num">{fmt(review.proposedKcal, 0)}</bdi> קק״ל (מוגבל ל־{review.bounds.maxAdjustmentPct}% לצעד, מדיניות {review.policyVersion}).</p>
@@ -66,8 +69,8 @@ export function NutritionReviewCard() {
           effectiveFrom: today, kcal: review.proposedKcal ?? currentPlan.kcal, proteinG: currentPlan.proteinG, fatG: currentPlan.fatG,
           fiberG: currentPlan.fiberG, steps: currentPlan.steps, waterMl: currentPlan.waterMl, sleepMinutesMin: currentPlan.sleepMinutesMin,
           sleepMinutesMax: currentPlan.sleepMinutesMax, strengthSessionsPerWeek: currentPlan.strengthSessionsPerWeek,
-          reason: `adaptive-review ${review.policyVersion}: ${review.reasons.join(',')}`, policyVersion: review.policyVersion
-          });
+          reason: `adaptive-review ${review.policyVersion} review-${today}: ${review.reasons.join(',')}`, policyVersion: review.policyVersion
+          }, { expectedLatestPlanId: current.id, idempotencyKey: `review-${today}` });
         }).then(() => { setConfirmed(true); refresh(); }).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'שמירה נכשלה')).finally(() => setBusy(false));
       }}>אשר וצור גרסת תוכנית חדשה</button>}
     </div> : null}
