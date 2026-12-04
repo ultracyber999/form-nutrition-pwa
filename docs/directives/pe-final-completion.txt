@@ -1,0 +1,420 @@
+NIVNE — Product Excellence Final Completion
+
+Independent Review Findings, Premium Design and Final Acceptance
+
+Continue from commit 9f4346de on:
+
+nivne/adaptive-training-intelligence
+
+Build:
+
+form-shell-build-d2b5d40a365c
+
+The existing 75-section Final Product Excellence & Premium Experience directive remains authoritative.
+
+Yes, continue. Complete all outstanding requirements sequentially without requesting further authorization for already-approved credential-independent work.
+
+Do not begin with visual polish alone. Correct the analytical and recommendation integrity issues first.
+
+1. Independent artifact inspection
+
+The delivered static archive was independently inspected.
+
+Verified:
+
+* SHA-256 matches the reported artifact.
+* Build fingerprint matches.
+* USDA catalog contains 13,649 records.
+* Compressed and normalized catalog hashes remain unchanged.
+
+Critical packaging regression:
+
+The static artifact contains 25 source maps totaling approximately 5.4 MB.
+
+Restore the previously validated release-packaging separation.
+
+Public static artifacts must contain zero source maps, test utilities, credentials or server API implementation.
+
+Distribute private source maps separately.
+
+Add a fail-closed artifact inventory assertion.
+
+2. PE-01 — Eliminate duplicated volume calculations
+
+PerformanceLab.tsx currently calculates weekly volume locally using loadValue, repetitions and sidesPerformed.
+
+This bypasses canonicalWorkoutMetrics and established load-normalization semantics.
+
+Replace component-level volume calculations with authoritative domain outputs.
+
+Preserve:
+
+* Bar mass.
+* Per-hand and per-side loading.
+* Machine-stack semantics.
+* Mixed units.
+* Full and partial repetitions.
+* Drop-set contributions.
+* Estimated volume.
+* Unknown and disputed loads.
+* Incomplete coverage.
+
+Independent fixture:
+
+40 kg plates per side + 20 kg bar × 8 repetitions = 800 kg·reps.
+
+The current local chart calculation can return 640 kg·reps.
+
+The overview chart, KPI totals, weekly reports and assistant must agree for identical metric definitions and date ranges.
+
+Do not label a known subtotal as complete volume.
+
+3. PE-02/03 — Shared date-range authority
+
+Progress currently passes a 14-day range with today’s reference date for both current-week and previous-week selections.
+
+This makes the Performance Lab consume the same range for distinct calendar selections.
+
+Implement one authoritative date-range resolver returning:
+
+* Start date.
+* End date.
+* Reference date.
+* Comparison period.
+* Period completeness.
+* Applicable timezone.
+* Configured week boundaries.
+
+Use it consistently across charts, KPI cards, exercise reports, weight, nutrition, adherence and assistant queries.
+
+Support the remaining custom date range requirement.
+
+Keep current adaptive recommendations distinct from historical selected-period classifications.
+
+A current recommendation may remain visible when explicitly labeled as current; it must not be presented as a historical period result.
+
+Include regression tests for future-dated observations and matched week-to-date comparisons.
+
+4. PE-04 — Accurate chart coordinates
+
+The current sparkline and detailed exercise charts use observation index as the X-coordinate.
+
+Implement actual elapsed-calendar-time coordinates.
+
+Preserve missing weeks and meaningful periods without observations.
+
+Do not imply continuous measurements or uniform time intervals when observations are irregular.
+
+Provide:
+
+* Readable date labels.
+* Accessible point selection.
+* Touch-friendly tooltips.
+* Appropriate axis units.
+* Baseline markers.
+* Qualified PR markers.
+* Program-change annotations.
+* Historical deload annotations.
+* Missing-data gaps.
+
+Ensure axis labels remain readable with long histories.
+
+Use downsampling only when needed and preserve meaningful extrema and evidence.
+
+5. PE-05 — Heatmap and weekly comparison correctness
+
+The current heatmap may compare a selected week’s observation against the most recent historical observation at that load, even when it did not occur during the immediately preceding week.
+
+Distinguish:
+
+* Week-over-week comparison.
+* Comparison with last available historical observation.
+* No eligible comparison.
+* Not trained.
+* Planned reduction.
+* Deload-associated performance.
+
+Use consistent comparison methodology in both periods.
+
+Do not allow a best-repetition observation at an unrelated load to determine the classification.
+
+Avoid arbitrary 24-exercise truncation.
+
+Complete 4/8/12/24-week views with responsive rendering and accessible cell evidence.
+
+Reuse shared domain comparisons rather than recreating comparison rules inside the component.
+
+6. PE-06/07 — Exercise chart completeness and immutable history
+
+Complete the Exercise Performance Lab:
+
+* Repetitions at fixed load.
+* Load at fixed repetitions.
+* Full working-set volume.
+* Counted and estimated volume separately.
+* Set-level comparisons.
+* RIR/effort chart.
+* Optional explicitly labeled Estimated 1RM.
+* Qualified PRs.
+* Relevant baseline.
+* Actual prescription.
+* Evidence-grounded recommendation.
+
+The currently implemented comparable-volume chart sums selected best observations. Preserve it only if clearly labeled as a supplementary metric.
+
+It must not replace actual exercise working-set volume.
+
+Provide per-exercise cards for both repetition and load progression.
+
+Every observation must link to its actual workout, exercise and working set.
+
+Display load basis and units unambiguously. Do not display combined bilateral normalized load as per-hand prescribed weight.
+
+Preserve historical deload annotations using immutable execution-time associations.
+
+Cancelling an overlay must not remove the historical fact that a completed workout was performed under that overlay.
+
+7. PE-08 — Harden adaptive nutrition review
+
+The current adaptiveNutritionReview uses first-to-last weight change and logging coverage, but does not evaluate actual intake adherence before proposing a calorie adjustment.
+
+The NutritionReviewCard also supplies a fixed 21-day observation window and partialLogDays = 0.
+
+Complete the conservative evidence-gated nutrition review.
+
+Require:
+
+* Valid calendar-window boundaries.
+* No future-dated measurements or diary days.
+* Distinct-day weight aggregation.
+* Actual sufficient temporal coverage.
+* Robust weight trend rather than endpoint-only inference.
+* Complete and partial diary-day accounting.
+* Actual recorded calorie intake relative to historical effective targets.
+* Goal and recent goal-change context.
+* Training phase and available recovery context.
+* Cadence limiting.
+* Meaningful noise tolerance.
+* Valid nutritional constraints.
+* Exact explanation of missing evidence.
+
+Do not treat complete logging as proof of adherence.
+
+Do not recommend lowering the prescribed target when the primary observed issue is substantial nonadherence to that target.
+
+Do not infer measured energy expenditure or verified calorie deficit.
+
+Do not use an arbitrary universal 800-kcal floor as evidence that a recommendation is appropriate.
+
+Use validated, conservative configuration boundaries. If appropriate numerical safety bounds cannot be established, recommend reviewing the target without proposing a numerical change.
+
+Ensure the ±10% bound remains mathematically valid after rounding and minimum-step logic.
+
+Treat recomposition separately from a simple mandatory weight-loss objective.
+
+Revalidate evidence and current plan revision immediately before confirmation.
+
+Prevent duplicate confirmations and stale proposals across tabs.
+
+Create an immutable effective-dated plan revision only after explicit confirmation.
+
+Refresh the review after changes to nutrition records, measurements, goals or plans.
+
+Verify §31–33 nutrition, weight and cutting-context integration.
+
+8. PE-09 — Complete progression unit and session semantics
+
+Inspect proposePrescriptionProgression.
+
+Current implementation now preserves eligible working sets, but still requires validation of:
+
+* Raw prescribed load versus normalized comparison load.
+* Pounds versus kilograms.
+* Per-hand versus combined bilateral load.
+* Barbell plate loads versus total load.
+* Equipment-specific increments.
+* Returning the proposed value in the original prescription semantics.
+* Multiple distinct sessions on the same date.
+* Missing prescribed load.
+* Actual prescription association.
+
+Do not combine working sets from independent same-day sessions to falsely satisfy one complete prescribed session.
+
+Do not allow an incomplete or ambiguous prescription to become an automatic increase.
+
+Preserve the existing progressionAdvice authority.
+
+Execute independently calculated fixtures for each supported load basis.
+
+9. Finish §12–13 coordinator unification
+
+Today and Live currently use separate resolver and snapshot paths rather than the complete shared recommendation coordinator.
+
+Preserve immutable session-start snapshots for execution targets.
+
+Use one authoritative recommendation coordinator for current advice across:
+
+* Today.
+* Training.
+* Live.
+* Progress.
+* Coach.
+* Assistant.
+* Notifications.
+
+Distinguish captured execution targets from newly generated recommendations.
+
+Do not display contradictory progression, hold and deload advice for identical context.
+
+Complete actual recovery, phase, prescription and active-deload wiring.
+
+Test identical evidence across all relevant surfaces.
+
+10. Complete remaining Performance Lab requirements
+
+Complete the bounded Part V residuals:
+
+* RIR chart mode.
+* Custom date range.
+* 24-week heatmap.
+* Actual exercise-level volume.
+* Meaningful overview metric selection.
+* Muscle-group and equipment filtering.
+* Accessible chart interaction.
+* Evidence drill-down.
+* Weekly comparison and recommendation context.
+
+Use authoritative exercise metadata for muscle-group classification.
+
+Do not assume the first muscle tag is a verified primary muscle unless the metadata contract explicitly guarantees that ordering.
+
+Keep heuristic exposure clearly labeled.
+
+A decorative body map is optional and must not delay release.
+
+11. Part VII–IX — Premium design refinement
+
+Execute the previously approved design refinement as a finite product pass.
+
+Preserve NIVNE branding, palette, Hebrew RTL and existing architecture.
+
+Review and refine:
+
+Today
+
+One dominant macro visualization, clear next action, next workout and relevant daily intelligence.
+
+Nutrition
+
+Fast logging, coherent meal hierarchy, quantity controls, search, recipe access and clear adaptive-review explanation.
+
+Training
+
+Readable active-program hierarchy, practical prescription editor, meaningful training-day presentation and program history.
+
+Live
+
+Athlete-first one-handed workflow.
+
+Prioritize previous performance, captured prescription, current set, quick entry, correction and minimal navigation.
+
+Progress
+
+Implement the requested visual hierarchy:
+
+1. Dominant overall graph.
+2. Period-aware KPI summary.
+3. Weekly comparisons.
+4. Compact exercise cards with individual sparklines.
+5. Expandable detailed exercise charts.
+6. Heatmap and muscle-group coverage.
+7. Evidence-grounded insights.
+
+Do not give every chart equal visual prominence.
+
+Coach
+
+Prioritized recommendations, understandable reasons, evidence disclosure and clear next actions.
+
+Settings
+
+Consistent controls, privacy explanations, backup and recovery access.
+
+Unify typography, spacing, numeric alignment, semantic colors, loading states, empty states, dialogs, interaction feedback and chart styling.
+
+Review light and dark themes independently.
+
+Respect reduced motion and accessibility.
+
+Produce actual before/after screenshots.
+
+Do not interpret zero overflow as proof of premium visual quality.
+
+12. Coach and athlete acceptance
+
+Complete Parts XIII–XIV of the original directive.
+
+Coach review must verify numerical interpretation, comparability, effort, workload, recovery, progression eligibility, deload decisions and reassessment.
+
+Athlete review must verify daily usability, speed, comprehension and low-friction training and nutrition workflows.
+
+Execute integrated scenarios:
+
+* Full synthetic day.
+* Full synthetic training week.
+* Week-over-week exercise analysis.
+* Sustained deterioration with corroborating recovery evidence.
+* Deload recommendation, confirmation and execution.
+* Populated post-deload reassessment.
+* Nutrition review and confirmed target revision.
+* Backup restoration.
+
+Exercise actual application workflows using real browser storage.
+
+Do not claim success from screenshots or text-presence assertions alone.
+
+13. Final validation and release packaging
+
+Run fresh full CI on the exact final implementation.
+
+Refresh:
+
+* Chromium and WebKit visual matrices.
+* Accessibility evidence.
+* Service-worker upgrade and rollback evidence.
+* Offline operation.
+* Fault-injection and concurrency tests.
+* Backup and restoration.
+* Completed-application performance measurements.
+* Hebrew and English assistant journeys.
+
+Reconcile the existing 218 acceptance requirements and any newly introduced regression findings.
+
+Do not append PASS rows without resolving existing dispositions.
+
+Deliver:
+
+* Exact final commit.
+* Complete Git bundle.
+* Clean static artifact.
+* Separately gated connected artifact, where applicable.
+* Private source maps.
+* Detached SHA-256 manifest.
+* Raw CI.
+* PE-01–PE-09 regression evidence.
+* Coach and athlete acceptance reports.
+* Actual before/after screenshots.
+* Reconciled acceptance matrix.
+* Final weighted quality scorecard.
+* Protected-staging runbook.
+* Physical iPhone acceptance checklist.
+
+Explicitly disclose every limitation.
+
+No external providers, cloud sync, vision, private-data transfer, public deployment or production promotion without separate authorization.
+
+Do not open another architectural expansion.
+
+Complete the existing Product Excellence directive and prepare the product for actual protected owner acceptance.
+
+The final goal is a reliable, visually exceptional daily-use product, not another partial engineering milestone.

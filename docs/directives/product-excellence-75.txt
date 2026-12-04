@@ -1,0 +1,2173 @@
+NIVNE — Final Product Excellence & Premium Experience
+
+Unified Engineering, Coaching Intelligence, Product Design and Personal Production Acceptance Directive
+
+⸻
+
+0. Executive Mission
+
+Transform the existing NIVNE release candidate into a polished, trustworthy, intelligent and production-grade Personal Performance Operating System.
+
+The objective is not to maximize feature count.
+
+The objective is to maximize:
+
+* Logical correctness.
+* Analytical depth.
+* Training intelligence.
+* Nutritional intelligence.
+* Personalization.
+* End-to-end usability.
+* Visual excellence.
+* Operational reliability.
+* Data durability.
+* User trust.
+
+NIVNE should feel like a unified premium product designed by an experienced strength-training coach, a dedicated athlete, a senior product designer and a principal software engineer.
+
+The target experience is 10/10 quality within the agreed personal-product scope.
+
+Do not claim perfection merely because implementation or automated tests are complete.
+
+Every quality claim must be supported by appropriate evidence.
+
+⸻
+
+PART I — BASELINE, GOVERNANCE AND EXECUTION
+
+1. Authoritative implementation baseline
+
+Continue from:
+
+6c8bed9539c4a246fbf01ed6cb615ec8b80440d3
+
+Branch:
+
+nivne/adaptive-training-intelligence
+
+Preserve the frozen RC4 baseline:
+
+7bc14cd9b7128016c7566039ba2a7a93d6e982ad
+
+The independently inspected delivered build fingerprint was:
+
+form-shell-build-ab6595c84b6a
+
+Verify all identifiers against the actual repository and delivered artifacts before proceeding.
+
+Existing independently observed evidence includes:
+
+* Matching static and private source-map artifact hashes.
+* 25 matching JavaScript/source-map pairs.
+* Intact 13,649-record USDA catalog.
+* Corrected three-cycle workout rotation behavior.
+* Four remaining independently identified functional findings: F-01 through F-04.
+
+The latest reported evidence includes:
+
+* 278 passing domain tests.
+* 10/10 real-browser program journeys.
+* 14/14 browser catalog checks.
+* 207 acceptance requirements.
+
+Treat previous evidence as the starting point, not proof that new changes are correct.
+
+2. Specification precedence
+
+This document consolidates and supersedes the previous Final Acceptance Patch and the subsequent product-excellence discussion.
+
+Preserve all validated RC4, Adaptive Training and Training Program Management guarantees.
+
+The architectural feature freeze remains in effect.
+
+The following bounded extensions are explicitly within the requested scope:
+
+* Completing existing analytical capabilities.
+* Overall and per-exercise progression visualizations.
+* Weekly and longitudinal exercise comparisons.
+* Muscle-group workload presentation.
+* Unified coaching intelligence.
+* Nutrition and recovery context.
+* Premium visual and interaction refinement.
+* Completing existing user-facing assistant capabilities.
+* Conservative, evidence-gated adaptive nutrition recommendations.
+
+Do not interpret this authorization as permission to introduce unrelated product modules, replace the architecture, activate external providers or deploy publicly.
+
+Separate core personal-release requirements from optional connected capabilities.
+
+3. Execution methodology
+
+Operate as the principal engineering lead.
+
+Use parallel specialized workstreams when available:
+
+1. Domain correctness.
+2. Strength-training coaching review.
+3. Athlete usability review.
+4. Analytics and visualization.
+5. Product design.
+6. Persistence and reliability.
+7. Assistant integration.
+8. Independent quality assurance.
+
+If parallel-agent execution is unavailable, perform the same reviews sequentially.
+
+Do not fabricate agent delegation.
+
+Before modifying code:
+
+* Inspect the existing implementation.
+* Map requirements to actual modules.
+* Identify duplicated calculations.
+* Identify incomplete user-facing integrations.
+* Reproduce known defects.
+* Establish current performance and visual baselines.
+
+Use small, reviewable commits.
+
+Do not rewrite completed systems merely to satisfy stylistic preferences.
+
+⸻
+
+PART II — THREE-PERSPECTIVE PRODUCT REVIEW
+
+4. Athlete perspective
+
+Review NIVNE as a serious athlete using the application daily, including during demanding resistance-training sessions.
+
+The athlete must be able to answer:
+
+* What should I do today?
+* What are my nutrition targets?
+* What is my next planned workout?
+* What did I achieve in the previous workout?
+* What weight, repetitions and effort should I target?
+* Did I improve compared with last week?
+* Which exercises are progressing?
+* Which exercises are deteriorating?
+* Am I maintaining performance during cutting?
+* Should I increase, maintain or reduce training load?
+* Why did NIVNE recommend a change?
+* Did the recommended change actually help?
+
+Prioritize:
+
+* One-handed mobile operation.
+* Minimal interaction overhead.
+* Fast repeated meal and set logging.
+* Immediate feedback.
+* Clear next actions.
+* Historical context at the moment it is needed.
+* Safe correction and undo.
+* No unnecessary interruptions during training.
+
+5. Coach perspective
+
+Review NIVNE as a strength-training and physique coach responsible for interpreting recorded evidence.
+
+For every recommendation, ask:
+
+* Are the compared exercises genuinely equivalent?
+* Are the loads represented correctly?
+* Are full and partial repetitions separated?
+* Was effort comparable?
+* Were all prescribed working sets considered?
+* Is the trend persistent or driven by a single observation?
+* Was the workload deliberately reduced?
+* Is recovery evidence present?
+* Is the athlete cutting, maintaining or gaining?
+* Does the recommendation fit the active program?
+* Is the recommendation actionable?
+* Can the athlete understand and verify the reasoning?
+* Can the outcome subsequently be evaluated?
+
+Never optimize for progression at the expense of appropriate recovery or evidence quality.
+
+Never equate increased volume with guaranteed strength improvement or muscle growth.
+
+Never diagnose overtraining or injury from workout logs.
+
+6. Engineering and design perspective
+
+Review:
+
+* Domain correctness.
+* Architecture.
+* Data contracts.
+* State ownership.
+* Transactional integrity.
+* Cross-tab concurrency.
+* Accessibility.
+* Responsive layout.
+* Runtime performance.
+* Offline durability.
+* Error handling.
+* Security.
+* Visual consistency.
+* Maintainability.
+* Release reproducibility.
+
+A working domain helper without a reachable user-facing workflow is not a complete feature.
+
+A visually attractive screen presenting incorrect data is not an acceptable product result.
+
+⸻
+
+PART III — MANDATORY FUNCTIONAL CORRECTIONS
+
+7. F-01 — Prescription progression correctness
+
+Correct the existing Double Progression implementation.
+
+Do not use a best-set observation as evidence that every prescribed working set achieved its target.
+
+Evaluate all required eligible working sets.
+
+Example:
+
+Prescription:
+
+* Three working sets.
+* 40 kg per hand.
+* Target range: 6–10 repetitions.
+
+Actual:
+
+* Set 1: 40 × 10.
+* Set 2: 40 × 8.
+* Set 3: 40 × 6.
+
+Expected:
+
+* The athlete has not yet satisfied an all-sets-at-upper-bound progression rule.
+* Do not automatically recommend a load increase.
+* Continue appropriate repetition progression.
+
+Validate:
+
+* Actual prescribed working-set count.
+* Eligible primary working segments.
+* Exact full repetitions.
+* Load basis.
+* Normalized units.
+* Comparable equipment.
+* Applicable repetition targets.
+* Recorded RIR.
+* Recovery evidence.
+* Active training phase.
+* Equipment-specific increments.
+* Active deload constraints.
+
+Preserve the existing progressionAdvice authority.
+
+Do not introduce a second competing load-increase policy.
+
+A descriptive improvement in performance is not automatically permission to increase the prescribed load.
+
+Provide exact regression fixtures for kg, lb, per-hand, per-side, barbell, machine-stack and unknown-load cases.
+
+8. F-02 — Active workout prescription consistency
+
+Resolve active workout targets from the program version, training-day assignment and effective prescription captured at session start.
+
+Do not dynamically replace active workout targets with:
+
+* The currently active program.
+* The latest edited program version.
+* The next rotation day.
+* A newly activated overlay unrelated to the original session.
+
+When starting a workout, explicitly capture:
+
+* Planned or unplanned status.
+* Program identity, when applicable.
+* Immutable program version.
+* Selected training day.
+* Applicable phase.
+* Effective prescription.
+* Applicable deload overlay.
+* Authoritative local date.
+
+Program modifications during an active workout must not retroactively change its historical context.
+
+Preserve known training phases instead of unnecessarily assigning unknown.
+
+Allow unplanned workouts without falsely claiming program adherence.
+
+9. F-03 — Atomic deload confirmation
+
+Unify:
+
+* The displayed deload proposal.
+* The confirmed owner decision.
+* The temporary program overlay.
+* The immutable original program reference.
+* The frozen reassessment baseline.
+* The associated lifecycle events.
+
+Persist the complete accepted decision atomically.
+
+Use:
+
+* Revision checks.
+* Stable identities.
+* Idempotent confirmation.
+* Conflict detection.
+* Transactional rollback.
+
+If one part of confirmation fails, the system must not leave a partially confirmed deload.
+
+Ensure the proposal shown to the user is exactly the proposal that is committed.
+
+When a valid active program exists, preserve its immutable source version.
+
+When no valid program exists, clearly label historical estimates as provisional.
+
+Do not substitute a fabricated training prescription.
+
+10. F-04 — Weekly adherence and historical integrity
+
+Correct the independently reproduced regressions.
+
+Regression A
+
+A completed session with an explicit unplanned assignment must count as one unplanned session, not zero.
+
+Regression B
+
+Cancelling a deload overlay must not rewrite the historical effective prescription of a workout already performed under that overlay.
+
+Example:
+
+* Original prescription: 4 × 100 kg.
+* Deload prescription: 2 × 90 kg.
+* Workout completed under the deload.
+* Deload later cancelled.
+
+Expected:
+
+The historical workout remains associated with the effective 2 × 90 kg prescription.
+
+Preserve immutable execution-time prescription evidence.
+
+Separate:
+
+* Planned sessions.
+* Completed planned sessions.
+* Partially completed sessions.
+* Skipped sessions.
+* Substituted sessions.
+* Unplanned sessions.
+* Planned working sets.
+* Actual working sets.
+
+Do not fabricate an adherence denominator for flexible rotation when no explicit weekly target exists.
+
+11. Regression closure
+
+Execute dedicated regression tests for F-01 through F-04.
+
+Include actual browser-level verification, not only isolated domain tests.
+
+Do not declare these findings closed until the affected user-facing workflows demonstrate the corrected behavior.
+
+⸻
+
+PART IV — COMPLETE TRAINING AND COACHING INTELLIGENCE
+
+12. One authoritative recommendation coordinator
+
+Use one shared recommendation coordinator across:
+
+* Today.
+* Training.
+* Live.
+* Progress.
+* Coach.
+* Assistant.
+* Notifications.
+
+The coordinator must reuse the canonical training engine and validated progression policies.
+
+Support:
+
+* Insufficient evidence.
+* Progressing.
+* Maintaining.
+* Fatigue watch.
+* Local workload review.
+* Exercise-specific reduction.
+* Deload suggestion.
+* Active deload.
+* Post-deload reassessment.
+* Recovery concern.
+
+Separate measured performance from recommended action.
+
+A progressing exercise may still receive a hold recommendation because the prescribed criteria have not been satisfied.
+
+13. Recommendation precedence
+
+Implement consistent precedence:
+
+1. Explicit safety or recovery concern.
+2. Active deload constraints.
+3. Relevant post-deload reassessment.
+4. Qualified global deload proposal.
+5. Qualified localized workload adjustment.
+6. Fatigue monitoring.
+7. Eligible progressive-overload proposal.
+8. Maintenance.
+9. Insufficient evidence.
+
+Apply scope correctly.
+
+Localized deterioration must not unnecessarily suppress valid progression in unrelated exercises.
+
+Do not present contradictory recommendations for the same exercise and prescription.
+
+Explain why a recommendation was suppressed or prioritized.
+
+14. Personal performance baseline
+
+Use robust, comparable historical observations rather than all-time PRs as the normal baseline.
+
+Preserve the previously defined default policy unless a justified, versioned change is documented:
+
+* Historical baseline: 42 calendar days preceding the recent window.
+* Minimum four distinct eligible baseline dates.
+* Recent window: three eligible distinct observations within 21 days.
+* Non-overlapping historical and recent windows.
+* Same-load deterioration: at least 10% and at least one full repetition.
+* At least two of the three recent observations must satisfy the deterioration condition.
+
+These are configurable product heuristics, not clinically validated fatigue thresholds.
+
+Evaluate direct dimensions independently:
+
+* Repetition change at the same load.
+* Load change at the same repetition count.
+* Effort change under comparable conditions.
+* Working-set performance.
+
+Estimated 1RM may be retained as a supplementary labeled estimate.
+
+Do not substitute it for directly recorded performance.
+
+15. Recovery and fatigue intelligence
+
+Integrate actual recorded recovery context:
+
+* Distinct-day sleep observations.
+* Energy observations.
+* Training frequency.
+* Explicitly recorded failure training.
+* Workload changes.
+* Nutrition coverage.
+* Body-weight trends.
+* Current training phase.
+* Explicit recovery concerns.
+
+Distinguish:
+
+* Missing recovery evidence.
+* Sufficient normal recovery observations.
+* Evidence supporting possible impaired recovery.
+* Explicit recovery concern.
+
+A sufficient number of check-ins does not automatically imply fatigue.
+
+A single weak workout must not trigger a whole-program deload.
+
+Different variants or equipment configurations of the same movement must not artificially establish independent widespread deterioration.
+
+Use the documented distinct-movement-pattern and evidence requirements.
+
+Exclude intentionally reduced deload sessions from unexplained deterioration.
+
+Do not fabricate physiological recovery percentages.
+
+16. Complete deload experience
+
+Support the complete user journey:
+
+Detection → Explanation → Proposal → Preview → Edit → Confirm → Schedule → Activate → Execute → Complete → Reassess.
+
+Derive proposed adjustments from the active immutable program whenever available.
+
+Support:
+
+* Actual prescribed working sets.
+* Actual load targets.
+* Equipment-aware rounding.
+* Correct unit conversion.
+* Explicit effort targets.
+* Configurable duration.
+* Configurable volume reduction.
+* Optional load reduction.
+* Exercise-specific constraints.
+
+Use the established research-informed, configurable policy for starting proposals.
+
+A typical initial proposal may reduce working sets by approximately 30–50%, optionally reduce load by 10–20%, and target approximately 3–5 RIR for 5–7 days.
+
+These are editable starting proposals, not universal prescriptions.
+
+Never overwrite the original program.
+
+Do not automatically apply external-load percentage reductions to bodyweight or assisted exercises without appropriate semantics.
+
+Do not confuse elapsed scheduled time with actual compliance.
+
+17. Post-deload reassessment
+
+Connect the existing reassessment engine to the actual persisted accepted decision.
+
+Compare sufficiently qualified new observations with the frozen baseline that justified the intervention.
+
+Report:
+
+* Performance restored.
+* Returned toward baseline.
+* Partial improvement.
+* Persistent deterioration.
+* Insufficient evidence.
+
+Require distinct eligible post-deload observations for strong conclusions.
+
+A single improved set must not establish full recovery.
+
+Do not automatically increase or restore loads.
+
+Provide appropriate follow-up recommendations.
+
+18. Training program experience
+
+Preserve and complete the existing versioned program architecture.
+
+The user must be able to:
+
+* Create a program.
+* Import existing workout templates.
+* Add, remove and reorder training days.
+* Select canonical exercises.
+* Configure equipment.
+* Configure working sets.
+* Configure repetition ranges.
+* Configure weight and load semantics.
+* Configure RIR.
+* Configure equipment increments.
+* Configure rest targets and progression strategy.
+* Activate, duplicate, edit and archive programs.
+
+Support flexible rotation without forcing a rigid weekly schedule.
+
+Maintain immutable program versions and one active-program invariant.
+
+Support planned, alternative planned and unplanned workout starts.
+
+Ensure skipped exercises, substitutions and partial completion are represented honestly wherever supported.
+
+Do not treat unsupported assignment states as completed adherence.
+
+⸻
+
+PART V — PERFORMANCE LAB: PREMIUM GRAPH ARCHITECTURE
+
+19. Core visualization philosophy
+
+Redesign the information hierarchy of Progress within the existing NIVNE design system.
+
+The screen must progress from:
+
+Overall picture → Weekly comparison → Exercise-level trends → Detailed evidence.
+
+Do not present dozens of equally prominent charts.
+
+Use one dominant overview chart, followed by compact meaningful per-exercise graphs and optional deeper analysis.
+
+The user must immediately understand:
+
+* Whether recorded training performance is improving.
+* Which exercises are responsible.
+* Which exercises need monitoring.
+* What changed compared with the previous period.
+* Whether the change reflects intentional program adjustments.
+* What action is appropriate next.
+
+20. Overall performance overview
+
+Create a premium hero section at the top of Progress.
+
+Include a shared date-range selector:
+
+* Current week.
+* Previous completed week.
+* One month.
+* Three months.
+* Six months.
+* One year.
+* All history where practical.
+* Custom range.
+
+Use the owner’s timezone.
+
+Default calendar week: Sunday–Saturday for the Israeli locale.
+
+Support matched elapsed-day comparisons for incomplete weeks.
+
+Provide clearly defined overview chart metrics:
+
+* Full-repetition volume load.
+* Working-set count.
+* Completed training sessions.
+* Qualified PR count.
+* Distribution of eligible exercise-performance classifications.
+
+Use selectable metrics with a meaningful default.
+
+Do not combine incompatible units into one unexplained score.
+
+Do not calculate overall strength by summing weights across unrelated exercises.
+
+Do not label volume load as strength.
+
+An overall strength-performance view should display how many qualified comparable exercise configurations improved, remained stable or deteriorated, with explicit coverage and exclusions.
+
+Any future composite index requires a separately documented, independently validated methodology.
+
+21. Overview KPI cards
+
+Display appropriate period-aware metrics:
+
+* Total completed workouts.
+* Planned versus completed, when meaningful.
+* Full-repetition volume load.
+* Working sets.
+* Qualified PRs.
+* Improved comparable exercises.
+* Stable comparable exercises.
+* Deteriorating comparable exercises.
+* Insufficient-data exercises.
+* Relevant deload state.
+
+Show absolute values and meaningful period differences.
+
+Do not display percentage changes against missing or zero baselines.
+
+Expose incomplete coverage.
+
+The number of improved, stable, deteriorating and unclassifiable exercises must reconcile with the eligible population.
+
+22. General chart visual requirements
+
+The primary graph must support:
+
+* Responsive rendering.
+* Clearly labeled axes.
+* Appropriate units.
+* Accessible tooltips.
+* Touch-friendly point selection.
+* Current and previous period comparison where appropriate.
+* Baseline annotations.
+* PR markers.
+* Program-change annotations.
+* Deload-period annotations.
+* Missing-data indicators.
+* Partial-period indicators.
+
+Distinguish planned volume reductions from unexplained deterioration.
+
+Do not make an intentional deload volume reduction appear as a failure.
+
+Use subtle gridlines, deliberate typography and restrained semantic colors.
+
+Avoid unnecessary dual axes.
+
+Avoid ornamental gradients or excessive visual effects that obscure data.
+
+Do not draw misleading smoothed peaks or invented observations.
+
+Where lines connect discrete observations, ensure the presentation does not imply continuous measurement.
+
+23. Per-exercise progression cards
+
+Below the main chart, create a dedicated Exercise Progression section.
+
+Each eligible exercise card should show:
+
+* Human-readable exercise name.
+* Equipment and configuration.
+* Appropriate load basis.
+* Current comparable performance.
+* Previous comparable performance.
+* Selected performance metric.
+* Absolute change.
+* Percentage change, when meaningful.
+* Compact sparkline.
+* Trend classification.
+* Evidence coverage.
+* Relevant progression or recovery recommendation.
+
+Example:
+
+Incline Dumbbell Press.
+
+40 kg per hand.
+
+Previous week: 8 full repetitions.
+
+Current week: 9 full repetitions.
+
+Change: +1 repetition, +12.5%.
+
+The label must clearly identify repetition improvement, not a 12.5% increase in maximum strength.
+
+Support:
+
+* Search.
+* Muscle-group filtering.
+* Movement-pattern filtering.
+* Equipment filtering.
+* Improved/stable/declining filtering.
+* Sorting by recent activity.
+* Sorting by eligible improvement.
+* Sorting by deterioration.
+* Favorites or pinned exercises if compatible with existing product preferences.
+
+Do not arbitrarily hide most exercises behind a fixed first-ten-items limit.
+
+Use pagination, lazy rendering or virtualization where justified by profiling.
+
+24. Exercise Performance Lab
+
+Selecting a per-exercise card must open a detailed exercise view.
+
+Include:
+
+* Human-readable exercise identity.
+* Configuration and equipment.
+* Latest actual performance.
+* Previous comparable session.
+* Current prescribed target.
+* Personal baseline.
+* Qualified personal records.
+* Relevant historical program versions.
+* Adaptive recommendation.
+* Supporting evidence.
+
+Provide chart modes for:
+
+A. Repetition progression at fixed load
+
+Example:
+
+40 kg per hand.
+
+7 → 8 → 8 → 9 repetitions.
+
+B. Load progression at fixed repetitions
+
+Example:
+
+9 repetitions.
+
+250 → 270 → 280 kg.
+
+C. Working-set volume
+
+Show exact and counted volume separately.
+
+D. Working-set performance
+
+Display recorded set-level results and variability.
+
+E. Effort observations
+
+Show RIR where recorded.
+
+Do not interpolate missing RIR.
+
+F. Estimated 1RM
+
+Optional supplementary view with explicit estimated labeling and documented eligibility limitations.
+
+Do not present it as measured maximum strength.
+
+25. Detailed evidence drill-down
+
+Every chart observation must be traceable to:
+
+* Workout session.
+* Actual local date.
+* Exercise configuration.
+* Working set.
+* Primary segment.
+* Full repetitions.
+* Load and units.
+* Load basis.
+* RIR, if recorded.
+* Relevant prescription.
+* Deload association, if present.
+
+Allow the user to inspect the underlying workout.
+
+Historical corrections must update affected derived analytics and notification evidence.
+
+Never silently change original recorded facts.
+
+26. Chart semantics and data correctness
+
+All charts must consume authoritative domain outputs.
+
+Never independently calculate training metrics inside chart components.
+
+Enforce:
+
+* Actual calendar coordinates.
+* No future-dated observations relative to the selected reference date.
+* No fabricated points.
+* Explicit missing values.
+* No conversion of missing strength observations into zero.
+* Valid unit normalization.
+* Correct equipment/configuration grouping.
+* Consistent observation selection.
+* No misleading interpolation across incompatible exercise changes.
+
+A week with no completed training sessions may correctly display zero completed sessions.
+
+It must not display zero strength for an untrained exercise.
+
+If volume coverage is incomplete, distinguish known subtotal from complete volume.
+
+Do not compress missing calendar weeks when calculating trend rates.
+
+For active weeks, label and compare matched periods appropriately.
+
+Document whether a displayed value represents:
+
+* Best eligible observation.
+* Median eligible observation.
+* Mean.
+* Sum.
+* Prescribed target.
+* Estimated metric.
+
+Use the same selection methodology across comparable periods.
+
+27. Multi-week exercise heatmap
+
+Complete the previously specified exercise-by-week matrix.
+
+Support 4-, 8- and 12-week views, and 24 weeks where supported by practical rendering and sufficient history.
+
+Cell states:
+
+* Improved.
+* Stable.
+* Declined.
+* Not trained.
+* Insufficient evidence.
+* Planned reduction.
+* Deload-associated.
+* Recovery concern.
+
+Every cell should reveal the actual supporting comparison.
+
+Do not use color alone to convey meaning.
+
+On mobile, prioritize readable rows and controlled horizontal scrolling inside the matrix rather than document overflow.
+
+28. Muscle-group intelligence
+
+Provide clear training coverage for:
+
+* Chest.
+* Back.
+* Shoulders.
+* Biceps.
+* Triceps.
+* Quadriceps.
+* Hamstrings.
+* Glutes.
+* Calves.
+* Core.
+
+Use the existing exercise library and movement metadata.
+
+Distinguish:
+
+* Direct working sets.
+* Secondary involvement.
+* Estimated exposure.
+* Unknown classification.
+
+Do not double-count secondary muscle involvement as full direct working sets.
+
+Present weekly trends and frequency.
+
+Do not claim measured muscle-specific fatigue or hypertrophy stimulus from set counts alone.
+
+A body-map visualization is optional only if existing exercise metadata supports meaningful and honest mapping.
+
+Prioritize accurate coverage charts over decorative anatomy.
+
+29. Weekly comparison experience
+
+Complete the actual week-over-week exercise comparison.
+
+For each comparable exercise show:
+
+* Previous week.
+* Current week.
+* Weight.
+* Full repetitions.
+* Working sets.
+* Comparable effort.
+* Absolute difference.
+* Relative difference.
+* Observation coverage.
+* Recommended action.
+
+Include exercise-specific comparisons over longer periods.
+
+Provide a weekly review summary that identifies:
+
+* Major improvements.
+* Stable performance.
+* Exercises showing deterioration.
+* Relevant recovery observations.
+* Program changes.
+* Suggested next-week actions.
+
+Do not generate conclusions unsupported by the selected period.
+
+⸻
+
+PART VI — NUTRITION AND BODYWEIGHT EXCELLENCE
+
+30. Nutrition daily experience
+
+Review the complete Nutrition and Recipe workflows from the perspective of daily use.
+
+Ensure fast:
+
+* Food search.
+* Hebrew and English queries.
+* Recent-food access.
+* Favorite-food access.
+* Meal repetition.
+* Quantity editing.
+* Meal correction.
+* Recipe portion logging.
+* Multi-item conversational meal entry.
+
+Preserve the existing shared meal parser and validated catalog authority.
+
+Reduce unnecessary steps between selecting a food and confirming its quantity.
+
+Never silently select an ambiguous food or assume an unknown portion.
+
+Keep raw/cooked state, preparation and measurement semantics visible when relevant.
+
+31. Nutrition analytics
+
+Provide daily and weekly summaries of:
+
+* Energy.
+* Protein.
+* Carbohydrates.
+* Fat.
+* Fiber.
+* Supported micronutrients.
+* Historical target adherence.
+* Complete logging days.
+* Partial logging days.
+* Missing information.
+
+Distinguish complete totals from known subtotals.
+
+Resolve historical nutrition targets using the plan effective on the relevant date.
+
+Do not infer nutrient deficiency from incomplete food records.
+
+Do not present missing intake as zero intake.
+
+32. Bodyweight intelligence
+
+Use actual calendar-date windows and a documented same-day measurement policy.
+
+Display:
+
+* Recorded weigh-ins.
+* Smoothed trend where supported.
+* Weekly average.
+* Weekly change.
+* Longer-term change.
+* Distance from the configured goal.
+* Measurement coverage.
+
+Preserve actual observations separately from derived trends.
+
+Do not imply that short-term weight changes represent equivalent changes in fat or muscle.
+
+33. Integrated cutting-phase analysis
+
+Connect:
+
+* Bodyweight trend.
+* Comparable exercise performance.
+* Documented cutting phase.
+* Nutrition adherence.
+* Protein intake.
+* Recovery observations.
+* Training workload.
+
+Identify evidence-backed patterns such as:
+
+* Weight decreasing while comparable performance remains stable.
+* Weight decreasing while performance improves.
+* Persistent performance deterioration requiring further review.
+* Insufficient nutrition or measurement coverage.
+
+Do not claim confirmed muscle preservation solely from stable strength and decreasing bodyweight.
+
+34. Adaptive nutrition target review
+
+Implement or complete a conservative review capability using the existing versioned nutrition-plan architecture.
+
+Do not introduce an unvalidated energy-expenditure model merely to generate a numerical recommendation.
+
+The system may suggest reviewing calorie targets when sufficient longitudinal evidence exists.
+
+Use:
+
+* Adequate distinct-day weigh-in coverage.
+* Adequate complete food-log coverage.
+* The owner’s defined goal.
+* Historical plan consistency.
+* A meaningful observation period.
+* Recent target-change history.
+* Training and recovery context.
+
+Define and version evidence requirements, review frequency and adjustment bounds.
+
+These are product policies requiring validation, not universal physiological rules.
+
+Do not change targets because of a single weigh-in.
+
+Do not infer verified energy balance from partial food logging.
+
+When evidence is insufficient, explain what additional observations are needed.
+
+Any calorie or macro adjustment must be advisory and require explicit confirmation into a new nutrition-plan version.
+
+35. Practical meal intelligence
+
+Use existing known foods, recipes and owner preferences to provide useful suggestions for remaining nutritional targets.
+
+Examples:
+
+* Protein remaining.
+* Calories remaining.
+* Suitable previously logged meals.
+* Suitable portions of existing recipes.
+
+Ground every calculation in the deterministic nutrition engine.
+
+Do not invent food values or claim that unavailable ingredients are present.
+
+Avoid unnecessarily expanding the catalog or introducing external services.
+
+⸻
+
+PART VII — PREMIUM PRODUCT DESIGN SYSTEM
+
+36. Design identity
+
+Preserve NIVNE branding:
+
+NIVNE — BUILT FROM WITHIN.
+
+Do not redesign the brand from scratch.
+
+Use the established dark palette:
+
+* Canvas: #121411.
+* Surface: #1B1E19.
+* Elevated: #252A21.
+* Border: #41463C.
+* Primary text: #F6F7F2.
+* Secondary text: #B0B6A8.
+* Accent: #D5F955.
+
+Preserve the established light theme:
+
+* Canvas: #EEEFE8.
+* Surface: #FFFFFF.
+* Elevated: #E5E8DE.
+* Border: #BFC5B6.
+* Primary text: #171A15.
+* Secondary text: #555F50.
+* Accent: #416119.
+
+Create an independently polished light theme, not an automatic inversion of dark mode.
+
+Use semantic success, warning, error and neutral colors with verified contrast.
+
+Reserve accent colors for meaningful actions and states.
+
+37. Typography and visual hierarchy
+
+Establish consistent typography for:
+
+* Page titles.
+* Section headings.
+* Primary metrics.
+* Secondary metrics.
+* Body text.
+* Labels.
+* Units.
+* Supporting metadata.
+* Chart axes.
+
+Use tabular numerals for numerical performance information where appropriate.
+
+Provide correct Hebrew RTL layout and intentional handling of mixed Hebrew/English strings, dates, equations, loads and units.
+
+Use LTR isolation where necessary.
+
+Choose a consistent chronological direction for charts and clearly communicate it.
+
+Avoid visual noise from:
+
+* Excessive cards.
+* Excessive borders.
+* Repetitive section kickers.
+* Excessive uppercase labels.
+* Unnecessary accent colors.
+* Redundant numbers.
+* Dense tables without hierarchy.
+
+The dominant metric on a screen must be visually obvious.
+
+38. Component consistency
+
+Audit and unify:
+
+* Cards.
+* Buttons.
+* Metric tiles.
+* Tabs.
+* Segmented controls.
+* Selectors.
+* Inputs.
+* Quantity controls.
+* Bottom sheets.
+* Dialogs.
+* Tooltips.
+* Notifications.
+* Empty states.
+* Loading states.
+* Error states.
+* Graphs.
+* Tables.
+* Status indicators.
+
+Reuse existing design-system primitives wherever practical.
+
+Do not introduce a second component library unnecessarily.
+
+Maintain consistent spacing, radius, elevation and interaction behavior.
+
+39. Mobile-first design
+
+Prioritize the owner’s actual iPhone workflow.
+
+Support:
+
+* One-handed operation.
+* Safe-area insets.
+* Bottom navigation.
+* Virtual keyboard behavior.
+* Sticky contextual actions where useful.
+* Touch targets of approximately 44 × 44 CSS pixels for primary mobile interactions.
+* Long Hebrew labels.
+* Mixed-language exercise names.
+* Accessible numerical inputs.
+
+Prevent hidden primary actions behind the virtual keyboard.
+
+Avoid document-level horizontal overflow.
+
+Allow controlled local scrolling for large tables and matrices.
+
+⸻
+
+PART VIII — SCREEN-BY-SCREEN PRODUCT EXCELLENCE
+
+40. Today — Daily Command Center
+
+Today must answer within a few seconds:
+
+1. Where am I today?
+2. What should I do next?
+3. Is there anything important I should know?
+
+Prioritize:
+
+* One dominant calorie and macro visualization.
+* Remaining nutritional targets.
+* Quick meal logging.
+* Quick workout start.
+* Next planned workout.
+* Relevant weight trend.
+* Weekly training adherence.
+* Active deload context.
+* One meaningful current intelligence insight.
+
+Do not overload Today with the entire analytics platform.
+
+Ensure insight statements are grounded in available evidence.
+
+41. Nutrition — Fuel Workspace
+
+Prioritize:
+
+* Fast food logging.
+* Meal organization.
+* Search quality.
+* Recent foods.
+* Quantity editing.
+* Recipe access.
+* Daily targets.
+* Complete versus incomplete diary state.
+
+Make the conversational entry workflow and manual entry workflow feel like parts of the same product.
+
+Provide clear confirmation and correction feedback.
+
+42. Training — Program Workspace
+
+Provide:
+
+* Active program overview.
+* Training-day rotation.
+* Upcoming workout.
+* Program editor.
+* Exercise prescriptions.
+* Program history.
+* Relevant progression proposals.
+* Active temporary adjustments.
+
+Make program configuration practical and understandable.
+
+Do not require the owner to navigate internal IDs or raw technical configuration.
+
+43. Live — Athlete-First Workout Workspace
+
+Live is a critical product surface.
+
+The athlete should be able to log a routine set with minimal interaction.
+
+Present:
+
+* Current exercise.
+* Workout progression.
+* Previous comparable performance.
+* Captured planned targets.
+* Actual completed sets.
+* Remaining sets.
+* Relevant RIR target.
+* Active deload adjustment.
+* Optional rest timer where supported.
+* Fast conversational entry.
+* Correction and undo actions.
+
+Offer reuse of previous set values when appropriate.
+
+A user must be able to correct suggested values before committing them.
+
+Never silently transform a historical value into a confirmed actual result.
+
+Do not interrupt every set with repetitive coaching alerts.
+
+Preserve active workouts across ordinary reloads, navigation and background/foreground transitions.
+
+44. Progress — Performance Lab
+
+Implement the full visualization hierarchy defined in Part V.
+
+Use:
+
+* Overall hero graph.
+* Period selector.
+* Overview metrics.
+* Individual exercise cards and sparklines.
+* Detailed exercise graphs.
+* Weekly comparisons.
+* Muscle-group coverage.
+* Heatmap.
+* Nutrition and bodyweight context.
+* Deload history.
+* Evidence drill-down.
+
+Avoid loading all detailed charts simultaneously when history is large.
+
+45. Coach — Personal Intelligence
+
+Provide a focused coaching workspace containing:
+
+* Current training recommendations.
+* Weekly review.
+* Relevant recovery observations.
+* Progression proposals.
+* Deload recommendations.
+* Post-deload reassessment.
+* Nutrition target review.
+* Conversational assistant access.
+
+Separate actual recommendations from general educational explanations.
+
+Show the reasons and evidence behind each suggestion.
+
+Provide actionable next steps without unauthorized mutations.
+
+46. Settings and trust
+
+Make relevant controls discoverable:
+
+* Profile and goals.
+* Training phase.
+* Nutrition plan.
+* Week start.
+* Notification preferences.
+* Progression policy.
+* Deload defaults.
+* Data export and import.
+* Privacy controls.
+* Connected-capability status.
+
+Explain clearly:
+
+* What is stored locally.
+* What is not synchronized.
+* What requires a backup.
+* Which external capabilities are disabled.
+* What would require remote data transfer.
+
+Do not imply that locally stored data is automatically backed up off-device.
+
+⸻
+
+PART IX — MICRO-INTERACTIONS AND EXPERIENCE POLISH
+
+47. Interaction behavior
+
+Improve the existing product with restrained, purposeful micro-interactions:
+
+* Immediate save acknowledgment.
+* Clear set-completion feedback.
+* Smooth metric updates.
+* Short contextual transitions.
+* Appropriate chart reveal behavior.
+* Meaningful PR celebration.
+* Expandable evidence disclosures.
+* Contextual success and error feedback.
+
+Use reduced-motion support.
+
+Do not delay important actions for animation.
+
+Avoid distracting animations during workouts.
+
+Do not claim native haptic support on platforms that do not provide it.
+
+48. Loading, empty and error states
+
+Every important screen must support:
+
+* First-use empty state.
+* Populated state.
+* Insufficient-data state.
+* Loading state.
+* Offline state.
+* Recoverable error state.
+* Invalid input state.
+* Saving state.
+
+Provide actionable next steps.
+
+Replace raw internal error codes in normal user-facing workflows with concise human-readable explanations.
+
+Retain appropriately redacted diagnostics for debugging.
+
+Never represent missing information as a reassuring zero.
+
+49. Interaction efficiency targets
+
+Measure complete tasks rather than only component-render times.
+
+Suggested usability targets:
+
+* A routine set can be logged in one or two primary interactions when defaults are appropriate.
+* Previous comparable performance is visible without leaving Live.
+* A recent food can be logged with minimal navigation.
+* Weekly review is accessible directly from Progress or Coach.
+* A user can move from a trend observation to the supporting workout.
+* A deload recommendation can be reviewed without losing access to its reasoning.
+* Important corrections are straightforward and discoverable.
+
+These are target workflows to validate, not claims about current implementation.
+
+⸻
+
+PART X — ASSISTANT AND PERSONALIZATION
+
+50. Unified assistant capabilities
+
+Preserve existing assistant functionality.
+
+Complete outstanding adaptive capabilities through shared deterministic engines.
+
+Support:
+
+* Daily and period nutrition summaries.
+* Remaining targets.
+* Food discovery.
+* Meal proposals.
+* Recipe portions.
+* Exercise comparisons.
+* Personal records.
+* Weekly performance.
+* Exercise trends.
+* Muscle-group workload.
+* Training adherence.
+* Cutting-phase retention.
+* Recovery evidence.
+* Adaptive status.
+* Deload preview.
+* Post-deload reassessment.
+* Weekly recommendations.
+
+Do not duplicate existing tools merely to introduce new names.
+
+Extend coach.weeklyReview through the authoritative shared analytics implementation.
+
+51. Natural conversation
+
+Verify meaningful Hebrew, English and mixed-language requests.
+
+Examples:
+
+* איך התקדמתי לעומת שבוע שעבר?
+* תראה לי את ההתקדמות שלי בחזה עליון.
+* באילו תרגילים נחלשתי החודש?
+* האם אני שומר על הכוח בחיטוב?
+* מה המשקל שכדאי לי לנסות באימון הבא?
+* האם כדאי לי לעשות Deload?
+* תסביר לי למה המלצת להוריד עומס.
+* האם חזרתי לביצועים אחרי הדילואד?
+* כמה חלבון נשאר לי להיום?
+* Compare my upper-body performance over the last eight weeks.
+
+Do not invent unavailable information.
+
+Resolve ambiguous exercise identities or time ranges through guided clarification.
+
+52. Personal context
+
+Use actual locally available context:
+
+* Active goals.
+* Training phase.
+* Current program.
+* Immutable prescriptions.
+* Training history.
+* Nutrition history.
+* Weight measurements.
+* Recorded recovery observations.
+* Relevant prior recommendations.
+* Accepted adjustments.
+* Food and exercise preferences where recorded.
+
+Keep owner-entered facts separate from inferred preferences.
+
+Do not invent habits, medical facts or personal circumstances.
+
+53. AI authority boundaries
+
+The deterministic domain engine remains authoritative.
+
+A language model may interpret requests, select tools and explain results.
+
+It must not:
+
+* Invent measurements.
+* Independently replace authoritative calculations.
+* Modify a program without confirmation.
+* Modify nutrition targets without confirmation.
+* Bypass safety or evidence policies.
+* Claim unavailable tools or providers are active.
+
+Keep MiniMax and other external providers disabled until separately authorized and verified.
+
+The standalone product must remain useful without external AI.
+
+⸻
+
+PART XI — NOTIFICATIONS AND PROACTIVE COACHING
+
+54. Notification coverage
+
+Ensure meaningful local-first notifications for:
+
+* Weekly review availability.
+* Qualified personal records.
+* Eligible progression proposals.
+* Persistent deterioration.
+* Local workload review.
+* Deload suggestions.
+* Relevant active deload status.
+* Post-deload reassessment.
+* Significant correction or resolution of previous advice where appropriate.
+
+Evaluate at relevant application events:
+
+* Workout completion.
+* Workout correction.
+* Application opening.
+* Week rollover.
+* Recovery update.
+* Relevant nutrition or measurement update.
+* Program change.
+* Deload lifecycle transition.
+
+Do not require visiting Progress to receive relevant local in-app intelligence.
+
+55. Notification quality
+
+Use stable event or episode identities.
+
+Prevent duplicate alerts for unchanged evidence across days, reloads and tabs.
+
+Support:
+
+* Read/unread.
+* Dismissal.
+* Snooze.
+* Resolution.
+* Supersession.
+* Appropriate cooldown.
+* Evidence-linked explanation.
+
+Resolve stale notifications when corrected or improved evidence no longer supports them.
+
+Do not generate alarmist recommendations.
+
+Do not promise closed-application scheduling or push notifications unless that capability is actually implemented and authorized.
+
+⸻
+
+PART XII — DATA DURABILITY, PERFORMANCE AND SECURITY
+
+56. Persistence and immutable evidence
+
+Preserve canonical workout records and historical nutrient snapshots.
+
+Ensure:
+
+* Versioned programs.
+* Valid immutable historical references.
+* One active program.
+* Correct effective prescriptions.
+* Explicit workout associations.
+* Atomic state transitions.
+* Revision checking.
+* Cross-tab conflict handling.
+* Idempotent confirmations.
+* Durable notification state.
+* Frozen deload baselines.
+* Backward-compatible backups.
+
+All meaningful historical decisions must remain reproducible after program edits, overlay cancellation and backup restoration.
+
+57. Derived analytics and cache integrity
+
+Use appropriate bounded date-range queries.
+
+Cache derived reports only where beneficial.
+
+Include relevant source revisions and policy versions in cache invalidation.
+
+Invalidate affected results after:
+
+* Workout changes.
+* Program edits.
+* Exercise identity corrections.
+* Recovery updates.
+* Nutrition changes.
+* Bodyweight changes.
+* Deload transitions.
+* Backup restoration.
+
+Avoid unnecessary whole-history recalculation after each keystroke.
+
+Never allow stale cached reports to contradict authoritative records.
+
+58. Performance budgets
+
+Measure the completed application, not only pure helper functions.
+
+Suggested targets:
+
+* Warm food search: p95 ≤100ms.
+* Local set persistence: p95 ≤150ms.
+* Meal persistence: p95 ≤200ms.
+* Warm weekly analytics: p95 ≤100ms.
+* Adaptive recommendation calculation: p95 ≤100ms.
+* Populated Progress analytics: p95 ≤500ms.
+
+Measure separately:
+
+* Cold start.
+* Warm start.
+* Data queries.
+* Domain calculations.
+* Rendering.
+* Main-thread responsiveness.
+* Chart interaction.
+* Memory usage.
+* Storage usage.
+* Backup and restoration.
+
+Use realistic datasets containing:
+
+* 500 workout sessions and 10,000 working sets.
+* Stress scenario of 2,000 sessions and 50,000 sets.
+* Multi-year nutrition and measurement history.
+
+Report p50, p95, worst observed values, environment, repetitions and failures.
+
+Physical-device performance must be evaluated separately.
+
+Do not represent desktop benchmark results as iPhone guarantees.
+
+59. Chart performance
+
+Use progressive rendering and bounded chart datasets.
+
+Consider:
+
+* Lazy chart mounting.
+* Memoized authoritative data.
+* Virtualized exercise-card lists.
+* Date-range queries.
+* Appropriate downsampling for long histories.
+
+Preserve important extrema, PRs, missing-data gaps, program changes and deload annotations when downsampling.
+
+Never alter analytical conclusions to make graphs faster.
+
+60. Offline and data recovery
+
+Verify:
+
+* Offline app reopening after successful installation.
+* Offline food logging.
+* Offline workout logging.
+* Offline analytics.
+* Offline program access.
+* Active-workout persistence.
+* Interrupted-write recovery.
+* Quota-failure handling.
+* Backup export.
+* Backup restoration.
+* Service-worker upgrades.
+* Rollback between distinct builds.
+* Unrelated-cache preservation.
+
+Do not claim that browser storage guarantees permanent retention.
+
+Make off-device backup responsibility clear.
+
+61. Security
+
+Preserve:
+
+* Owner-only connected authorization.
+* Fail-closed capabilities.
+* Input validation.
+* Redacted diagnostics.
+* Secret isolation.
+* API authorization.
+* Static deployment restrictions.
+* Security headers.
+* Dependency auditing.
+
+Do not include credentials, personal records or private source maps in public static artifacts.
+
+Do not expose provider keys to browser code.
+
+Separate standalone and connected deployment configurations.
+
+⸻
+
+PART XIII — INDEPENDENT COACH AND ATHLETE ACCEPTANCE
+
+62. Coach acceptance review
+
+Create a dedicated coach-perspective acceptance report.
+
+For each scenario provide:
+
+* Recorded evidence.
+* Expected interpretation.
+* Expected recommendation.
+* Actual interpretation.
+* Actual recommendation.
+* Supporting calculation.
+* Uncertainty.
+* Pass/fail disposition.
+
+Required scenarios:
+
+1. Athlete improves repetitions at identical load.
+2. Athlete improves load at identical repetitions.
+3. Only the first of several prescribed sets reaches its target.
+4. Athlete maintains strength while cutting.
+5. Athlete has one unusually weak session.
+6. Athlete repeatedly deteriorates in one exercise.
+7. Related exercise variants deteriorate.
+8. Multiple independent patterns deteriorate with poor recovery evidence.
+9. Multiple exercises deteriorate but recovery observations are normal.
+10. Recovery information is missing.
+11. Athlete intentionally reduces effort.
+12. Athlete changes equipment.
+13. Athlete is actively deloading.
+14. Athlete improves after deload.
+15. Athlete fails to recover after deload.
+16. Historical data is corrected.
+17. Nutrition logging is incomplete.
+18. Bodyweight fluctuates for a short period.
+
+Use independently specified expected outcomes.
+
+Do not derive expected values by calling the implementation being tested.
+
+63. Athlete acceptance review
+
+Create a dedicated athlete-perspective report.
+
+Execute realistic tasks and record:
+
+* Starting state.
+* Interaction path.
+* Number of primary interactions.
+* Errors or confusion.
+* Relevant visual feedback.
+* Final stored state.
+* Actual versus intended outcome.
+* Opportunities to reduce friction.
+
+Required journeys:
+
+* Open Today and understand the next action.
+* Log a recent meal.
+* Log a complex Hebrew meal.
+* Correct an incorrect quantity.
+* Create and log a recipe portion.
+* Record bodyweight.
+* Create and edit a training program.
+* Start a planned workout.
+* Start an unplanned workout.
+* Review previous exercise performance.
+* Log a regular set.
+* Log a drop set.
+* Correct a set.
+* Complete a workout.
+* Compare this week with last week.
+* Open an exercise-specific graph.
+* Inspect the evidence behind a graph observation.
+* Review a progression recommendation.
+* Confirm a valid prescription adjustment.
+* Receive and inspect a deload recommendation.
+* Confirm a deload.
+* Perform a deload-associated workout.
+* Review post-deload performance.
+* Ask Hebrew and English assistant questions.
+* Export and restore a backup.
+
+Evaluate the complete experience, not merely whether page navigation succeeds.
+
+64. Full-day and full-week scenarios
+
+Execute an integrated synthetic day:
+
+1. Open Today.
+2. Record weight.
+3. Log meals.
+4. Review remaining targets.
+5. Start the scheduled workout.
+6. Log actual sets.
+7. Complete the workout.
+8. Review exercise progression.
+9. Record recovery information.
+10. Review the daily summary.
+
+Execute an integrated synthetic training week and subsequent review.
+
+Execute an integrated multi-week deterioration, deload and reassessment scenario.
+
+Use real application workflows and real IndexedDB where applicable.
+
+Do not rely exclusively on directly seeding expected final database states.
+
+⸻
+
+PART XIV — VISUAL, ACCESSIBILITY AND ENGINEERING QA
+
+65. Visual review
+
+Capture actual before/after application screenshots for the refined screens.
+
+Validate both themes at:
+
+* 320px.
+* 375px.
+* 390px.
+* 430px.
+* 768px.
+* 1440px.
+
+Use Chromium and WebKit.
+
+Capture populated and relevant edge states for:
+
+* Today.
+* Nutrition.
+* Recipe Builder.
+* Training.
+* Program Manager.
+* Live.
+* Overall Progress graph.
+* Exercise progression cards.
+* Detailed exercise graphs.
+* Weekly heatmap.
+* Coach.
+* Notifications.
+* Deload preview.
+* Active deload.
+* Post-deload review.
+* Settings.
+* Backup and restoration.
+
+Review the screenshots visually.
+
+Do not interpret the absence of overflow as proof of premium visual quality.
+
+66. Accessibility review
+
+Validate:
+
+* Meaningful accessible names.
+* Keyboard operation.
+* Focus order.
+* Dialog focus management.
+* Color contrast.
+* Non-color status indicators.
+* Screen-reader chart alternatives.
+* Responsive text.
+* Reduced motion.
+* Hebrew RTL.
+* Touch interactions.
+
+Where feasible, target WCAG 2.2 AA for the agreed core workflows.
+
+Separate automated accessibility results from manual review and physical VoiceOver testing.
+
+67. Behavioral regression testing
+
+Complete all outstanding requirements from the original Final Acceptance Patch.
+
+Execute dedicated regressions for:
+
+* F-01 through F-04.
+* Sustained deterioration with corroborating recovery evidence.
+* Proactive deload notification.
+* Editable proposal and confirmation.
+* Deload-associated workout.
+* Populated post-deload reassessment.
+* All required working-set progression checks.
+* Historical prescription preservation.
+* Conflicting revisions.
+* Interrupted writes.
+* Quota failure.
+* Notification deduplication.
+* Offline operation.
+* Backup restoration.
+
+Test graph correctness against independently calculated fixtures.
+
+Validate missing-data, zero-baseline, partial-week and changed-equipment scenarios.
+
+68. Full CI and evidence
+
+Run complete CI against the exact final implementation tree.
+
+Preserve:
+
+* Lint results.
+* Type checking.
+* Domain tests.
+* Data tests.
+* Web tests.
+* API tests.
+* ETL checks.
+* Browser catalog checks.
+* User-facing browser journeys.
+* Accessibility evidence.
+* Service-worker evidence.
+* Performance benchmarks.
+
+Store raw logs and appropriate machine-readable evidence.
+
+Do not mark a workflow complete solely because it returns an expected unavailable response.
+
+Do not claim a populated workflow unless populated behavior was actually verified.
+
+⸻
+
+PART XV — QUALITY SCORECARD AND RELEASE GATES
+
+69. Evidence-based product quality scorecard
+
+Produce a transparent quality assessment using these suggested weights:
+
+* Logical and numerical correctness: 25%.
+* Coach recommendation quality: 20%.
+* Athlete usability and workflow quality: 20%.
+* Visual design and accessibility: 15%.
+* Data durability and reliability: 10%.
+* Performance, security and release readiness: 10%.
+
+For each category provide:
+
+* Score.
+* Scoring rationale.
+* Verified evidence.
+* Known defects.
+* Untested areas.
+* Remaining limitations.
+* Required improvements.
+
+Distinguish:
+
+* Implemented.
+* Independently verified.
+* Tested in browser.
+* Tested on physical device.
+* Not yet authorized.
+* Deferred.
+
+Do not assign a perfect score without evidence.
+
+A numerical score must not override a critical release blocker.
+
+70. Personal-release blocking conditions
+
+The personal-release candidate must not be promoted when unresolved defects can cause:
+
+* Incorrect authoritative calculations.
+* Misleading progression recommendations.
+* Contradictory deload decisions.
+* Silent data loss.
+* Invalid historical references.
+* Unauthorized data changes.
+* Incorrect workout assignment.
+* Incorrect adherence.
+* Duplicate or partial confirmed mutations.
+* Unrecoverable backup failures.
+* Material core-workflow failure.
+* Exposure of private data.
+
+Close all known credential-independent blockers.
+
+Nonessential deferred enhancements must be explicitly documented and must not masquerade as completed features.
+
+71. Physical-device acceptance
+
+Prepare the owner acceptance checklist for actual iPhone usage.
+
+Include:
+
+* Protected staging access.
+* PWA installation.
+* Startup behavior.
+* Virtual keyboard behavior.
+* One-handed workout logging.
+* Touch targets.
+* Chart scrolling and interaction.
+* Background/foreground transition.
+* Active workout preservation.
+* Airplane-mode behavior.
+* Offline reopening.
+* Food search.
+* Meal logging.
+* Program access.
+* Weekly graphs.
+* Deload workflow.
+* Backup export and restoration.
+* VoiceOver where applicable.
+
+Do not claim physical-device acceptance from WebKit desktop testing.
+
+The final physical-device result must remain pending until the owner or an authorized physical-device tester executes it.
+
+⸻
+
+PART XVI — IMPLEMENTATION ORDER
+
+72. Finite delivery milestones
+
+Milestone 1 — Logical closure
+
+Complete F-01 through F-04.
+
+Preserve all existing correctness guarantees.
+
+Milestone 2 — Coaching and analytical closure
+
+Complete shared recommendations, weekly exercise comparisons, fatigue detection, deload lifecycle, post-deload integration and nutrition/recovery context.
+
+Milestone 3 — Performance Lab
+
+Implement the overall chart, individual exercise cards, sparklines, detailed exercise graphs, weekly comparison, heatmap and evidence drill-down.
+
+Milestone 4 — Premium product refinement
+
+Refine the design system and all primary screens.
+
+Focus on actual daily usability.
+
+Milestone 5 — Personal intelligence
+
+Complete assistant integration, proactive local notifications and evidence-grounded personalized recommendations.
+
+Milestone 6 — Independent product review
+
+Perform the coach, athlete, engineering and visual reviews.
+
+Correct actual defects systematically.
+
+Milestone 7 — Reliability and release validation
+
+Complete fresh browser, accessibility, offline, performance, backup, fault-injection and service-worker acceptance.
+
+Milestone 8 — Final handoff
+
+Deliver one verifiable release candidate ready for protected staging and physical owner acceptance.
+
+Do not restart the entire program after each milestone.
+
+Do not repeatedly request authorization for credential-independent work already included in this directive.
+
+Stop expanding scope after the agreed milestones are complete.
+
+⸻
+
+PART XVII — FINAL DELIVERABLES
+
+73. Required delivery package
+
+Return:
+
+1. Exact final implementation commit.
+2. Complete Git bundle.
+3. Clean static deployment artifact.
+4. Separately gated connected artifact, if applicable.
+5. Private source maps.
+6. Detached SHA-256 release manifest.
+7. Full raw CI log.
+8. F-01–F-04 regression evidence.
+9. Numerical analytics fixtures.
+10. Overall and per-exercise graph validation.
+11. Coach-perspective review.
+12. Athlete-perspective review.
+13. Full-day and full-week workflow evidence.
+14. Fresh Chromium and WebKit visual matrices.
+15. Selected before/after screenshots.
+16. Accessibility report.
+17. Assistant end-to-end evaluation.
+18. Performance distributions.
+19. Offline and service-worker evidence.
+20. Backup and disaster-recovery evidence.
+21. Reconciled acceptance matrix.
+22. Final quality scorecard.
+23. Protected-staging runbook.
+24. Physical iPhone acceptance checklist.
+25. Explicit known limitations.
+26. GO/NO-GO decisions by release category.
+
+Reconcile the existing 207 acceptance requirements.
+
+Do not simply append new PASS rows while leaving superseded requirements unresolved.
+
+Use a detached manifest binding the exact release artifacts.
+
+Do not commit large binary release artifacts, credentials or personal data into Git.
+
+74. Authorization boundaries
+
+Do not activate:
+
+* External AI providers.
+* MiniMax.
+* Managed cloud synchronization.
+* Vision capabilities.
+* Remote personal-data processing.
+* Public deployment.
+* Production promotion.
+
+Prepare necessary credential-independent components and clearly identify remaining authorization requirements.
+
+Connected personal intelligence is a separately gated capability.
+
+Standalone local-first excellence must not depend on external-service availability.
+
+75. Final definition of success
+
+NIVNE must become a coherent daily performance-management product.
+
+The athlete records training, meals and measurements with minimal friction.
+
+The coach receives trustworthy, comparable, appropriately qualified evidence.
+
+The system identifies meaningful progression and deterioration.
+
+The application presents intuitive visual trends at overall, weekly, exercise and set levels.
+
+The user receives actionable, understandable recommendations.
+
+Accepted adjustments remain reversible and historically traceable.
+
+The system evaluates whether prior interventions were effective.
+
+The product operates reliably offline and preserves the owner’s information.
+
+Every important insight can be traced to real underlying records.
+
+No unsupported claims.
+
+No contradictory calculations.
+
+No fabricated test completion.
+
+No unnecessary architectural expansion.
+
+No premature production promotion.
+
+Finish the product as an integrated, premium, evidence-driven personal performance system — not a collection of partially connected features.
+
+The next handoff must establish whether NIVNE is ready for protected staging and real-world owner acceptance, with every unresolved limitation explicitly disclosed.

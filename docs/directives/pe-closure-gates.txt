@@ -1,0 +1,401 @@
+NIVNE — Product Excellence Closure
+
+Complete Existing Scope, Premium Design and Final Acceptance
+
+Continue from commit 74371615 on nivne/adaptive-training-intelligence.
+
+Build baseline: form-shell-build-d451021bfc3d.
+
+The existing 75-section Product Excellence directive and PE-01–PE-09 remediation requirements remain authoritative.
+
+The current delivery is accepted as a meaningful analytical-integrity checkpoint, not as final completion.
+
+Independent review verified the static archive hash, clean 34-file artifact inventory, intact USDA catalog, build fingerprint, Git ancestry and committed CI results.
+
+The acceptance matrix currently contains 224 requirements: 174 PASS, 43 PARTIAL and 7 BLOCKED.
+
+Do not expand scope or restart completed work.
+
+Complete the following three finite gates sequentially.
+
+⸻
+
+GATE A — Logical and Analytical Completion
+
+A1. PE-09: Prescription progression correctness
+
+The current proposePrescriptionProgression implementation still mixes raw prescription values with normalized loadKg observations.
+
+It also groups working sets by calendar date rather than actual session identity.
+
+Correct:
+
+* Raw versus normalized load semantics.
+* Kilograms and pounds.
+* Per-hand and per-side load.
+* Barbell plate loads and bar mass.
+* Equipment-specific increment conversion.
+* Returning the proposed load in the original prescription units.
+* Confirmed equipment and exercise configuration.
+* Actual prescription associations.
+* Missing prescribed load.
+* Explicit pain and recovery context.
+
+Group working sets by actual session and prescription association.
+
+Never merge independent same-day sessions to satisfy one prescribed workout.
+
+Distinct dates remain relevant to independent evidence requirements, but must not replace session identity.
+
+Preserve progressionAdvice as the authoritative progression policy.
+
+Add independent positive and negative fixtures for all supported load semantics.
+
+A2. PE-08: Nutrition review completion
+
+The new regression-slope and adherence logic is accepted as an improvement.
+
+Complete the remaining evidence and mutation correctness:
+
+* Filter invalid, future and out-of-window observations before evaluating minimum evidence requirements.
+* Require meaningful actual temporal coverage, not merely a declared observationDays value.
+* Aggregate distinct-day measurements consistently.
+* Require known and sufficient intake adherence before a numerical target adjustment.
+* Calculate actual intake relative to the historical nutrition plan effective on each eligible date.
+* Exclude incomplete energy totals from exact adherence calculations.
+* Consider documented goal changes, training phase and available recovery context.
+* Clearly distinguish a trend estimate from verified energy balance.
+
+Unknown adherence must not permit a numerical calorie adjustment.
+
+Do not treat the existing 800-kcal floor as a personalized safety boundary.
+
+If suitable validated adjustment constraints cannot be established, return an advisory review without a numerical recommendation.
+
+Version meaningful policy changes.
+
+Display the actual trend, coverage, reasons and evidence used.
+
+Before confirmation, reload all relevant records and recompute the proposal.
+
+Reject stale proposals when any relevant source revision or policy context has changed.
+
+Use atomic expected-revision checks and idempotency, not merely comparison of the current calorie value.
+
+Verify that the resulting nutrition plan remains valid, including its macro targets.
+
+A3. Shared recommendation authority
+
+Complete existing §12–13 across Today, Training, Live, Progress, Coach, Assistant and Notifications.
+
+Separate:
+
+* Captured execution-time prescriptions.
+* Current measured performance.
+* Current adaptive assessment.
+* Recommended next action.
+
+Use one authoritative coordinator.
+
+No contradictory overload, maintenance and deload recommendations for identical context.
+
+A4. Performance Lab completion
+
+Close PE-03/04/05/06/07.
+
+Complete:
+
+* Shared date-range resolution across UI and Assistant.
+* Historical period results separated from current coaching advice.
+* All chart modes using actual calendar coordinates.
+* Domain-level heatmap and weekly comparison calculations.
+* Correct missing-week handling.
+* Full working-set exercise volume.
+* Exact, counted and estimated volume separation.
+* Set-level comparisons.
+* RIR chart with unknown values preserved.
+* Explicitly labeled estimated 1RM where eligible.
+* Qualified PR and baseline markers.
+* Program-change annotations.
+* Immutable historical deload annotations.
+* Actual workout, exercise and set evidence links.
+
+Do not use a best-observation volume subtotal as total exercise workload.
+
+Do not reintroduce component-level authoritative training calculations.
+
+If some observations cannot be compared, present the corresponding evidence limitation.
+
+Support actual per-exercise week-over-week comparisons.
+
+Complete the existing overview metric selector and filtering requirements.
+
+A5. Cross-domain verification
+
+Complete §31–33 nutrition, weight, recovery and cutting-context verification.
+
+Run independently specified fixtures covering:
+
+* Identical results across relevant consumers.
+* Future-date exclusion.
+* Partial-week comparisons.
+* Missing weeks.
+* Historical target revisions.
+* Mixed load units.
+* Multiple same-day sessions.
+* Corrected historical records.
+* Deload cancellation after completed execution.
+* Stale nutrition proposals.
+* Unknown or incomplete nutrition adherence.
+
+Gate A is not complete while known authoritative-calculation or recommendation blockers remain.
+
+⸻
+
+GATE B — Premium Design and Athlete Experience
+
+Execute the previously approved Part VII–IX design pass.
+
+Do not treat established colors, RTL support or zero document overflow as evidence of premium design completion.
+
+B1. Visual system refinement
+
+Preserve NIVNE’s established branding and palette.
+
+Unify:
+
+* Typography.
+* Numeric alignment.
+* Spacing.
+* Component hierarchy.
+* Semantic colors.
+* Form controls.
+* Buttons and dialogs.
+* Chart styling.
+* Loading and empty states.
+* Error and save feedback.
+* Accessible interaction behavior.
+
+Polish dark and light themes independently.
+
+B2. Performance Lab visual hierarchy
+
+This is a central product differentiator.
+
+Implement the following hierarchy:
+
+1. Dominant overall performance graph.
+2. Period-aware KPI summary.
+3. Weekly comparison.
+4. Searchable exercise progression cards.
+5. Individual sparklines.
+6. Expandable exercise-specific detailed graphs.
+7. Heatmap and muscle-group coverage.
+8. Evidence-grounded insights.
+
+Use consistent, selectable graph metrics.
+
+Detailed exercise charts must include readable units, dates, discrete observations, baseline and qualified PR annotations where available, deload context and evidence drill-down.
+
+Use accessible tooltips and touch-friendly selection.
+
+Avoid ornamental effects that distort or obscure data.
+
+Render missing observations honestly.
+
+Never represent volume load as overall strength.
+
+B3. Daily athlete experience
+
+Refine each existing core screen.
+
+Today:
+
+* Dominant nutrition overview.
+* Clear next action.
+* Next planned workout.
+* Relevant current intelligence.
+
+Nutrition:
+
+* Fast food logging.
+* Recent foods and recipes.
+* Practical quantity controls.
+* Clear nutritional target review.
+
+Training:
+
+* Active program hierarchy.
+* Practical prescription editing.
+* Readable rotation and historical versions.
+
+Live:
+
+* One-handed operation.
+* Previous comparable performance.
+* Captured planned targets.
+* Current working set.
+* Fast entry and correction.
+* Minimal interruption.
+
+Progress:
+
+* Premium graph architecture.
+* Clear interpretation.
+* Smooth evidence navigation.
+
+Coach:
+
+* Prioritized recommendations.
+* Supporting evidence.
+* Clear next actions.
+
+Settings:
+
+* Privacy, storage and backup clarity.
+
+Measure actual user interaction paths.
+
+Do not add unrelated product features.
+
+B4. Visual acceptance
+
+Capture genuine before/after screenshots.
+
+Review both themes and the established viewport matrix in Chromium and WebKit.
+
+Include populated, empty, insufficient-data and relevant error states.
+
+Visually inspect the results.
+
+Document defects found and corrected.
+
+Do not merely produce screenshot counts.
+
+Gate B is complete only when the requested screens receive an actual documented refinement pass.
+
+⸻
+
+GATE C — Final Product and Release Acceptance
+
+C1. Coach-perspective acceptance
+
+Execute the existing coach scenario matrix.
+
+Verify actual numerical interpretation and advice for:
+
+* Progression at fixed load.
+* Progression at fixed repetitions.
+* Incomplete prescribed sets.
+* Stable performance during cutting.
+* Single weak workout.
+* Persistent localized decline.
+* Broad decline with recovery evidence.
+* Missing recovery evidence.
+* Planned workload reduction.
+* Deload execution.
+* Post-deload reassessment.
+* Nutrition adherence and target review.
+
+Report expected versus actual results and supporting calculations.
+
+C2. Athlete-perspective acceptance
+
+Execute the previously specified athlete journeys.
+
+Include an integrated full day, full training week and multi-week deterioration/deload/reassessment journey.
+
+Test actual browser workflows with real IndexedDB.
+
+Measure meaningful interactions and identify usability friction.
+
+Verify final stored state.
+
+Do not count an unavailable response as a populated successful workflow.
+
+C3. Engineering acceptance
+
+Refresh on the exact final build:
+
+* Full CI.
+* Chromium and WebKit behavioral evidence.
+* Visual matrices.
+* Accessibility checks.
+* Offline operation.
+* Distinct-build service-worker upgrade and rollback.
+* Conflicting revisions.
+* Interrupted writes.
+* Quota failures.
+* Backup restoration.
+* Completed-application performance measurements.
+* Hebrew and English assistant journeys.
+
+Maintain existing RC4, AT, TP and PE regression guarantees.
+
+Keep physical iPhone acceptance explicitly pending until actually performed.
+
+C4. Final evidence reconciliation
+
+Reconcile the existing 224 acceptance rows.
+
+For each outstanding PARTIAL or BLOCKED requirement, classify it as:
+
+* Closed with executable evidence.
+* Unresolved functional blocker.
+* Explicitly authorized deferred enhancement.
+* Environment-dependent.
+* Physical-device acceptance required.
+* Separate owner authorization required.
+
+Do not relabel incomplete implementation as environment-blocked.
+
+Do not artificially increase the PASS count by appending duplicate requirements.
+
+C5. Final packaging
+
+Produce:
+
+* Exact final commit.
+* Complete Git bundle.
+* Clean static artifact.
+* Separately gated connected artifact, where applicable.
+* Private source maps.
+* Detached SHA-256 manifest.
+* Raw CI logs.
+* Final regression evidence.
+* Coach and athlete acceptance reports.
+* Actual before/after screenshots.
+* Performance and accessibility evidence.
+* Reconciled acceptance matrix.
+* Evidence-based weighted quality scorecard.
+* Protected-staging runbook.
+* Physical iPhone checklist.
+* Explicit GO/NO-GO decisions.
+
+Keep hardened release-package inventory assertions.
+
+No source maps, test utilities, server API paths, credentials or personal records in the static artifact.
+
+⸻
+
+Execution and stopping rules
+
+Complete all feasible credential-independent work within the existing scope.
+
+Do not stop after Gate A and label the entire Product Excellence directive complete.
+
+Do not skip Gate B because it is aesthetic work.
+
+Do not skip Gate C because isolated domain tests are green.
+
+If runtime limits prevent completion, commit the checkpoint and accurately report the exact remaining gates.
+
+No further architectural expansion.
+
+No decorative body-map requirement.
+
+No external providers, MiniMax activation, cloud synchronization, vision, personal-data transfer, deployment or production promotion without explicit owner authorization.
+
+Deliver one integrated, visually polished and operationally verifiable personal-release candidate.
+
+The goal is not another implementation report. The goal is a finished product ready for protected staging and physical owner acceptance.
