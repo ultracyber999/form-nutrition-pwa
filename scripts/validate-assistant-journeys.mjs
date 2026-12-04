@@ -34,7 +34,6 @@ try {
     await repo.clearLocalData();
     await window.formTest.ensureBase();
     const prov = { source: 'test', sourceId: null, raw: null, confidence: 'explicit' };
-    let n = 0;
     const uid = () => crypto.randomUUID();
     const mk = (date, load, reps) => {
       const segment = {
